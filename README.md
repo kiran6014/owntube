@@ -35,7 +35,24 @@ npm start
 
 Then open **http://localhost:3000**. Stop the app with `Ctrl+C` in the terminal. Your library is still there the next time you run `npm start`.
 
-Always open the app through `http://localhost:3000`, not by double-clicking `index.html`. YouTube's player refuses to play on pages opened from a `file://` path.
+### Windows (PowerShell)
+
+PowerShell often blocks `npm` with an error such as *"running scripts is disabled on this system"*. Use `npm.cmd` instead, which does the same thing:
+
+```powershell
+npm.cmd install
+npm.cmd start
+```
+
+**If port 3000 is already in use** (the terminal shows `EADDRINUSE`), pick another port with the `PORT` variable:
+
+```powershell
+$env:PORT=3010; npm.cmd start
+```
+
+Then open **http://localhost:3010**. The setting lasts until you close that PowerShell window. In the classic Command Prompt (`cmd`), use `set PORT=3010 && npm start`. On macOS or Linux, use `PORT=3010 npm start`.
+
+Always open the app through `http://localhost:3000` (or your chosen port), not by double-clicking `index.html`. YouTube's player refuses to play on pages opened from a `file://` path.
 
 ### Settings (optional environment variables)
 
@@ -47,7 +64,7 @@ Always open the app through `http://localhost:3000`, not by double-clicking `ind
 | `MAX_UPLOAD_MB` | `4096`      | Largest video file you can upload, in MB. |
 | `VERIFY_LINKS`  | `true`      | When adding links, ask YouTube/Drive whether the video exists and can be embedded. Set `false` to skip the check (for example when offline). |
 
-Example: `PORT=8080 MAX_UPLOAD_MB=8000 npm start` (on Windows PowerShell: `$env:PORT=8080; npm start`).
+Example on macOS/Linux: `PORT=8080 MAX_UPLOAD_MB=8000 npm start`. On Windows PowerShell: `$env:PORT=8080; $env:MAX_UPLOAD_MB=8000; npm.cmd start`.
 
 ## Where your data is stored
 

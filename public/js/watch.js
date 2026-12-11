@@ -23,7 +23,8 @@ export function renderWatch(view, { videoId, listId }) {
     );
     return () => {};
   }
-  const playlist = listId ? playlistById(listId) : null;
+  let playlist = listId ? playlistById(listId) : null;
+  if (playlist && !playlist.videoIds.includes(video.id)) playlist = null; // video was removed from that playlist
   const queue = playlist ? playlist.videoIds.map(videoById).filter(Boolean) : state.videos;
   const index = queue.findIndex((v) => v.id === video.id);
   const prev = index > 0 ? queue[index - 1] : null;
@@ -277,7 +278,7 @@ export function renderWatch(view, { videoId, listId }) {
 
   // ---------- notes ----------
   const timeInput = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'm:ss', 'aria-label': 'Note time', maxlength: 9 });
-  const noteText = h('textarea', { rows: 1, maxlength: 2000, placeholder: 'A word, phrase or question…', 'aria-label': 'Note' });
+  const noteText = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'A word, phrase or question…', 'aria-label': 'Note' });
   const notesList = h('ul', { class: 'notes' });
   const nowBtn = h('button', { class: 'btn', type: 'button', title: 'Use the current time', disabled: video.source === 'drive', onclick: () => (timeInput.value = formatTime(player.getTime())) }, '⏱ Now');
   const noteForm = h(
@@ -446,11 +447,11 @@ export function renderWatch(view, { videoId, listId }) {
     h(
       'div',
       { class: 'watch' },
-      h('div', {}, frame, title, meta, controls, driveNotice, study, notesPanel, subsPanel),
+      h('div', { class: 'watch-main' }, frame, title, meta, controls, driveNotice),
+      h('div', { class: 'watch-side' }, study, notesPanel, subsPanel),
       queuePanel,
     ),
   );
-  queueList.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
 
   // Create the player last, once its container is in the page.
   player = createPlayer(holder, video, {

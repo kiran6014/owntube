@@ -607,14 +607,25 @@ export async function createApp(options = {}) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const port = Number(process.env.PORT || 3000);
+  const port = Number.parseInt(process.env.PORT, 10) || 3000;
   const host = process.env.HOST || '127.0.0.1';
   const { app, dataDir, maxUploadMb } = await createApp();
-  app.listen(port, host, () => {
+  const server = app.listen(port, host, (err) => {
+    if (err) return; // reported by the 'error' handler below
     console.log(`Owntube is running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
     console.log(`Data folder: ${dataDir}  (upload limit ${maxUploadMb} MB)`);
     if (host !== '127.0.0.1' && host !== 'localhost') {
       console.warn('Warning: HOST is not 127.0.0.1, so other devices on your network can open this app. It has no login.');
     }
+  });
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${port} is already in use by another program. Start Owntube on another port, for example:`);
+      console.error('  PowerShell:    $env:PORT=3010; npm.cmd start');
+      console.error('  macOS/Linux:   PORT=3010 npm start');
+    } else {
+      console.error(err.message);
+    }
+    process.exit(1);
   });
 }
