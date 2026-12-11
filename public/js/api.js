@@ -23,6 +23,7 @@ async function request(method, url, body) {
 
 export const api = {
   library: () => request('GET', '/api/library'),
+  libraryRev: () => request('GET', '/api/library/rev'),
   addYouTube: (body) => request('POST', '/api/videos/youtube', body),
   addDrive: (body) => request('POST', '/api/videos/drive', body),
   addFacebook: (body) => request('POST', '/api/videos/facebook', body),
