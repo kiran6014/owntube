@@ -7,6 +7,19 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>Owntube</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Apply the remembered layout before the page draws (see js/layout.js).
+      (function () {
+        var l = 'auto';
+        try { l = JSON.parse(localStorage.getItem('owntube:layout')) || 'auto'; } catch (e) {}
+        if (l === 'auto') {
+          var w = Math.min(window.innerWidth, screen.width || window.innerWidth);
+          var touch = window.matchMedia('(pointer: coarse)').matches;
+          l = w < 700 ? 'mobile' : w < 1000 || (touch && w < 1400) ? 'tablet' : 'desktop';
+        }
+        document.documentElement.dataset.layout = l;
+      })();
+    </script>
     <link rel="stylesheet" href="/css/style.css" />
   </head>
   <body>
@@ -35,6 +48,9 @@
           <button id="new-playlist-btn" class="icon-btn" type="button" title="New playlist" aria-label="New playlist">＋</button>
         </div>
         <div id="playlist-nav" class="playlist-nav"></div>
+        <a class="nav-item nav-settings" data-nav="settings" href="#/settings">
+          <span aria-hidden="true">⚙</span> Settings &amp; backup
+        </a>
       </nav>
       <main id="view" tabindex="-1"></main>
     </div>
@@ -53,8 +69,8 @@
 
         <section class="tab-panel" data-panel="link">
           <label class="field">
-            <span>YouTube or Google Drive link</span>
-            <input id="add-url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…  or  https://drive.google.com/file/d/…/view" />
+            <span>YouTube, Google Drive or Facebook link</span>
+            <input id="add-url" type="url" inputmode="url" placeholder="Paste a youtube.com, drive.google.com or facebook.com link" />
           </label>
           <p id="add-detected" class="hint" aria-live="polite"></p>
           <details class="help">
@@ -65,6 +81,16 @@
               <li>Click <b>Copy link</b> and paste it here. Folder links don't work; use the link of the video file itself.</li>
               <li>Newly uploaded videos may show "still processing" for a while. Drive needs to finish processing before it can play.</li>
               <li>Work or school accounts may block "Anyone with the link". If so, upload the file here instead.</li>
+            </ol>
+          </details>
+          <details class="help">
+            <summary>Which Facebook videos can play here</summary>
+            <ol>
+              <li>Only <b>public</b> videos and reels (from Pages or public profiles) can play outside Facebook. Private, “friends only” and group videos can’t.</li>
+              <li>Best link: open the video on its own and copy the address, e.g. <code>facebook.com/PageName/videos/123…</code>, <code>facebook.com/watch/?v=123…</code> or <code>facebook.com/reel/123…</code>.</li>
+              <li>Short links (<code>fb.watch/…</code>, <code>facebook.com/share/v/…</code>) are opened once to find the real video address.</li>
+              <li>Links to posts don’t work: click the video in the post so it opens by itself, then copy that link.</li>
+              <li>Facebook doesn’t share titles or thumbnails with other apps, so type a title. Speed control isn’t available in Facebook’s player; A-B loops and notes work.</li>
             </ol>
           </details>
         </section>

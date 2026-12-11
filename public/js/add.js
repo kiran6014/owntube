@@ -22,6 +22,7 @@ function detectLink(text) {
     return { source: 'youtube', list, hasVideo };
   }
   if (host === 'drive.google.com' || host === 'docs.google.com') return { source: 'drive' };
+  if (/^((www|m|web|mbasic|touch|business)\.)?facebook\.com$/.test(host) || host === 'fb.watch' || host === 'fb.com') return { source: 'facebook' };
   return { source: 'unknown' };
 }
 
@@ -101,7 +102,8 @@ function updateDetected() {
   }
   if (d.source === 'youtube') return Object.assign(el, { className: 'hint ok', textContent: 'YouTube video: will play in YouTube’s embedded player.' });
   if (d.source === 'drive') return Object.assign(el, { className: 'hint ok', textContent: 'Google Drive file: will play in Drive’s preview player. The file must be shared as “Anyone with the link”.' });
-  el.textContent = 'Only YouTube and Google Drive links are supported. To add a file from your computer, use “Upload a file”.';
+  if (d.source === 'facebook') return Object.assign(el, { className: 'hint ok', textContent: 'Facebook video: will play in Facebook’s embedded player. Only public videos and reels work. Type a title, because Facebook doesn’t share it.' });
+  el.textContent = 'Only YouTube, Google Drive and Facebook links are supported. To add a file from your computer, use “Upload a file”.';
 }
 
 function validateFile(file) {
@@ -136,9 +138,9 @@ async function submit() {
     let result;
     if (mode === 'link') {
       const url = $('add-url').value.trim();
-      if (!url) return showError('Paste a YouTube or Google Drive link first.');
+      if (!url) return showError('Paste a YouTube, Google Drive or Facebook link first.');
       const d = detectLink(url);
-      if (!d || d.source === 'unknown') return showError('Only YouTube and Google Drive links are supported.');
+      if (!d || d.source === 'unknown') return showError('Only YouTube, Google Drive and Facebook links are supported.');
       if (d.source === 'youtube' && d.list && (!d.hasVideo || $('add-whole-list')?.checked)) {
         setBusy(true, 'Checking playlist…');
         const info = await api.playlistUrl(url);
@@ -146,7 +148,8 @@ async function submit() {
         return importPlaylistDialog({ listId: info.listId, name: title || info.title, language });
       }
       setBusy(true, 'Checking link…');
-      result = d.source === 'youtube' ? await api.addYouTube({ url, title, language }) : await api.addDrive({ url, title, language });
+      const add = { youtube: api.addYouTube, drive: api.addDrive, facebook: api.addFacebook }[d.source];
+      result = await add({ url, title, language });
     } else {
       const file = $('add-file').files[0];
       if (!file) return showError('Choose a video file to upload.');

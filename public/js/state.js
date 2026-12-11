@@ -25,6 +25,8 @@ export async function refresh() {
   state.videos = data.videos;
   state.playlists = data.playlists;
   state.maxUploadMb = data.maxUploadMb;
+  state.lanUrls = data.lanUrls || [];
+  state.pinRequired = Boolean(data.pinRequired);
   state.loaded = true;
   for (const fn of listeners) fn();
 }
