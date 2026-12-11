@@ -6,6 +6,8 @@
 import express from 'express';
 import multer from 'multer';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store, newId } from './lib/store.js';
@@ -18,7 +20,10 @@ import {
   checkDrive,
   youTubeThumbnail,
   driveThumbnail,
+  fetchWithTimeout,
 } from './lib/sources.js';
+import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
+import { readExport, mergeLibrary, EXPORT_FORMAT } from './lib/backup.js';
 import { toWebVtt } from './lib/subtitles.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +41,8 @@ const MAX_THUMB_BYTES = 2 * 1024 * 1024;
 const MAX_SUB_BYTES = 2 * 1024 * 1024;
 const MAX_TITLE = 200;
 const MAX_NOTE = 2000;
+const MAX_LOOPS = 500;
+const MAX_IMPORT_MB = 25;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -52,6 +59,9 @@ export async function createApp(options = {}) {
   const maxUploadMb = Number(options.maxUploadMb || process.env.MAX_UPLOAD_MB || 4096);
   const fetcher = options.fetcher; // injectable for tests
   const verifyLinks = options.verifyLinks ?? process.env.VERIFY_LINKS !== 'false';
+  // Optional PIN for other devices (phone, iPad) when the app is opened on the network.
+  const accessPin = String(options.accessPin ?? process.env.ACCESS_PIN ?? '').trim();
+  const lanUrls = options.lanUrls || [];
 
   const dirs = {
     uploads: path.join(dataDir, 'uploads'),
@@ -70,7 +80,42 @@ export async function createApp(options = {}) {
     res.set('X-Frame-Options', 'DENY');
     next();
   });
-  app.use(express.json({ limit: '1mb' }));
+  // ---------- optional PIN for other devices ----------
+  // This computer (127.0.0.1) never needs the PIN. Other devices on your
+  // network enter it once; the browser then remembers it with a cookie.
+  if (accessPin) {
+    const token = crypto.createHash('sha256').update(`owntube-pin:${accessPin}`).digest('hex');
+    const attempts = new Map();
+    const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    const hasToken = (req) => {
+      const m = (req.headers.cookie || '').match(/(?:^|;\s*)owntube_pin=([a-f0-9]{64})/);
+      return Boolean(m) && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(token));
+    };
+    app.post('/pin', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
+      const ip = req.socket.remoteAddress;
+      const now = Date.now();
+      const recent = (attempts.get(ip) || []).filter((t) => now - t < 60_000);
+      if (recent.length >= 10) return res.status(429).type('html').send(pinPage('Too many tries. Wait a minute and try again.'));
+      recent.push(now);
+      attempts.set(ip, recent);
+      const given = String(req.body?.pin || '');
+      const ok = given.length === accessPin.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(accessPin));
+      if (!ok) return res.status(401).type('html').send(pinPage('That PIN is not right.'));
+      attempts.delete(ip);
+      res.set('Set-Cookie', `owntube_pin=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`);
+      res.redirect(303, '/');
+    });
+    app.use((req, res, next) => {
+      if (isLocal(req) || hasToken(req)) return next();
+      if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Enter the Owntube PIN first. Reload the page.' });
+      if (req.path === '/favicon.svg') return next();
+      res.status(401).type('html').send(pinPage());
+    });
+  }
+
+  // The import route takes bigger bodies than the rest of the API.
+  const jsonSmall = express.json({ limit: '1mb' });
+  app.use((req, res, next) => (req.path === '/api/import' ? next() : jsonSmall(req, res, next)));
 
   // ---------- static files ----------
   app.use(express.static(path.join(ROOT, 'public')));
@@ -112,7 +157,7 @@ export async function createApp(options = {}) {
 
   // ---------- library ----------
   app.get('/api/library', (req, res) => {
-    res.json({ ...store.data, maxUploadMb });
+    res.json({ ...store.data, maxUploadMb, lanUrls, pinRequired: Boolean(accessPin) });
   });
 
   app.post(
@@ -149,6 +194,7 @@ export async function createApp(options = {}) {
           thumbnail: youTubeThumbnail(parsed.id),
           notes: [],
           subtitles: [],
+          loops: [],
           addedAt: new Date().toISOString(),
         };
         data.videos.unshift(v);
@@ -188,12 +234,64 @@ export async function createApp(options = {}) {
           thumbnail: driveThumbnail(parsed.id),
           notes: [],
           subtitles: [],
+          loops: [],
           addedAt: new Date().toISOString(),
         };
         data.videos.unshift(v);
         return v;
       });
       res.status(201).json({ video, warning });
+    }),
+  );
+
+  app.post(
+    '/api/videos/facebook',
+    wrap(async (req, res) => {
+      let parsed = parseFacebookUrl(req.body?.url);
+      if (!parsed) {
+        throw new HttpError(400, 'That is not a Facebook link. Paste the link of a public Facebook video or reel.');
+      }
+      if (parsed.error) throw new HttpError(400, parsed.error);
+      if (parsed.share) {
+        if (parsed.post) {
+          throw new HttpError(
+            400,
+            'This is a share link to a Facebook post. Open it on Facebook, click the video so it opens on its own, and copy that address (facebook.com/…/videos/… or facebook.com/reel/…).',
+          );
+        }
+        if (!verifyLinks) {
+          throw new HttpError(400, 'Short Facebook share links need a quick check online, which is turned off (VERIFY_LINKS=false). Paste the full video address instead.');
+        }
+        const resolved = await resolveFacebookShare(parsed.url, fetcher || fetchWithTimeout);
+        if (!resolved.ok) throw new HttpError(422, resolved.error);
+        parsed = resolved.parsed;
+      }
+      const result = await store.update((data) => {
+        const existing = data.videos.find((x) => x.source === 'facebook' && x.facebookId === parsed.id);
+        if (existing) return { video: existing, existed: true };
+        const v = {
+          id: newId(),
+          source: 'facebook',
+          facebookId: parsed.id,
+          facebookKind: parsed.kind,
+          url: parsed.url,
+          title: cleanTitle(req.body.title) || `Facebook ${parsed.kind} ${parsed.id.slice(-6)}`,
+          language: cleanLang(req.body.language),
+          thumbnail: null,
+          notes: [],
+          subtitles: [],
+          loops: [],
+          addedAt: new Date().toISOString(),
+        };
+        data.videos.unshift(v);
+        return { video: v, existed: false };
+      });
+      res.status(result.existed ? 200 : 201).json({
+        video: result.video,
+        warning: result.existed
+          ? 'This Facebook video is already in your library.'
+          : 'Facebook doesn’t let other apps check a video in advance. If it stays blank or shows an error, the video is not public; use “Open on Facebook”.',
+      });
     }),
   );
 
@@ -273,6 +371,7 @@ export async function createApp(options = {}) {
             thumbnail: thumbName ? `/media/thumbnails/${thumbName}` : null,
             notes: [],
             subtitles: [],
+            loops: [],
             addedAt: new Date().toISOString(),
           };
           data.videos.unshift(v);
@@ -400,6 +499,103 @@ export async function createApp(options = {}) {
       });
       if (removed) await removeFile(dirs.subs, removed.storedName);
       res.json({ ok: true });
+    }),
+  );
+
+  // ---------- saved A-B loops (per video) ----------
+  const readLoopBody = (body, current = {}) => {
+    const a = body.a === undefined ? current.a : Number(body.a);
+    const b = body.b === undefined ? current.b : Number(body.b);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b <= a) throw new HttpError(400, 'A loop needs a start (A) before its end (B).');
+    if (b - a < 0.3) throw new HttpError(400, 'The loop is too short. Make it at least 0.3 seconds long.');
+    const label = body.label === undefined ? current.label || '' : typeof body.label === 'string' ? body.label.trim().slice(0, 80) : '';
+    return { a: Math.round(a * 100) / 100, b: Math.round(b * 100) / 100, label };
+  };
+
+  app.post(
+    '/api/videos/:id/loops',
+    wrap(async (req, res) => {
+      const loop = await store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        v.loops ||= [];
+        if (v.loops.length >= MAX_LOOPS) throw new HttpError(400, `A video can have at most ${MAX_LOOPS} saved loops.`);
+        const l = { id: newId(), ...readLoopBody(req.body || {}), createdAt: new Date().toISOString() };
+        v.loops.push(l);
+        v.loops.sort((x, y) => x.a - y.a);
+        return l;
+      });
+      res.status(201).json({ loop });
+    }),
+  );
+
+  app.patch(
+    '/api/videos/:id/loops/:loopId',
+    wrap(async (req, res) => {
+      const loop = await store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        const l = (v.loops || []).find((x) => x.id === req.params.loopId);
+        if (!l) throw new HttpError(404, 'That saved loop no longer exists.');
+        Object.assign(l, readLoopBody(req.body || {}, l));
+        v.loops.sort((x, y) => x.a - y.a);
+        return l;
+      });
+      res.json({ loop });
+    }),
+  );
+
+  app.delete(
+    '/api/videos/:id/loops/:loopId',
+    wrap(async (req, res) => {
+      await store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        v.loops = (v.loops || []).filter((x) => x.id !== req.params.loopId);
+      });
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---------- export / import ----------
+  app.get('/api/export', (req, res) => {
+    const day = new Date().toISOString().slice(0, 10);
+    res.set('Content-Disposition', `attachment; filename="owntube-backup-${day}.json"`);
+    res.type('application/json').send(
+      JSON.stringify({ app: 'owntube', format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), videos: store.data.videos, playlists: store.data.playlists }, null, 2),
+    );
+  });
+
+  app.post(
+    '/api/import',
+    express.json({ limit: `${MAX_IMPORT_MB}mb` }),
+    wrap(async (req, res) => {
+      const mode = req.query.mode === 'replace' ? 'replace' : 'merge';
+      let incoming;
+      try {
+        incoming = readExport(req.body);
+      } catch (e) {
+        throw new HttpError(400, e.message);
+      }
+      const summary = await store.update(async (data) => {
+        if (mode === 'replace') {
+          // Keep a dated copy of the library being replaced.
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+          await fsp.writeFile(path.join(dataDir, `library-before-import-${stamp}.json`), JSON.stringify(data, null, 2));
+          data.videos = incoming.videos;
+          data.playlists = incoming.playlists;
+          return { videosAdded: incoming.videos.length, playlistsAdded: incoming.playlists.length, notesAdded: 0, loopsAdded: 0 };
+        }
+        return mergeLibrary(data, incoming);
+      });
+      // Uploaded files are not inside the export: report entries whose file isn't in data/uploads.
+      let missingFiles = 0;
+      for (const v of store.data.videos) {
+        if (v.source !== 'upload') continue;
+        try {
+          await fsp.access(path.join(dirs.uploads, path.basename(v.file.storedName)));
+        } catch {
+          missingFiles += 1;
+        }
+      }
+      res.json({ mode, ...summary, skipped: incoming.rejected, missingFiles });
     }),
   );
 
@@ -574,6 +770,7 @@ export async function createApp(options = {}) {
               thumbnail: youTubeThumbnail(item.youtubeId),
               notes: [],
               subtitles: [],
+              loops: [],
               addedAt: new Date().toISOString(),
             };
             newVideos.push(v);
@@ -605,17 +802,51 @@ export async function createApp(options = {}) {
   return { app, store, dataDir, maxUploadMb };
 }
 
+/** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */
+function networkAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+  }
+  return out;
+}
+
+function pinPage(message = '') {
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Owntube</title><link rel="icon" href="/favicon.svg">
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#eef0f4;display:grid;place-items:center;min-height:100vh;margin:0}
+form{background:#181b22;border:1px solid #2e3340;border-radius:16px;padding:24px;width:min(340px,90vw);display:grid;gap:12px}
+input,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #2e3340}input{background:#0f1115;color:inherit;font-size:1.3rem;letter-spacing:.2em;text-align:center}
+button{background:#ff4d5a;border-color:#ff4d5a;color:#fff;font-weight:600}p{margin:0;color:#9aa3b2}.err{color:#ff6b6b}</style></head>
+<body><form method="post" action="/pin"><h1 style="margin:0;font-size:1.3rem">Owntube</h1><p>Enter the PIN set on the computer that runs Owntube.</p>
+${message ? `<p class="err">${esc(message)}</p>` : ''}<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" autofocus required aria-label="PIN">
+<button type="submit">Open</button></form></body></html>`;
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const port = Number.parseInt(process.env.PORT, 10) || 3000;
-  const host = process.env.HOST || '127.0.0.1';
-  const { app, dataDir, maxUploadMb } = await createApp();
+  const lan = process.argv.includes('--lan');
+  const host = lan ? '0.0.0.0' : process.env.HOST || '127.0.0.1';
+  const shared = host !== '127.0.0.1' && host !== 'localhost' && host !== '::1';
+  const lanUrls = shared ? networkAddresses().map((ip) => `http://${ip}:${port}`) : [];
+  const { app, dataDir, maxUploadMb } = await createApp({ lanUrls });
   const server = app.listen(port, host, (err) => {
     if (err) return; // reported by the 'error' handler below
-    console.log(`Owntube is running at http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`);
+    console.log(`Owntube is running at http://localhost:${port}`);
     console.log(`Data folder: ${dataDir}  (upload limit ${maxUploadMb} MB)`);
-    if (host !== '127.0.0.1' && host !== 'localhost') {
-      console.warn('Warning: HOST is not 127.0.0.1, so other devices on your network can open this app. It has no login.');
+    if (shared) {
+      console.log('');
+      console.log('Phone / iPad access is ON. On a device connected to the same Wi-Fi, open:');
+      for (const url of lanUrls) console.log(`  ${url}`);
+      if (process.env.ACCESS_PIN) {
+        console.log('Other devices must enter your ACCESS_PIN once.');
+      } else {
+        console.warn('Warning: there is no ACCESS_PIN, so anyone on this network can open Owntube and change your library.');
+        console.warn('Set one first, for example in PowerShell:  $env:ACCESS_PIN="4821"; npm.cmd run start:lan');
+      }
+      console.log('Only do this on your own home network. Stop with Ctrl+C.');
     }
   });
   server.on('error', (err) => {
