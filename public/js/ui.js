@@ -1,0 +1,184 @@
+// DOM and formatting helpers. All user text goes in via textContent, never innerHTML.
+
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key === 'dataset') Object.assign(el.dataset, value);
+    else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key in el && typeof value !== 'string') el[key] = value;
+    else el.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+export function formatTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '–:––';
+  const s = Math.floor(seconds);
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = String(s % 60).padStart(2, '0');
+  return hrs ? `${hrs}:${String(mins).padStart(2, '0')}:${secs}` : `${mins}:${secs}`;
+}
+
+/** "1:23", "01:02:03", "83" or "83.5" → seconds. Returns null if it can't be read. */
+export function parseTime(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
+  const parts = t.split(':');
+  if (parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null;
+  return parts.reduce((acc, p) => acc * 60 + Number(p), 0);
+}
+
+export function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  let n = bytes;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i += 1;
+  }
+  return `${n.toFixed(n < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
+}
+
+export const SOURCE_LABEL = { youtube: 'YouTube', drive: 'Google Drive', upload: 'Uploaded' };
+const SOURCE_ICON = { youtube: '▶', drive: '△', upload: '⬆' };
+
+export function sourceBadge(source) {
+  return h('span', { class: `badge ${source}` }, SOURCE_ICON[source] || '', ' ', SOURCE_LABEL[source] || source);
+}
+
+/** A 16:9 thumbnail that falls back to an icon when the image can't load. */
+export function thumbnail(video, { badge = true, tag = 'div', ...props } = {}) {
+  const fallback = h('span', { class: 'placeholder', 'aria-hidden': 'true' }, SOURCE_ICON[video.source] || '▶');
+  const wrap = h(tag, { class: 'thumb', ...props });
+  if (video.thumbnail) {
+    const img = h('img', { src: video.thumbnail, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => img.replaceWith(fallback));
+    wrap.append(img);
+  } else {
+    wrap.append(fallback);
+  }
+  if (badge) wrap.append(sourceBadge(video.source));
+  if (video.duration) wrap.append(h('span', { class: 'duration' }, formatTime(video.duration)));
+  return wrap;
+}
+
+export function toast(message, kind = 'info', ms = 4500) {
+  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, message);
+  document.getElementById('toasts').append(el);
+  setTimeout(() => el.remove(), kind === 'error' ? ms * 2 : ms);
+}
+
+// ---------- modal dialogs (built on the single #modal <dialog>) ----------
+const modal = () => document.getElementById('modal');
+
+/** Opens the shared dialog with the given content. Resolves with what close() is called with. */
+export function openModal(build) {
+  const dlg = modal();
+  return new Promise((resolve) => {
+    let settled = false;
+    const close = (value) => {
+      if (settled) return;
+      settled = true;
+      dlg.close();
+      resolve(value);
+    };
+    dlg.replaceChildren(build(close));
+    dlg.onclose = () => close(undefined);
+    dlg.onclick = (e) => {
+      if (e.target === dlg) close(undefined);
+    };
+    dlg.showModal();
+    const first = dlg.querySelector('[autofocus], input, textarea, select');
+    if (first) first.focus();
+  });
+}
+
+export function confirmDialog({ title, message, confirm = 'Delete', danger = true }) {
+  return openModal((close) =>
+    h(
+      'div',
+      { class: 'dialog-body' },
+      h('header', { class: 'dialog-header' }, h('h2', {}, title)),
+      h('p', {}, message),
+      h(
+        'footer',
+        { class: 'dialog-footer' },
+        h('button', { class: 'btn', type: 'button', onclick: () => close(false) }, 'Cancel'),
+        h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, type: 'button', autofocus: true, onclick: () => close(true) }, confirm),
+      ),
+    ),
+  ).then(Boolean);
+}
+
+/** A form dialog. fields: [{ name, label, value, placeholder, list, maxlength }] → resolves to values or undefined. */
+export function formDialog({ title, fields, submit = 'Save' }) {
+  return openModal((close) => {
+    const inputs = {};
+    const form = h(
+      'form',
+      {
+        class: 'dialog-body',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const values = {};
+          for (const [k, input] of Object.entries(inputs)) values[k] = input.value;
+          close(values);
+        },
+      },
+      h('header', { class: 'dialog-header' }, h('h2', {}, title)),
+      fields.map((f) => {
+        inputs[f.name] = h('input', {
+          type: 'text',
+          value: f.value || '',
+          placeholder: f.placeholder || '',
+          maxlength: f.maxlength || 200,
+          list: f.list,
+          required: f.required,
+        });
+        return h('label', { class: 'field' }, h('span', {}, f.label), inputs[f.name]);
+      }),
+      h(
+        'footer',
+        { class: 'dialog-footer' },
+        h('button', { class: 'btn', type: 'button', onclick: () => close(undefined) }, 'Cancel'),
+        h('button', { class: 'btn primary', type: 'submit' }, submit),
+      ),
+    );
+    return form;
+  });
+}
+
+export function debounce(fn, ms) {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+}
+
+export const prefs = {
+  get(key, fallback) {
+    try {
+      const v = localStorage.getItem(`owntube:${key}`);
+      return v === null ? fallback : JSON.parse(v);
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(`owntube:${key}`, JSON.stringify(value));
+    } catch {
+      /* storage full or disabled: preferences just won't persist */
+    }
+  },
+};
