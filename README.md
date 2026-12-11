@@ -85,6 +85,9 @@ npm.cmd start
 | `MAX_UPLOAD_MB` | `4096`      | Largest video file you can upload, in MB. |
 | `OWNTUBE_URLS`  | (none)      | Addresses to show under *Settings › Phone & iPad*, comma-separated (useful in Docker or with Tailscale). |
 | `VERIFY_LINKS`  | `true`      | When adding links, ask YouTube/Drive whether the video exists and can be embedded. Set `false` to skip the check (for example when offline). |
+| `TELEGRAM_BOT_TOKEN` | (none) | Turns on the Telegram import (see *Adding videos › From Telegram*). Keep it secret. |
+| `TELEGRAM_USER_ID`   | (none) | Your numeric Telegram user ID. Only messages from this account are read. |
+| `TELEGRAM_PLAYLIST`  | `Tinbox` | Playlist that videos sent by Telegram are added to. Created if it doesn't exist. |
 
 Example on macOS/Linux: `PORT=8080 MAX_UPLOAD_MB=8000 npm start`. On Windows PowerShell: `$env:PORT=8080; $env:MAX_UPLOAD_MB=8000; npm.cmd start`.
 
@@ -96,6 +99,7 @@ Everything lives in the `data/` folder inside the project (or in `DATA_DIR`). It
 data/
 ├── library.json        ← videos, playlists, notes, skipped list (plain JSON)
 ├── library.json.bak    ← the previous version, kept automatically
+├── telegram.json       ← number of the last Telegram message read (only with Telegram import)
 ├── library-before-import-….json ← made when an import replaces the library
 ├── uploads/            ← your uploaded video files
 ├── thumbnails/         ← thumbnails captured from uploaded videos
@@ -156,6 +160,56 @@ What to know:
 - Facebook can't be checked in advance. If the player stays empty or shows an error, the video isn't public; use **Open on Facebook**.
 - Facebook's player can play, pause, jump and report the time, so **A-B loops, saved loops, notes at the current time and auto-advance work**. **Speed control does not** (Facebook's player has no speed setting for other sites).
 - Facebook's player script (`connect.facebook.net`) loads only when you open a Facebook video. Ad and tracker blockers often block it; allow it for `localhost` if the video doesn't appear. Facebook can see that you watched the video, as on any site that embeds it.
+
+### From Telegram
+
+Send a YouTube or Facebook video link to your own Telegram bot, from your phone or anywhere, and Owntube adds it to your library and to the playlist **Tinbox**. Handy when you find a video on your phone: tap *Share › Telegram › your bot*.
+
+How it works: while it runs, Owntube keeps a connection open to Telegram and hears about new messages right away. The connection only goes out from your computer to Telegram, so nothing is opened to the internet and no web address or router change is needed. Owntube only reads messages from **your** Telegram account and ignores everyone else without answering.
+
+**Set it up once (about 5 minutes):**
+
+1. **Create your bot.** In Telegram, open a chat with **@BotFather** (the official one, with a blue check mark), send `/newbot`, and choose a name (e.g. *My Owntube*) and a username ending in `bot` (e.g. `myname_owntube_bot`). BotFather answers with a **token** like `123456789:AAE…`. Treat it like a password: anyone with it can control the bot.
+2. **Find your user ID.** Open a chat with **@userinfobot** and press **Start**. It replies with your **Id**, a number like `123456789`.
+3. **Say hello to your bot.** Open the chat with your new bot (the `t.me/…` link from BotFather) and press **Start**. A bot can't write to you until you've done this.
+4. **Start Owntube with the two settings.** In PowerShell, in the `owntube` folder:
+
+   ```powershell
+   $env:TELEGRAM_BOT_TOKEN="123456789:AAE...your token..."
+   $env:TELEGRAM_USER_ID="123456789"
+   $env:PORT=3010; npm.cmd start
+   ```
+
+   The window shows *Telegram import is on: links you send to @your_bot go to the playlist "Tinbox".* These settings last until you close that PowerShell window; set them again each time (or see below to make them permanent). On macOS/Linux: `TELEGRAM_BOT_TOKEN=… TELEGRAM_USER_ID=… PORT=3010 npm start`.
+5. **Send a link** to your bot. It answers within a few seconds, for example *✓ Added to Tinbox: Leçon 1*. The video shows up in the open Owntube page within about 20 seconds.
+
+**Using it**
+
+- Several links in one message are all added. YouTube video links (also Shorts and `youtu.be`) and public Facebook videos and reels are accepted; other links get a "not added" answer. YouTube playlist links aren't; use *YouTube playlist* above.
+- A video that is already in Tinbox isn't added twice. One that is in your library but not in Tinbox is added to Tinbox.
+- Links you send while Owntube is off are picked up the next time it starts, as long as that is within **24 hours** (Telegram keeps waiting messages for 24 hours).
+- If the internet drops, Owntube keeps trying, waiting a bit longer each time (up to 5 minutes).
+- To use another playlist, set `TELEGRAM_PLAYLIST`, e.g. `$env:TELEGRAM_PLAYLIST="French inbox"`.
+- **Settings & backup › Telegram import** shows whether it's on.
+
+**Make the settings permanent on Windows** (optional): run once in PowerShell
+`[Environment]::SetEnvironmentVariable("TELEGRAM_BOT_TOKEN", "123456789:AAE...", "User")` and the same for `TELEGRAM_USER_ID`, then open a **new** PowerShell window. They are stored in your Windows user account, not in the project folder. Remove them later by running the same command with `$null` as the value.
+
+**Docker:** add these lines to your `.env` file (a fresh copy of `.env.example` already has them, empty) and run `docker compose up -d`:
+
+```
+TELEGRAM_BOT_TOKEN=123456789:AAE...
+TELEGRAM_USER_ID=123456789
+TELEGRAM_PLAYLIST=Tinbox
+```
+
+**Keep it to one copy.** Only one program can read a bot's messages at a time. If Owntube runs both on your PC and in Docker with the same token, the window shows *another program is reading messages for this bot*: turn Telegram off in one of them (leave `TELEGRAM_BOT_TOKEN` empty), or create a second bot.
+
+**If something goes wrong**
+
+- *TELEGRAM_BOT_TOKEN does not look like a bot token* or *the bot token was refused*: copy the token again from BotFather (`/mybots` › your bot › *API Token*). If you think someone else has it, choose *Revoke current token* there and use the new one.
+- *TELEGRAM_USER_ID must be your numeric Telegram user ID*: use the number from @userinfobot, not your @username.
+- The bot doesn't answer: check that Owntube is running and its window says *Telegram import is on*, and that you pressed **Start** in the bot chat. Messages from any other account are ignored on purpose.
 
 ## Studying with the player
 
@@ -337,6 +391,7 @@ Copying the whole `data/` folder is still the simplest complete backup.
 **General**
 
 - This is a single-person app without a login. Keep it private (`npm start`), or use phone mode only on your home Wi-Fi with an `ACCESS_PIN`.
+- Telegram import goes through Telegram's servers: Telegram sees the links you send to your bot (as with any Telegram message). Nothing else from your library is sent to Telegram.
 - "Where you stopped" is remembered per browser. Notes, playlists and the library are stored on the server in `data/library.json`.
 
 ## Development
@@ -352,6 +407,7 @@ Project layout:
 server.js            Express server: JSON API, uploads, media streaming
 lib/sources.js       YouTube/Drive link parsing and availability checks
 lib/facebook.js      Facebook link parsing and share-link resolving
+lib/telegram.js      Telegram import: reads your bot's messages, adds links, replies
 lib/backup.js        Export file checks and merging for import
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
 lib/subtitles.js     .srt → .vtt conversion
@@ -373,6 +429,12 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-11: add videos from Telegram
+
+- **Telegram import**: send YouTube or Facebook links to your own Telegram bot and they are added to your library and to the playlist **Tinbox** (change it with `TELEGRAM_PLAYLIST`; created automatically). Owntube only reads messages from your Telegram user ID, answers each message with what was added or why not, skips duplicates, and picks up links sent while it was off (up to 24 hours). Outgoing connection only; nothing is opened to the internet. Off unless `TELEGRAM_BOT_TOKEN` and `TELEGRAM_USER_ID` are set. Setup in *Adding videos › From Telegram*; Docker settings in `.env`.
+- **The library updates by itself**: videos added elsewhere (Telegram, your phone) appear in an open Owntube page within about 20 seconds, or as soon as you come back to the tab.
+- New **Telegram import** section under **⚙ Settings & backup**.
 
 ### 2026-12-11: tall reels, mini player everywhere, Facebook sound, self-hosting
 

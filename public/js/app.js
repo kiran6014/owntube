@@ -1,7 +1,7 @@
 // Owntube front end: routing, sidebar, library grid, playlist editor and settings.
 import { layoutSwitch } from './layout.js';
 import { api } from './api.js';
-import { state, refresh, onChange, videoById, playlistById, languages } from './state.js';
+import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges } from './state.js';
 import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
 import { initAddDialog, openAddDialog, importPlaylistDialog } from './add.js';
 import { renderWatch } from './watch.js';
@@ -574,6 +574,20 @@ function renderSettings() {
               h('p', { class: 'muted' }, 'Choose your own PIN. The terminal then shows the address to open on the phone. Details are in the README, “Phone and iPad”.'),
             ],
       ),
+      h(
+        'section',
+        { class: 'panel' },
+        h('h2', {}, 'Telegram import'),
+        state.telegram?.enabled
+          ? [
+              h('p', {}, `On. Send a YouTube or Facebook link to your Owntube bot in Telegram and it is added to the playlist “${state.telegram.playlist}”.`),
+              h('p', { class: 'muted' }, 'Only your own Telegram account is listened to. New videos show up here within about 20 seconds.'),
+            ]
+          : [
+              h('p', {}, 'Off. Turn it on to add videos by sending links to your own Telegram bot, for example from your phone.'),
+              h('p', { class: 'muted' }, 'Set TELEGRAM_BOT_TOKEN and TELEGRAM_USER_ID before starting Owntube. The README, “Telegram import”, has the steps.'),
+            ],
+      ),
     ),
   );
 }
@@ -595,6 +609,7 @@ searchInput.addEventListener(
   }, 150),
 );
 initAddDialog();
+watchForChanges();
 
 refresh()
   .then(() => render())

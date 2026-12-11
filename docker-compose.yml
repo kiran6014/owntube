@@ -17,6 +17,10 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-4096}
       VERIFY_LINKS: ${VERIFY_LINKS:-true}
       OWNTUBE_URLS: ${OWNTUBE_URLS:-}
+      # Optional Telegram import; off while the token is empty.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_USER_ID: ${TELEGRAM_USER_ID:-}
+      TELEGRAM_PLAYLIST: ${TELEGRAM_PLAYLIST:-Tinbox}
     ports:
       - "${OWNTUBE_PORT:-3010}:3000"
     volumes:

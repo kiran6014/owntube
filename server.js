@@ -25,6 +25,7 @@ import {
 import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
 import { readExport, mergeLibrary, EXPORT_FORMAT } from './lib/backup.js';
 import { toWebVtt } from './lib/subtitles.js';
+import { telegramConfig, TelegramImporter } from './lib/telegram.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -62,6 +63,8 @@ export async function createApp(options = {}) {
   // Optional PIN for other devices (phone, iPad) when the app is opened on the network.
   const accessPin = String(options.accessPin ?? process.env.ACCESS_PIN ?? '').trim();
   const lanUrls = options.lanUrls || [];
+  // Optional Telegram import (off unless TELEGRAM_BOT_TOKEN is set).
+  const telegramSettings = options.telegram ?? telegramConfig();
 
   const dirs = {
     uploads: path.join(dataDir, 'uploads'),
@@ -157,49 +160,140 @@ export async function createApp(options = {}) {
 
   // ---------- library ----------
   app.get('/api/library', (req, res) => {
-    res.json({ ...store.data, maxUploadMb, lanUrls, pinRequired: Boolean(accessPin) });
+    res.json({
+      ...store.data,
+      rev: store.rev,
+      maxUploadMb,
+      lanUrls,
+      pinRequired: Boolean(accessPin),
+      // Never the token: only whether the import is on and where it puts videos.
+      telegram: { enabled: Boolean(telegramSettings.enabled), playlist: telegramSettings.playlist || null },
+    });
   });
+
+  // A tiny check the page uses to notice changes made elsewhere (Telegram, another device).
+  app.get('/api/library/rev', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ rev: store.rev });
+  });
+
+  // ---------- adding YouTube and Facebook videos ----------
+  // Shared by the web page and the Telegram import. Each returns
+  // { video, existed, warning } or throws an HttpError with a readable message.
+  async function addYouTubeVideo(url, { title: givenTitle, language, dedupe = false } = {}) {
+    const parsed = parseYouTubeUrl(url);
+    if (!parsed) {
+      throw new HttpError(
+        400,
+        'That is not a YouTube video link. Paste a link like https://www.youtube.com/watch?v=… or https://youtu.be/… (playlist and channel links are not supported).',
+      );
+    }
+    if (dedupe) {
+      const existing = store.data.videos.find((x) => x.source === 'youtube' && x.youtubeId === parsed.id);
+      if (existing) return { video: existing, existed: true, warning: 'This YouTube video is already in your library.' };
+    }
+    let warning = null;
+    let title = cleanTitle(givenTitle);
+    let author = '';
+    if (verifyLinks) {
+      const check = await checkYouTube(parsed.id, fetcher);
+      if (check.ok === false) throw new HttpError(422, check.error);
+      if (check.ok) {
+        title = title || cleanTitle(check.title);
+        author = check.author || '';
+      } else warning = check.warning;
+    }
+    return store.update((data) => {
+      if (dedupe) {
+        const existing = data.videos.find((x) => x.source === 'youtube' && x.youtubeId === parsed.id);
+        if (existing) return { video: existing, existed: true, warning: 'This YouTube video is already in your library.' };
+      }
+      const v = {
+        id: newId(),
+        source: 'youtube',
+        youtubeId: parsed.id,
+        start: parsed.start,
+        url: `https://www.youtube.com/watch?v=${parsed.id}`,
+        title: title || `YouTube video ${parsed.id}`,
+        author,
+        language: cleanLang(language),
+        thumbnail: youTubeThumbnail(parsed.id),
+        notes: [],
+        subtitles: [],
+        loops: [],
+        addedAt: new Date().toISOString(),
+      };
+      data.videos.unshift(v);
+      return { video: v, existed: false, warning };
+    });
+  }
+
+  async function addFacebookVideo(url, { title, language } = {}) {
+    let parsed = parseFacebookUrl(url);
+    if (!parsed) {
+      throw new HttpError(400, 'That is not a Facebook link. Paste the link of a public Facebook video or reel.');
+    }
+    if (parsed.error) throw new HttpError(400, parsed.error);
+    if (parsed.share) {
+      if (parsed.post) {
+        throw new HttpError(
+          400,
+          'This is a share link to a Facebook post. Open it on Facebook, click the video so it opens on its own, and copy that address (facebook.com/…/videos/… or facebook.com/reel/…).',
+        );
+      }
+      if (!verifyLinks) {
+        throw new HttpError(400, 'Short Facebook share links need a quick check online, which is turned off (VERIFY_LINKS=false). Paste the full video address instead.');
+      }
+      const resolved = await resolveFacebookShare(parsed.url, fetcher || fetchWithTimeout);
+      if (!resolved.ok) throw new HttpError(422, resolved.error);
+      parsed = resolved.parsed;
+    }
+    return store.update((data) => {
+      const existing = data.videos.find((x) => x.source === 'facebook' && x.facebookId === parsed.id);
+      if (existing) return { video: existing, existed: true, warning: 'This Facebook video is already in your library.' };
+      const v = {
+        id: newId(),
+        source: 'facebook',
+        facebookId: parsed.id,
+        facebookKind: parsed.kind,
+        url: parsed.url,
+        title: cleanTitle(title) || `Facebook ${parsed.kind} ${parsed.id.slice(-6)}`,
+        language: cleanLang(language),
+        thumbnail: null,
+        notes: [],
+        subtitles: [],
+        loops: [],
+        addedAt: new Date().toISOString(),
+      };
+      data.videos.unshift(v);
+      return {
+        video: v,
+        existed: false,
+        warning: 'Facebook doesn’t let other apps check a video in advance. If it stays blank or shows an error, the video is not public; use “Open on Facebook”.',
+      };
+    });
+  }
+
+  /** Finds a playlist by name (ignoring case) or creates it, then appends the video if it isn't there yet. */
+  function addToNamedPlaylist(name, videoId) {
+    return store.update((data) => {
+      const wanted = cleanTitle(name);
+      let p = data.playlists.find((x) => x.name.trim().toLowerCase() === wanted.toLowerCase());
+      let created = false;
+      if (!p) {
+        p = { id: newId(), name: wanted, videoIds: [], skipped: [], createdAt: new Date().toISOString() };
+        data.playlists.push(p);
+        created = true;
+      }
+      const added = !p.videoIds.includes(videoId);
+      if (added) p.videoIds.push(videoId);
+      return { playlist: p, created, added };
+    });
+  }
 
   app.post(
     '/api/videos/youtube',
     wrap(async (req, res) => {
-      const parsed = parseYouTubeUrl(req.body?.url);
-      if (!parsed) {
-        throw new HttpError(
-          400,
-          'That is not a YouTube video link. Paste a link like https://www.youtube.com/watch?v=… or https://youtu.be/… (playlist and channel links are not supported).',
-        );
-      }
-      let warning = null;
-      let title = cleanTitle(req.body.title);
-      let author = '';
-      if (verifyLinks) {
-        const check = await checkYouTube(parsed.id, fetcher);
-        if (check.ok === false) throw new HttpError(422, check.error);
-        if (check.ok) {
-          title = title || cleanTitle(check.title);
-          author = check.author || '';
-        } else warning = check.warning;
-      }
-      const video = await store.update((data) => {
-        const v = {
-          id: newId(),
-          source: 'youtube',
-          youtubeId: parsed.id,
-          start: parsed.start,
-          url: `https://www.youtube.com/watch?v=${parsed.id}`,
-          title: title || `YouTube video ${parsed.id}`,
-          author,
-          language: cleanLang(req.body.language),
-          thumbnail: youTubeThumbnail(parsed.id),
-          notes: [],
-          subtitles: [],
-          loops: [],
-          addedAt: new Date().toISOString(),
-        };
-        data.videos.unshift(v);
-        return v;
-      });
+      const { video, warning } = await addYouTubeVideo(req.body?.url, req.body || {});
       res.status(201).json({ video, warning });
     }),
   );
@@ -247,51 +341,8 @@ export async function createApp(options = {}) {
   app.post(
     '/api/videos/facebook',
     wrap(async (req, res) => {
-      let parsed = parseFacebookUrl(req.body?.url);
-      if (!parsed) {
-        throw new HttpError(400, 'That is not a Facebook link. Paste the link of a public Facebook video or reel.');
-      }
-      if (parsed.error) throw new HttpError(400, parsed.error);
-      if (parsed.share) {
-        if (parsed.post) {
-          throw new HttpError(
-            400,
-            'This is a share link to a Facebook post. Open it on Facebook, click the video so it opens on its own, and copy that address (facebook.com/…/videos/… or facebook.com/reel/…).',
-          );
-        }
-        if (!verifyLinks) {
-          throw new HttpError(400, 'Short Facebook share links need a quick check online, which is turned off (VERIFY_LINKS=false). Paste the full video address instead.');
-        }
-        const resolved = await resolveFacebookShare(parsed.url, fetcher || fetchWithTimeout);
-        if (!resolved.ok) throw new HttpError(422, resolved.error);
-        parsed = resolved.parsed;
-      }
-      const result = await store.update((data) => {
-        const existing = data.videos.find((x) => x.source === 'facebook' && x.facebookId === parsed.id);
-        if (existing) return { video: existing, existed: true };
-        const v = {
-          id: newId(),
-          source: 'facebook',
-          facebookId: parsed.id,
-          facebookKind: parsed.kind,
-          url: parsed.url,
-          title: cleanTitle(req.body.title) || `Facebook ${parsed.kind} ${parsed.id.slice(-6)}`,
-          language: cleanLang(req.body.language),
-          thumbnail: null,
-          notes: [],
-          subtitles: [],
-          loops: [],
-          addedAt: new Date().toISOString(),
-        };
-        data.videos.unshift(v);
-        return { video: v, existed: false };
-      });
-      res.status(result.existed ? 200 : 201).json({
-        video: result.video,
-        warning: result.existed
-          ? 'This Facebook video is already in your library.'
-          : 'Facebook doesn’t let other apps check a video in advance. If it stays blank or shows an error, the video is not public; use “Open on Facebook”.',
-      });
+      const { video, existed, warning } = await addFacebookVideo(req.body?.url, req.body || {});
+      res.status(existed ? 200 : 201).json({ video, warning });
     }),
   );
 
@@ -799,7 +850,24 @@ export async function createApp(options = {}) {
     res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server. Check the terminal for details.' : err.message });
   });
 
-  return { app, store, dataDir, maxUploadMb };
+  // ---------- Telegram import ----------
+  let telegram = null;
+  if (telegramSettings.enabled) {
+    telegram = new TelegramImporter({
+      token: telegramSettings.token,
+      userId: telegramSettings.userId,
+      playlist: telegramSettings.playlist,
+      stateFile: path.join(dataDir, 'telegram.json'),
+      fetcher: options.telegramFetcher,
+      importLink: async (kind, url) => {
+        const r = kind === 'youtube' ? await addYouTubeVideo(url, { dedupe: true }) : await addFacebookVideo(url);
+        const pl = await addToNamedPlaylist(telegramSettings.playlist, r.video.id);
+        return { title: r.video.title, videoId: r.video.id, existed: r.existed, addedToPlaylist: pl.added };
+      },
+    });
+  }
+
+  return { app, store, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */
@@ -848,7 +916,7 @@ if (isMain) {
     console.error('ACCESS_PIN is still the example value. Choose your own PIN in the .env file, then start Owntube again.');
     process.exit(1);
   }
-  const { app, dataDir, maxUploadMb } = await createApp({ lanUrls });
+  const { app, dataDir, maxUploadMb, telegram, telegramSettings } = await createApp({ lanUrls });
   const server = app.listen(port, host, (err) => {
     if (err) return; // reported by the 'error' handler below
     console.log(docker ? 'Owntube is running in Docker.' : `Owntube is running at http://localhost:${port}`);
@@ -865,6 +933,8 @@ if (isMain) {
       }
       console.log('Only do this on your own home network. Stop with Ctrl+C.');
     }
+    if (telegramSettings.error) console.warn(`Telegram import is off: ${telegramSettings.error}`);
+    telegram?.start();
   });
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {

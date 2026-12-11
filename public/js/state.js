@@ -27,8 +27,29 @@ export async function refresh() {
   state.maxUploadMb = data.maxUploadMb;
   state.lanUrls = data.lanUrls || [];
   state.pinRequired = Boolean(data.pinRequired);
+  state.telegram = data.telegram || { enabled: false };
+  state.rev = data.rev;
   state.loaded = true;
   for (const fn of listeners) fn();
+}
+
+// Videos can arrive from elsewhere (Telegram, another device). Check now and
+// then, and when you come back to the tab, and reload the library if it
+// changed. Skipped while you are typing, so nothing you type is lost.
+export function watchForChanges(everyMs = 20_000) {
+  const check = async () => {
+    if (document.hidden || !state.loaded) return;
+    const el = document.activeElement;
+    if (el && (el.matches('input, textarea, select, [contenteditable]') || el.closest('dialog[open]'))) return;
+    try {
+      const { rev } = await api.libraryRev();
+      if (rev !== state.rev) await refresh();
+    } catch {
+      /* server stopped; the next action shows the error */
+    }
+  };
+  setInterval(check, everyMs);
+  document.addEventListener('visibilitychange', check);
 }
 
 export function onChange(fn) {
