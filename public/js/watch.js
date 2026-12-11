@@ -21,13 +21,21 @@ function formatPrecise(t) {
   return `${formatTime(t)}.${Math.floor((t % 1) * 10)}`;
 }
 
-export function renderWatch(view, { videoId, listId }) {
+/**
+ * Renders the watch page into `view` and returns a controller:
+ *   destroy(), background() (keep playing in the mini player while another page
+ *   is shown), foreground(), isBackground(), keepsPlaying().
+ * onAdvance(video) is called instead of changing the page when the next video
+ * should start while you're on another page; onClose() when the mini player's ✕
+ * is pressed there.
+ */
+export function renderWatch(view, { videoId, listId, background = false, onAdvance, onClose }) {
   const video = videoById(videoId);
   if (!video) {
     view.replaceChildren(
       h('div', { class: 'empty' }, h('h2', {}, 'Video not found'), h('p', {}, 'It may have been deleted.'), h('a', { class: 'btn', href: '#/library' }, 'Back to library')),
     );
-    return () => {};
+    return { destroy() {}, background() {}, foreground() {}, isBackground: () => background, keepsPlaying: () => false };
   }
   let playlist = listId ? playlistById(listId) : null;
   if (playlist && !playlist.videoIds.includes(video.id)) playlist = null; // video was removed from that playlist
@@ -36,7 +44,12 @@ export function renderWatch(view, { videoId, listId }) {
   const prev = index > 0 ? queue[index - 1] : null;
   const next = index >= 0 && index < queue.length - 1 ? queue[index + 1] : null;
   const link = (v) => `#/watch/${v.id}${playlist ? `?list=${playlist.id}` : ''}`;
-  const go = (v) => v && (location.hash = link(v));
+  const go = (v) => {
+    if (!v) return;
+    if (inBackground) onAdvance?.(v);
+    else location.hash = link(v);
+  };
+  let inBackground = background;
 
   const cleanups = [];
   let player = null;
@@ -54,10 +67,27 @@ export function renderWatch(view, { videoId, listId }) {
   // The slot keeps the video's place in the page while the player floats as a mini player.
   const slot = h('div', { class: 'player-slot' }, frame);
 
+  // Wide (16:9) or tall (9:16) frame. Facebook reels start tall; the Facebook
+  // player also reports its real shape. The ⇕ button switches by hand and is
+  // remembered for this video in this browser.
+  const shapeKey = `shape:${video.id}`;
+  let shapeChosen = prefs.get(shapeKey, null);
+  let shape = shapeChosen || (video.source === 'facebook' && video.facebookKind === 'reel' ? 'tall' : 'wide');
+  const shapeBtn = h('button', { class: 'btn', type: 'button', title: 'Switch between a wide frame and a tall frame for vertical videos like reels and shorts', onclick: () => { shapeChosen = shape === 'tall' ? 'wide' : 'tall'; prefs.set(shapeKey, shapeChosen); applyShape(shapeChosen); } });
+  function applyShape(s) {
+    shape = s;
+    slot.classList.toggle('tall', s === 'tall');
+    frame.classList.toggle('tall', s === 'tall');
+    shapeBtn.textContent = s === 'tall' ? '▭ Wide frame' : '▯ Tall frame';
+    shapeBtn.setAttribute('aria-pressed', String(s === 'tall'));
+  }
+  applyShape(shape);
+
   const savedPos = prefs.get(`pos:${video.id}`, 0);
   const startAt = savedPos > 10 ? savedPos : undefined;
 
   function showError(message) {
+    errorShown = true;
     frame.querySelector('.player-error')?.remove();
     let skipTimer = null;
     const actions = h('div', { class: 'actions' });
@@ -101,6 +131,9 @@ export function renderWatch(view, { videoId, listId }) {
   // Drive and Facebook players live inside an iframe that other sites can't pop
   // out, so for those the player floats in a corner of this page instead.
   let miniWanted = prefs.get('miniPlayer', true);
+  let miniPages = prefs.get('miniOtherPages', true);
+  let autoPip = false; // we opened the browser's picture-in-picture window ourselves
+  let errorShown = false;
   let pinned = false; // floated by the button, not by scrolling
   let dismissed = false; // closed with ✕ until the video is back in view
   let outOfView = false;
@@ -114,14 +147,24 @@ export function renderWatch(view, { videoId, listId }) {
   const miniBar = h(
     'div',
     { class: 'mini-bar' },
-    h('button', { class: 'mini-btn', type: 'button', title: 'Back to the video', onclick: () => { pinned = false; updateDock(); slot.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, '↑ Back to video'),
+    h('button', { class: 'mini-btn', type: 'button', title: 'Back to the video', onclick: () => {
+      if (inBackground) return (location.hash = link(video));
+      pinned = false;
+      updateDock();
+      slot.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } }, '↑ Back to video'),
     h('button', { class: 'mini-btn', type: 'button', title: 'Move to the other side', 'aria-label': 'Move mini player to the other side', onclick: () => { frame.classList.toggle('left'); prefs.set('miniLeft', frame.classList.contains('left')); } }, '⇆'),
-    h('button', { class: 'mini-btn', type: 'button', title: 'Close the mini player', 'aria-label': 'Close mini player', onclick: () => { pinned = false; dismissed = true; updateDock(); } }, '✕'),
+    h('button', { class: 'mini-btn', type: 'button', title: 'Close the mini player', 'aria-label': 'Close mini player', onclick: () => {
+      if (inBackground) return onClose?.();
+      pinned = false;
+      dismissed = true;
+      updateDock();
+    } }, '✕'),
   );
   frame.append(miniBar);
   if (prefs.get('miniLeft', false)) frame.classList.add('left');
   function updateDock() {
-    const docked = pinned || (miniWanted && outOfView && !dismissed);
+    const docked = inBackground || pinned || (miniWanted && outOfView && !dismissed);
     if (docked === frame.classList.contains('docked')) return;
     frame.classList.toggle('docked', docked);
     if (!nativePip) pipBtn.setAttribute('aria-pressed', String(docked));
@@ -150,6 +193,7 @@ export function renderWatch(view, { videoId, listId }) {
   observer.observe(slot);
   cleanups.push(() => observer.disconnect());
 
+  const miniPagesBox = h('input', { type: 'checkbox', checked: miniPages, onchange: (e) => { miniPages = e.target.checked; prefs.set('miniOtherPages', miniPages); } });
   const autoplayBox = h('input', { type: 'checkbox', checked: autoplay, onchange: (e) => { autoplay = e.target.checked; prefs.set('autoplayNext', autoplay); } });
   const subsBtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': String(subtitlesOn), title: 'Show or hide subtitles (S)', onclick: () => toggleSubtitles() }, 'CC Subtitles');
   const subSelect =
@@ -164,8 +208,10 @@ export function renderWatch(view, { videoId, listId }) {
     video.source !== 'drive' && (video.source === 'youtube' || video.subtitles.length) ? subsBtn : null,
     subSelect,
     pipBtn,
+    shapeBtn,
     h('span', { class: 'spacer' }),
     h('label', { class: 'switch' }, miniBox, 'Mini player when scrolling'),
+    h('label', { class: 'switch', title: 'Keep the video playing in a corner when you open the library, a playlist or settings' }, miniPagesBox, 'Mini player on other pages'),
     h('label', { class: 'switch' }, autoplayBox, 'Autoplay next'),
     h('button', { class: 'icon-btn', type: 'button', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts', onclick: showShortcuts }, '⌨'),
   );
@@ -650,15 +696,14 @@ export function renderWatch(view, { videoId, listId }) {
     h('section', { class: 'panel' }, h('h2', {}, playlist ? playlist.name : 'Library', h('span', { class: 'muted' }, ` · ${queue.length}`)), queueList),
   );
 
-  view.replaceChildren(
-    h(
+  const root = h(
       'div',
       { class: 'watch' },
       h('div', { class: 'watch-main' }, slot, title, meta, controls, driveNotice),
       h('div', { class: 'watch-side' }, study, notesPanel, subsPanel),
       queuePanel,
-    ),
-  );
+    );
+  view.replaceChildren(root);
 
   // Create the player last, once its container is in the page.
   player = createPlayer(holder, video, {
@@ -675,12 +720,25 @@ export function renderWatch(view, { videoId, listId }) {
       if (autoplay && next) go(next);
     },
     onError: (message) => showError(message),
+    onShape: (s) => {
+      if (!shapeChosen && s !== shape) applyShape(s);
+    },
   });
+  if (player.element) {
+    const el = player.element;
+    const onEnter = () => frame.classList.add('in-pip');
+    const onLeave = () => {
+      frame.classList.remove('in-pip');
+      autoPip = false;
+    };
+    el.addEventListener('enterpictureinpicture', onEnter);
+    el.addEventListener('leavepictureinpicture', onLeave);
+  }
   if (rate !== 1) player.setRate(rate);
 
   // ---------- keyboard shortcuts ----------
   function onKey(e) {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (inBackground || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     const tag = e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
     if (document.querySelector('dialog[open]')) return;
@@ -721,10 +779,44 @@ export function renderWatch(view, { videoId, listId }) {
   window.addEventListener('keydown', onKey);
   cleanups.push(() => window.removeEventListener('keydown', onKey));
 
-  return () => {
-    destroyed = true;
-    for (const fn of cleanups) fn();
-    player?.destroy();
+  // ---------- other pages: mini player / picture-in-picture ----------
+  function toBackground() {
+    if (inBackground) return;
+    inBackground = true;
+    root.classList.add('in-background');
+    updateDock();
+    // Uploaded files: try the browser's own picture-in-picture window. It needs
+    // the click that opened the other page, so it can fail; the mini player stays.
+    if (player?.canPip?.() && !player.isPaused() && document.pictureInPictureElement !== player.element) {
+      player.element
+        .requestPictureInPicture()
+        .then(() => (autoPip = true))
+        .catch(() => {});
+    }
+  }
+  function toForeground() {
+    if (!inBackground) return;
+    inBackground = false;
+    root.classList.remove('in-background');
+    if (autoPip && document.pictureInPictureElement === player?.element) document.exitPictureInPicture().catch(() => {});
+    autoPip = false;
+    updateDock();
+  }
+  if (background) {
+    inBackground = false;
+    toBackground();
+  }
+
+  return {
+    destroy() {
+      destroyed = true;
+      for (const fn of cleanups) fn();
+      player?.destroy();
+    },
+    background: toBackground,
+    foreground: toForeground,
+    isBackground: () => inBackground,
+    keepsPlaying: () => miniPages && !errorShown && !destroyed,
   };
 }
 

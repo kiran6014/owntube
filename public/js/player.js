@@ -272,7 +272,7 @@ function loadFacebookSdk() {
   return fbSdk;
 }
 
-function facebookPlayer(container, video, { onEnded, onError, onReady, subtitles, startAt }) {
+function facebookPlayer(container, video, { onEnded, onError, onReady, onShape, subtitles, startAt }) {
   const host = h('div', { class: 'fb-host' });
   container.append(host);
   const elId = `fbv-${Math.random().toString(36).slice(2, 9)}`;
@@ -282,12 +282,77 @@ function facebookPlayer(container, video, { onEnded, onError, onReady, subtitles
   let paused = true;
   const tokens = [];
   let readyTimer = null;
+  let resizer = null;
+  let muteTimer = null;
+  let hint = null;
+
+  // Facebook draws its player at the width we ask for and picks the height from
+  // the video's shape (a reel is about 9:16). Stretching that box cuts the video
+  // off, so instead the whole player is scaled to fit our frame, wide or tall.
+  function fit() {
+    const ifr = host.querySelector('iframe');
+    if (!ifr || destroyed) return;
+    const w = ifr.offsetWidth;
+    const hgt = ifr.offsetHeight;
+    const cw = container.clientWidth;
+    const ch = container.clientHeight;
+    if (!w || !hgt || !cw || !ch) return;
+    const scale = Math.min(cw / w, ch / hgt);
+    host.style.transform = `translate(${(cw - w * scale) / 2}px, ${(ch - hgt * scale) / 2}px) scale(${scale})`;
+    if (hgt > w * 1.2) onShape?.('tall');
+    else if (w > hgt * 1.2) onShape?.('wide');
+  }
+
+  // Browsers only let a video start with sound after you've clicked on the page.
+  // Facebook's player starts muted anyway, so ask it to unmute; if the browser
+  // still keeps it muted, show a button that unmutes with your click.
+  function showUnmuteHint() {
+    if (hint || destroyed) return;
+    hint = h('button', { class: 'unmute-hint', type: 'button', title: 'Turn the sound on' }, '🔇 Tap for sound');
+    hint.addEventListener('click', () => {
+      try {
+        player.unmute();
+        if (player.getVolume?.() === 0) player.setVolume(1);
+        player.play();
+      } catch {
+        /* ignore */
+      }
+      setTimeout(checkMuted, 600);
+    });
+    container.append(hint);
+    muteTimer = setInterval(checkMuted, 1000);
+  }
+  function checkMuted() {
+    if (!player || destroyed) return;
+    let muted = false;
+    try {
+      muted = player.isMuted();
+    } catch {
+      return;
+    }
+    if (muted) showUnmuteHint();
+    else if (hint) {
+      hint.remove();
+      hint = null;
+      clearInterval(muteTimer);
+    }
+  }
+  function tryUnmute() {
+    try {
+      player.unmute();
+      if (player.getVolume?.() === 0) player.setVolume(1);
+    } catch {
+      /* ignore */
+    }
+    setTimeout(checkMuted, 1200);
+  }
 
   const fail = (msg) => !destroyed && onError?.(msg, { facebook: true });
   loadFacebookSdk()
     .then((FB) => {
       if (destroyed) return;
-      const width = Math.max(320, Math.round(container.clientWidth || 640));
+      // Reels are tall: a narrow width keeps them a sensible size before scaling.
+      const width = video.facebookKind === 'reel' ? 400 : Math.min(1280, Math.max(320, Math.round(container.clientWidth || 640)));
       host.append(
         h('div', {
           class: 'fb-video',
@@ -304,11 +369,26 @@ function facebookPlayer(container, video, { onEnded, onError, onReady, subtitles
         if (destroyed || msg.type !== 'video' || msg.id !== elId) return;
         player = msg.instance;
         clearTimeout(readyTimer);
-        tokens.push(player.subscribe('startedPlaying', () => (paused = false)));
+        let firstPlay = true;
+        tokens.push(
+          player.subscribe('startedPlaying', () => {
+            paused = false;
+            if (firstPlay) {
+              firstPlay = false;
+              tryUnmute();
+            }
+          }),
+        );
         tokens.push(player.subscribe('paused', () => (paused = true)));
         tokens.push(player.subscribe('finishedPlaying', () => { paused = true; onEnded?.(); }));
         tokens.push(player.subscribe('error', () => fail('Facebook could not play this video. It may be private, removed, or not allowed outside Facebook.')));
         if (startAt) player.seek(startAt);
+        tryUnmute();
+        const ifr = host.querySelector('iframe');
+        resizer = new ResizeObserver(fit);
+        resizer.observe(container);
+        if (ifr) resizer.observe(ifr);
+        fit();
         onReady?.();
       };
       FB.Event.subscribe('xfbml.ready', onXfbml);
@@ -343,6 +423,8 @@ function facebookPlayer(container, video, { onEnded, onError, onReady, subtitles
     destroy() {
       destroyed = true;
       clearTimeout(readyTimer);
+      clearInterval(muteTimer);
+      resizer?.disconnect();
       for (const t of tokens) {
         try {
           t?.release?.();
@@ -404,6 +486,13 @@ function filePlayer(container, video, { onEnded, onError, onReady, subtitles, su
     onError?.(msg, {});
   });
   container.append(el);
+  // Chrome can open picture-in-picture by itself when you switch tabs while a
+  // video plays, if the page offers it here. Other browsers ignore this.
+  try {
+    navigator.mediaSession?.setActionHandler('enterpictureinpicture', () => el.requestPictureInPicture().catch(() => {}));
+  } catch {
+    /* not supported */
+  }
   return {
     kind: 'upload',
     controllable: true,
@@ -433,6 +522,11 @@ function filePlayer(container, video, { onEnded, onError, onReady, subtitles, su
     },
     destroy() {
       if (document.pictureInPictureElement === el) document.exitPictureInPicture().catch(() => {});
+      try {
+        navigator.mediaSession?.setActionHandler('enterpictureinpicture', null);
+      } catch {
+        /* not supported */
+      }
       el.pause();
       el.removeAttribute('src');
       el.load();

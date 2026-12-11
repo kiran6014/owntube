@@ -34,9 +34,11 @@ A private video library that runs on your own computer. It works like a simple Y
 ```bash
 git clone https://github.com/kiran6014/owntube.git
 cd owntube
-npm install
+npm ci
 npm start
 ```
+
+`npm ci` installs exactly the versions listed in `package-lock.json` and never changes that file. (`npm install` also works, but it can rewrite `package-lock.json`, which then blocks `git pull`. See *Updating* below.)
 
 Then open **http://localhost:3000**. Stop the app with `Ctrl+C` in the terminal. Your library is still there the next time you run `npm start`.
 
@@ -45,7 +47,7 @@ Then open **http://localhost:3000**. Stop the app with `Ctrl+C` in the terminal.
 PowerShell often blocks `npm` with an error such as *"running scripts is disabled on this system"*. Use `npm.cmd` instead, which does the same thing:
 
 ```powershell
-npm.cmd install
+npm.cmd ci
 npm.cmd start
 ```
 
@@ -59,6 +61,19 @@ Then open **http://localhost:3010**. The setting lasts until you close that Powe
 
 Always open the app through `http://localhost:3000` (or your chosen port), not by double-clicking `index.html`. YouTube's player refuses to play on pages opened from a `file://` path.
 
+### Updating
+
+To get the latest version, stop Owntube (`Ctrl+C`) and run in the `owntube` folder:
+
+```powershell
+git restore package-lock.json
+git pull
+npm.cmd ci
+npm.cmd start
+```
+
+`git restore package-lock.json` undoes any change an earlier `npm install` made to that file (it only holds version numbers, never your data). Without it, `git pull` can stop with *"Your local changes to package-lock.json would be overwritten"*. Your library in `data/` is never touched by these commands.
+
 ### Settings (optional environment variables)
 
 | Variable        | Default     | What it does |
@@ -68,6 +83,7 @@ Always open the app through `http://localhost:3000` (or your chosen port), not b
 | `ACCESS_PIN`    | (none)      | When set, other devices must enter this PIN once before they can open Owntube. This computer never needs it. Always set one when using `start:lan`. |
 | `DATA_DIR`      | `./data`    | Where the library and uploaded files are stored. |
 | `MAX_UPLOAD_MB` | `4096`      | Largest video file you can upload, in MB. |
+| `OWNTUBE_URLS`  | (none)      | Addresses to show under *Settings › Phone & iPad*, comma-separated (useful in Docker or with Tailscale). |
 | `VERIFY_LINKS`  | `true`      | When adding links, ask YouTube/Drive whether the video exists and can be embedded. Set `false` to skip the check (for example when offline). |
 
 Example on macOS/Linux: `PORT=8080 MAX_UPLOAD_MB=8000 npm start`. On Windows PowerShell: `$env:PORT=8080; $env:MAX_UPLOAD_MB=8000; npm.cmd start`.
@@ -170,12 +186,31 @@ Under **Study tools › Saved loops**, press **＋ Save A-B** (or `L`) to keep t
 
 ### Mini player and picture-in-picture
 
-When you scroll down to the study tools, notes or play list, the video moves to a small **mini player** in the corner and keeps playing. **↑ Back to video** scrolls back up, **⇆** moves it to the other corner and **✕** hides it until you scroll back. Turn it off with **Mini player when scrolling**.
+**On other pages.** When you open the library, a playlist or Settings while a video is on, it keeps playing in a **mini player** in the corner. **↑ Back to video** returns to the full watch page (the video keeps playing, nothing reloads), **⇆** moves it to the other corner, and **✕** stops it. With **Autoplay next** on, the next video in the playlist starts in the mini player too. Turn this off with **Mini player on other pages** under the video.
+
+What happens depends on the source, because of what browsers allow:
+
+| Source | When you go to another page | When you switch to another browser tab or app |
+| ------ | --------------------------- | --------------------------------------------- |
+| Uploaded file | Opens the browser's own **picture-in-picture** window, which floats above everything. If the browser refuses (some do without a fresh click), the corner mini player is used. Closing the PiP window leaves a small bar to go back or stop. | Chrome and Edge may open picture-in-picture by themselves (newer versions; they can ask once for permission). Safari: use the ⧉ button first. |
+| YouTube, Google Drive, Facebook | The **corner mini player**. | Plays on in the background tab (sound only). |
+
+Why not real picture-in-picture for YouTube, Drive and Facebook? Their players run inside the other site's frame, and browsers don't let a page pop someone else's frame out into a separate window. The only way would be to reload the video in a new window, which restarts it, so Owntube keeps the mini player instead. In Chrome, right-clicking twice on a YouTube video often offers the browser's own *Picture in picture* too.
+
+**On the watch page.** When you scroll down to the study tools, notes or play list, the video moves to a small **mini player** in the corner and keeps playing. **↑ Back to video** scrolls back up, **⇆** moves it to the other corner and **✕** hides it until you scroll back. Turn it off with **Mini player when scrolling**.
 
 The **⧉** button (or `I`):
 
 - **Uploaded videos**: opens the browser's own **picture-in-picture** window, which stays on top even when you switch to another tab or app (Chrome, Edge, Safari and iPad Safari; Firefox shows its own PiP button on the video).
 - **YouTube, Drive and Facebook**: these players run inside the other site's frame, which a page can't pop out into a separate window, so the button pins the mini player instead.
+
+### Tall videos (reels and shorts)
+
+Facebook reels open in a **tall 9:16 frame** that is as high as your screen allows, so nothing is cut off. Facebook's player also tells Owntube the video's real shape, so tall Facebook videos switch automatically. For anything else, such as YouTube Shorts or a vertical phone video you uploaded, press **▯ Tall frame** under the video (and **▭ Wide frame** to go back). Owntube remembers the choice for that video in this browser. The mini player is tall too.
+
+### Sound on Facebook videos
+
+Facebook's embedded player always starts muted. Owntube asks it to turn the sound on as soon as the video starts. Browsers only allow that after you've clicked somewhere on the page, which you normally have (you clicked the video). If the browser still keeps it muted (for example after reloading the page, or on an iPhone), a **🔇 Tap for sound** button appears on the video: one tap turns the sound on.
 
 ## Layout: desktop, iPad and mobile
 
@@ -215,6 +250,49 @@ Good to know:
 - You can upload videos from the phone too. iPhones record `.mov` in HEVC, which plays on Apple devices but not in Chrome on Windows; convert it if you need it on the computer.
 - "Where you stopped" and preferences such as speed and layout are kept per browser, so each device remembers its own.
 
+## Self-hosting: Raspberry Pi, NAS or mini PC
+
+Instead of keeping your Windows PC on, Owntube can run all the time on a small, quiet device at home. It needs very little: about 100 MB of memory and 200 MB of disk, plus the space for videos you upload (YouTube, Drive and Facebook videos take no space; they stream from those sites).
+
+| Option | Good for | Notes |
+| ------ | -------- | ----- |
+| **Raspberry Pi 4 or 5** (2 GB+) | Cheapest always-on box, very low power (3–6 W) | Put uploads on a USB SSD, not the SD card. |
+| **NAS with Docker** (Synology "Container Manager", QNAP "Container Station", Unraid, TrueNAS) | You already have one, or want lots of storage for uploads | Uses the included `docker-compose.yml`. |
+| **Mini PC** (Intel N100 class, ~6–15 W) | More power, runs other things too | Install Docker, or Node.js and `npm start` like on Windows. |
+
+Owntube stays **private**: no accounts, no public pages. Other devices enter your `ACCESS_PIN` once. **Don't open a port on your router** to reach it from outside; use **Tailscale** (below).
+
+### With Docker (NAS, Raspberry Pi, mini PC)
+
+The repository includes a `Dockerfile` and `docker-compose.yml`. Your library and uploads are kept in a `data` folder on the device (a Docker volume), so updating or rebuilding never deletes them.
+
+1. Install Docker: on a **Raspberry Pi** (Raspberry Pi OS 64-bit) run `curl -fsSL https://get.docker.com | sh`; on a **Synology** install *Container Manager* from Package Center; on **QNAP** *Container Station*.
+2. Copy the Owntube folder to the device, for example `git clone https://github.com/kiran6014/owntube.git` (on a NAS you can also download the ZIP from GitHub and unpack it into a shared folder such as `docker/owntube`).
+3. In that folder, copy `.env.example` to `.env` and edit it:
+   - `ACCESS_PIN`: your own PIN (required; Owntube refuses to start with the example value).
+   - `OWNTUBE_DATA`: where to keep the data, e.g. `/volume1/docker/owntube/data` on Synology.
+   - `PUID` / `PGID`: the owner of that folder. Run `id` on the device to see yours (often `1000`/`1000` on a Pi, `1026`/`100` on Synology). If uploads fail with *permission denied*, these are wrong.
+4. Start it: `docker compose up -d --build` (on Synology you can instead create a *Project* in Container Manager pointing at this folder).
+5. Open `http://<device address>:3010` on any device at home (for a Pi often `http://raspberrypi.local:3010`) and enter the PIN.
+
+Update later with `git pull` and `docker compose up -d --build`. Stop with `docker compose down`. Back up by copying the `data` folder (or **Export data** in Settings).
+
+To move your existing library from Windows: copy your PC's `owntube\data` folder into the device's data folder before the first start, or use **Export** on the PC and **Import** on the new one (then copy `data/uploads` for uploaded videos).
+
+### Without Docker (Raspberry Pi or mini PC)
+
+Install Node.js 20+ (`curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs`), clone the repository, run `npm ci`, then `PORT=3010 ACCESS_PIN=your-pin npm run start:lan`. To start it automatically after a reboot, use a process manager such as `pm2` or a systemd service.
+
+### Watching away from home: Tailscale
+
+[Tailscale](https://tailscale.com/) is a free (for personal use) private network between your own devices. Your phone can reach Owntube at home from anywhere, without opening anything on your router, and nobody else can see it.
+
+1. Create a Tailscale account and install Tailscale on the device that runs Owntube (Pi: `curl -fsSL https://tailscale.com/install.sh | sh` then `sudo tailscale up`; Synology/QNAP: Tailscale package from the app store).
+2. Install the Tailscale app on your phone, iPad and laptop and sign in with the same account.
+3. Open `http://<device name>:3010`, for example `http://raspberrypi:3010` (the name is shown in the Tailscale app). Enter your PIN once.
+
+Optional: put those addresses in `OWNTUBE_URLS` in `.env` so they show under **Settings › Phone & iPad**. Avoid Tailscale *Funnel*: it makes a service public on the internet.
+
 ## Backup, export and import
 
 Open **⚙ Settings & backup**.
@@ -248,6 +326,13 @@ Copying the whole `data/` folder is still the simplest complete backup.
 
 - Videos stream from YouTube, so you need an internet connection, and YouTube's own rules apply (ads, region blocks, age restrictions). Age-restricted videos usually can't play embedded; use the **Watch on YouTube** link.
 - The subtitle on/off switch starts the player with captions on or off, in the video's language when available. Switching while a video plays relies on a YouTube player feature that isn't officially documented. If it ever stops working, the **CC** button inside YouTube's player always works.
+
+**Mini player and picture-in-picture**
+
+- Real picture-in-picture (a window above other apps) works only for **uploaded** videos. YouTube, Drive and Facebook use the mini player inside Owntube.
+- Opening picture-in-picture by itself when you change page needs a recent click (the click on the link counts). Opening it when you switch browser tabs is decided by the browser: Chrome and Edge may do it, Firefox and Safari don't.
+- A running A-B loop stops looping while you're on another page; the video simply keeps playing.
+- iPhone Safari only allows one video to play at a time and may pause the mini player when the page changes a lot; tap play again.
 
 **General**
 
@@ -288,6 +373,16 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-11: tall reels, mini player everywhere, Facebook sound, self-hosting
+
+The request was "Build it" for the open items, read as the four items below plus the package-lock fix.
+
+- **Fix: Facebook reels were cut off** (about half the video missing, in every layout). Facebook's player is now scaled to fit instead of stretched, and reels open in a tall 9:16 frame. Facebook tells Owntube the real shape, so tall videos switch on their own. New **▯ Tall frame / ▭ Wide frame** button for any video (e.g. YouTube Shorts), remembered per video. Tall mini player too.
+- **Mini player on every page**: a playing video keeps going in the corner when you open the library, a playlist or Settings, and returns without reloading. Autoplay next continues in the mini player. Uploaded videos switch to the browser's picture-in-picture window where the browser allows it, and Chrome/Edge can open it by themselves when you switch tabs. New switch **Mini player on other pages**.
+- **Fix: Facebook videos started muted.** Owntube now turns the sound on when the video starts; when the browser still refuses, a **🔇 Tap for sound** button appears.
+- **Self-hosting**: new `Dockerfile`, `docker-compose.yml` and `.env.example` for a Raspberry Pi, NAS or mini PC (data in a volume, `ACCESS_PIN` required, private by default), and a README guide for Docker, Raspberry Pi and Tailscale. New optional setting `OWNTUBE_URLS`.
+- **Install and update with `npm ci`**, which never changes `package-lock.json`, so `git pull` isn't blocked any more. README *Updating* explains how to undo an earlier change.
 
 ### 2026-12-11: phone, iPad, Facebook and study upgrades
 
