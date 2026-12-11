@@ -4,6 +4,8 @@
 //  - Google Drive: Drive's own /preview embed. Drive offers no API for embedded
 //    players, so speed, looping, time and "ended" are not available.
 //  - Uploaded file: the browser's <video> element, with optional subtitle tracks.
+//  - Facebook: Facebook's official Embedded Video Player (JavaScript SDK). Public
+//    videos only. It can play, pause, seek and report the time, but not change speed.
 //
 // Every player exposes: controllable, getTime(), seek(t), play(), pause(), toggle(),
 // setRate(r), getRate(), rates(), setSubtitles(on), destroy().
@@ -244,6 +246,120 @@ function drivePlayer(container, video) {
   };
 }
 
+// ---------- Facebook ----------
+let fbSdk = null;
+function loadFacebookSdk() {
+  if (window.FB?.XFBML) return Promise.resolve(window.FB);
+  if (!fbSdk) {
+    fbSdk = new Promise((resolve, reject) => {
+      const fail = (message) => {
+        clearTimeout(timer);
+        fbSdk = null;
+        reject(new Error(message));
+      };
+      const timer = setTimeout(() => fail('Facebook’s player did not load in time. Check your internet connection.'), 15000);
+      if (!document.getElementById('fb-root')) document.body.prepend(h('div', { id: 'fb-root' }));
+      window.fbAsyncInit = () => {
+        clearTimeout(timer);
+        window.FB.init({ xfbml: false, version: 'v25.0' });
+        resolve(window.FB);
+      };
+      const s = h('script', { src: 'https://connect.facebook.net/en_US/sdk.js', async: true, crossorigin: 'anonymous' });
+      s.onerror = () => fail('Facebook’s player could not load. Ad or tracker blockers (and some private-browsing modes) block it; allow connect.facebook.net for this page.');
+      document.head.append(s);
+    });
+  }
+  return fbSdk;
+}
+
+function facebookPlayer(container, video, { onEnded, onError, onReady, subtitles, startAt }) {
+  const host = h('div', { class: 'fb-host' });
+  container.append(host);
+  const elId = `fbv-${Math.random().toString(36).slice(2, 9)}`;
+  const href = video.facebookKind === 'reel' ? `https://www.facebook.com/watch/?v=${video.facebookId}` : video.url;
+  let player = null;
+  let destroyed = false;
+  let paused = true;
+  const tokens = [];
+  let readyTimer = null;
+
+  const fail = (msg) => !destroyed && onError?.(msg, { facebook: true });
+  loadFacebookSdk()
+    .then((FB) => {
+      if (destroyed) return;
+      const width = Math.max(320, Math.round(container.clientWidth || 640));
+      host.append(
+        h('div', {
+          class: 'fb-video',
+          id: elId,
+          'data-href': href,
+          'data-width': String(width),
+          'data-allowfullscreen': 'true',
+          'data-autoplay': 'true',
+          'data-show-captions': subtitles ? 'true' : 'false',
+          'data-show-text': 'false',
+        }),
+      );
+      const onXfbml = (msg) => {
+        if (destroyed || msg.type !== 'video' || msg.id !== elId) return;
+        player = msg.instance;
+        clearTimeout(readyTimer);
+        tokens.push(player.subscribe('startedPlaying', () => (paused = false)));
+        tokens.push(player.subscribe('paused', () => (paused = true)));
+        tokens.push(player.subscribe('finishedPlaying', () => { paused = true; onEnded?.(); }));
+        tokens.push(player.subscribe('error', () => fail('Facebook could not play this video. It may be private, removed, or not allowed outside Facebook.')));
+        if (startAt) player.seek(startAt);
+        onReady?.();
+      };
+      FB.Event.subscribe('xfbml.ready', onXfbml);
+      tokens.push({ release: () => FB.Event.unsubscribe('xfbml.ready', onXfbml) });
+      FB.XFBML.parse(host);
+      readyTimer = setTimeout(() => {
+        if (!player) fail('Facebook did not show this video. Only public videos and reels can play outside Facebook: if it is from a private profile, a group or “friends only”, watch it on Facebook.');
+      }, 15000);
+    })
+    .catch((err) => fail(err.message));
+
+  const ok = () => Boolean(player);
+  return {
+    kind: 'facebook',
+    controllable: true,
+    canChangeRate: false,
+    getTime: () => (ok() ? player.getCurrentPosition() : 0),
+    getDuration: () => (ok() ? player.getDuration() : 0),
+    seek: (t) => ok() && player.seek(Math.max(0, t)),
+    play: () => ok() && player.play(),
+    pause: () => ok() && player.pause(),
+    isPaused: () => !ok() || paused,
+    toggle() {
+      if (!ok()) return;
+      if (paused) player.play();
+      else player.pause();
+    },
+    setRate: () => {},
+    getRate: () => 1,
+    rates: () => [1],
+    setSubtitles: () => {},
+    destroy() {
+      destroyed = true;
+      clearTimeout(readyTimer);
+      for (const t of tokens) {
+        try {
+          t?.release?.();
+        } catch {
+          /* ignore */
+        }
+      }
+      try {
+        player?.pause();
+      } catch {
+        /* ignore */
+      }
+      container.replaceChildren();
+    },
+  };
+}
+
 // ---------- Uploaded file ----------
 function filePlayer(container, video, { onEnded, onError, onReady, subtitles, subtitleId, startAt }) {
   const el = h('video', {
@@ -305,12 +421,18 @@ function filePlayer(container, video, { onEnded, onError, onReady, subtitles, su
       el.playbackRate = r;
     },
     getRate: () => el.playbackRate,
+    canPip: () => Boolean(document.pictureInPictureEnabled && !el.disablePictureInPicture),
+    async togglePip() {
+      if (document.pictureInPictureElement === el) await document.exitPictureInPicture();
+      else await el.requestPictureInPicture();
+    },
     rates: () => [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2],
     setSubtitles(on, id) {
       if (id) activeSub = id;
       applyTracks(on);
     },
     destroy() {
+      if (document.pictureInPictureElement === el) document.exitPictureInPicture().catch(() => {});
       el.pause();
       el.removeAttribute('src');
       el.load();
@@ -323,5 +445,6 @@ export function createPlayer(container, video, options = {}) {
   container.replaceChildren();
   if (video.source === 'youtube') return youTubePlayer(container, video, options);
   if (video.source === 'drive') return drivePlayer(container, video, options);
+  if (video.source === 'facebook') return facebookPlayer(container, video, options);
   return filePlayer(container, video, options);
 }

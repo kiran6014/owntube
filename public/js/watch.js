@@ -2,7 +2,7 @@
 // subtitles) and the play queue.
 import { api, uploadForm } from './api.js';
 import { state, videoById, playlistById, refresh } from './state.js';
-import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog } from './ui.js';
+import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -14,6 +14,12 @@ const REPEATS = [
   [10, 'Play 10×'],
 ];
 const GAPS = [0, 1, 2, 3, 5, 8];
+
+/** 83.46 → "1:23.4" (loops need tenths of a second). */
+function formatPrecise(t) {
+  if (!Number.isFinite(t)) return '–';
+  return `${formatTime(t)}.${Math.floor((t % 1) * 10)}`;
+}
 
 export function renderWatch(view, { videoId, listId }) {
   const video = videoById(videoId);
@@ -43,8 +49,10 @@ export function renderWatch(view, { videoId, listId }) {
 
   // ---------- player ----------
   const frame = h('div', { class: 'player-frame' });
-  const holder = h('div');
+  const holder = h('div', { class: 'player-holder' });
   frame.append(holder);
+  // The slot keeps the video's place in the page while the player floats as a mini player.
+  const slot = h('div', { class: 'player-slot' }, frame);
 
   const savedPos = prefs.get(`pos:${video.id}`, 0);
   const startAt = savedPos > 10 ? savedPos : undefined;
@@ -53,7 +61,7 @@ export function renderWatch(view, { videoId, listId }) {
     frame.querySelector('.player-error')?.remove();
     let skipTimer = null;
     const actions = h('div', { class: 'actions' });
-    if (video.url) actions.append(h('a', { class: 'btn', href: video.url, target: '_blank', rel: 'noopener noreferrer' }, video.source === 'youtube' ? 'Watch on YouTube' : 'Open in Google Drive'));
+    if (video.url) actions.append(h('a', { class: 'btn', href: video.url, target: '_blank', rel: 'noopener noreferrer' }, OPEN_LABEL[video.source]));
     if (next) actions.append(h('button', { class: 'btn primary', type: 'button', onclick: () => go(next) }, 'Skip to next'));
     const countdown = h('p', { class: 'muted' });
     const box = h('div', { class: 'box' }, h('h3', {}, 'Can’t play this video'), h('p', {}, message), actions, countdown);
@@ -81,12 +89,66 @@ export function renderWatch(view, { videoId, listId }) {
     video.language ? h('span', { class: 'lang' }, video.language) : null,
     video.author ? h('span', {}, video.author) : null,
     playlist ? h('span', {}, `${index + 1} of ${queue.length} in `, h('a', { href: `#/playlist/${playlist.id}` }, playlist.name)) : h('span', {}, `${index + 1} of ${queue.length} in library`),
-    video.url ? h('a', { href: video.url, target: '_blank', rel: 'noopener noreferrer' }, video.source === 'youtube' ? 'Open on YouTube ↗' : 'Open in Drive ↗') : null,
+    video.url ? h('a', { href: video.url, target: '_blank', rel: 'noopener noreferrer' }, `${OPEN_LABEL[video.source]} ↗`) : null,
   );
   if (startAt) {
     const resumed = h('span', {}, `Resumed at ${formatTime(startAt)} · `, h('button', { class: 'time-link', type: 'button', onclick: () => { player?.seek(0); resumed.remove(); } }, 'start over'));
     meta.append(resumed);
   }
+
+  // ---------- mini player and picture-in-picture ----------
+  // Uploaded files can use the browser's own picture-in-picture window. YouTube,
+  // Drive and Facebook players live inside an iframe that other sites can't pop
+  // out, so for those the player floats in a corner of this page instead.
+  let miniWanted = prefs.get('miniPlayer', true);
+  let pinned = false; // floated by the button, not by scrolling
+  let dismissed = false; // closed with ✕ until the video is back in view
+  let outOfView = false;
+  const nativePip = video.source === 'upload' && document.pictureInPictureEnabled;
+  const pipBtn = h(
+    'button',
+    { class: 'btn', type: 'button', 'aria-pressed': 'false', title: nativePip ? 'Picture-in-picture: keep the video in a small window (I)' : 'Float the video in a corner while you use the page (I)', onclick: () => togglePip() },
+    nativePip ? '⧉ Picture-in-picture' : '⧉ Mini player',
+  );
+  const miniBox = h('input', { type: 'checkbox', checked: miniWanted, onchange: (e) => { miniWanted = e.target.checked; prefs.set('miniPlayer', miniWanted); updateDock(); } });
+  const miniBar = h(
+    'div',
+    { class: 'mini-bar' },
+    h('button', { class: 'mini-btn', type: 'button', title: 'Back to the video', onclick: () => { pinned = false; updateDock(); slot.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, '↑ Back to video'),
+    h('button', { class: 'mini-btn', type: 'button', title: 'Move to the other side', 'aria-label': 'Move mini player to the other side', onclick: () => { frame.classList.toggle('left'); prefs.set('miniLeft', frame.classList.contains('left')); } }, '⇆'),
+    h('button', { class: 'mini-btn', type: 'button', title: 'Close the mini player', 'aria-label': 'Close mini player', onclick: () => { pinned = false; dismissed = true; updateDock(); } }, '✕'),
+  );
+  frame.append(miniBar);
+  if (prefs.get('miniLeft', false)) frame.classList.add('left');
+  function updateDock() {
+    const docked = pinned || (miniWanted && outOfView && !dismissed);
+    if (docked === frame.classList.contains('docked')) return;
+    frame.classList.toggle('docked', docked);
+    if (!nativePip) pipBtn.setAttribute('aria-pressed', String(docked));
+  }
+  async function togglePip() {
+    if (nativePip && player?.canPip?.()) {
+      try {
+        await player.togglePip();
+      } catch {
+        toast('Picture-in-picture is not available right now. Start the video first, then try again.', 'warn');
+      }
+      return;
+    }
+    pinned = !frame.classList.contains('docked');
+    dismissed = !pinned;
+    updateDock();
+  }
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      outOfView = entry.intersectionRatio < 0.4 && entry.boundingClientRect.top < 0;
+      if (!outOfView) dismissed = false;
+      updateDock();
+    },
+    { threshold: [0, 0.4, 1] },
+  );
+  observer.observe(slot);
+  cleanups.push(() => observer.disconnect());
 
   const autoplayBox = h('input', { type: 'checkbox', checked: autoplay, onchange: (e) => { autoplay = e.target.checked; prefs.set('autoplayNext', autoplay); } });
   const subsBtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': String(subtitlesOn), title: 'Show or hide subtitles (S)', onclick: () => toggleSubtitles() }, 'CC Subtitles');
@@ -101,7 +163,9 @@ export function renderWatch(view, { videoId, listId }) {
     h('button', { class: 'btn', type: 'button', disabled: !next, title: 'Next (N)', onclick: () => go(next) }, 'Next ⏭'),
     video.source !== 'drive' && (video.source === 'youtube' || video.subtitles.length) ? subsBtn : null,
     subSelect,
+    pipBtn,
     h('span', { class: 'spacer' }),
+    h('label', { class: 'switch' }, miniBox, 'Mini player when scrolling'),
     h('label', { class: 'switch' }, autoplayBox, 'Autoplay next'),
     h('button', { class: 'icon-btn', type: 'button', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts', onclick: showShortcuts }, '⌨'),
   );
@@ -146,6 +210,126 @@ export function renderWatch(view, { videoId, listId }) {
     GAPS.map((g) => h('option', { value: g, selected: g === loop.gap }, g ? `Pause ${g}s between` : 'No pause')),
   );
 
+  // ---------- saved loops (markers) ----------
+  // Several A-B loops per video, saved in data/library.json with the video.
+  video.loops ||= [];
+  let activeLoopId = null;
+  let loopThen = prefs.get('loopThen', 'stop');
+  const thenSelect = h(
+    'select',
+    { class: 'chip', 'aria-label': 'After the repeats', onchange: (e) => { loopThen = e.target.value; prefs.set('loopThen', loopThen); } },
+    h('option', { value: 'stop', selected: loopThen === 'stop' }, 'Then stop'),
+    h('option', { value: 'next', selected: loopThen === 'next' }, 'Then next saved loop'),
+  );
+  const loopsList = h('ol', { class: 'loops' });
+  const savedLoopsSection = h(
+    'div',
+    { class: 'saved-loops' },
+    h(
+      'div',
+      { class: 'saved-loops-head' },
+      h('h3', {}, 'Saved loops ', h('span', { class: 'muted' }, '· remembered with this video')),
+      h('button', { class: 'btn small', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
+      h('button', { class: 'btn small', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
+      h('button', { class: 'btn small primary', type: 'button', title: 'Save the current A-B as a loop (L)', onclick: () => saveLoop() }, '＋ Save A-B'),
+    ),
+    loopsList,
+  );
+  function renderLoops() {
+    loopsList.replaceChildren(
+      ...video.loops.map((l, i) =>
+        h(
+          'li',
+          { class: `loop-item${l.id === activeLoopId ? ' active' : ''}` },
+          h(
+            'button',
+            { class: 'loop-play', type: 'button', title: 'Play this loop', onclick: () => playSavedLoop(l) },
+            h('span', { class: 'loop-num' }, String(i + 1)),
+            h('span', { class: 'loop-time' }, `${formatPrecise(l.a)} – ${formatPrecise(l.b)}`),
+            h('span', { class: 'loop-label' }, l.label || ''),
+          ),
+          h('button', { class: 'icon-btn', type: 'button', title: 'Rename or adjust', 'aria-label': `Edit loop ${i + 1}`, onclick: () => editSavedLoop(l) }, '✎'),
+          h('button', { class: 'icon-btn', type: 'button', title: 'Delete loop', 'aria-label': `Delete loop ${i + 1}`, onclick: () => deleteSavedLoop(l) }, '✕'),
+        ),
+      ),
+    );
+    if (!video.loops.length) loopsList.append(h('li', { class: 'muted' }, 'None yet. Set A and B, then “Save A-B” (or press L) to keep a sentence for later.'));
+  }
+  async function saveLoop() {
+    if (loop.a === null || loop.b === null) return toast('Set A and B first, then save the loop.', 'warn', 3000);
+    const dup = video.loops.find((l) => Math.abs(l.a - loop.a) < 0.2 && Math.abs(l.b - loop.b) < 0.2);
+    if (dup) return toast(`That loop is already saved as number ${video.loops.indexOf(dup) + 1}.`, 'info', 2500);
+    try {
+      const { loop: saved } = await api.addLoop(video.id, { a: loop.a, b: loop.b });
+      video.loops.push(saved);
+      video.loops.sort((x, y) => x.a - y.a);
+      activeLoopId = saved.id;
+      renderLoops();
+      toast(`Loop ${video.loops.indexOf(saved) + 1} saved.`, 'info', 1800);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+  function playSavedLoop(l) {
+    if (!player?.controllable) return;
+    loop.a = l.a;
+    loop.b = l.b;
+    activeLoopId = l.id;
+    renderLoops();
+    player.seek(l.a);
+    setLoop(true);
+  }
+  function stepLoop(dir) {
+    if (!video.loops.length) return toast('No saved loops yet.', 'info', 1800);
+    const i = video.loops.findIndex((l) => l.id === activeLoopId);
+    let next;
+    if (i >= 0) next = video.loops[i + dir];
+    else {
+      const t = player?.getTime() ?? 0;
+      next = dir > 0 ? video.loops.find((l) => l.a > t - 0.5) : [...video.loops].reverse().find((l) => l.a < t - 0.5);
+    }
+    if (!next) return toast(dir > 0 ? 'That was the last saved loop.' : 'That was the first saved loop.', 'info', 1800);
+    playSavedLoop(next);
+  }
+  async function editSavedLoop(l) {
+    const values = await formDialog({
+      title: 'Edit saved loop',
+      fields: [
+        { name: 'label', label: 'Name (optional)', value: l.label, placeholder: 'e.g. “Je voudrais…”', maxlength: 80 },
+        { name: 'a', label: 'Start (A), like 1:23.4', value: formatPrecise(l.a), maxlength: 12 },
+        { name: 'b', label: 'End (B)', value: formatPrecise(l.b), maxlength: 12 },
+      ],
+    });
+    if (!values) return;
+    const a = parseTime(values.a);
+    const b = parseTime(values.b);
+    if (a === null || b === null) return toast('Write the times like 1:23 or 1:23.4.', 'warn');
+    try {
+      const { loop: saved } = await api.updateLoop(video.id, l.id, { label: values.label, a, b });
+      Object.assign(l, saved);
+      video.loops.sort((x, y) => x.a - y.a);
+      if (activeLoopId === l.id) {
+        loop.a = l.a;
+        loop.b = l.b;
+        updateLoopUi();
+      }
+      renderLoops();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+  async function deleteSavedLoop(l) {
+    try {
+      await api.deleteLoop(video.id, l.id);
+      video.loops = video.loops.filter((x) => x.id !== l.id);
+      if (activeLoopId === l.id) activeLoopId = null;
+      renderLoops();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+  renderLoops();
+
   const study =
     video.source !== 'drive'
       ? h(
@@ -155,7 +339,9 @@ export function renderWatch(view, { videoId, listId }) {
           h(
             'div',
             { class: 'study-grid' },
-            h('div', { class: 'study-group' }, h('span', {}, 'Speed'), speedSelect),
+            video.source === 'facebook'
+              ? h('div', { class: 'study-group' }, h('span', {}, 'Speed'), h('span', { class: 'muted' }, 'not available in Facebook’s player'))
+              : h('div', { class: 'study-group' }, h('span', {}, 'Speed'), speedSelect),
             h(
               'div',
               { class: 'study-group' },
@@ -172,8 +358,9 @@ export function renderWatch(view, { videoId, listId }) {
               h('button', { class: 'btn small', type: 'button', title: 'Clear A-B (X)', onclick: clearLoop }, 'Clear'),
               loopStatus,
             ),
-            h('div', { class: 'study-group' }, repeatSelect, gapSelect),
+            h('div', { class: 'study-group' }, repeatSelect, gapSelect, thenSelect),
           ),
+          savedLoopsSection,
         )
       : null;
 
@@ -198,6 +385,8 @@ export function renderWatch(view, { videoId, listId }) {
     loop.a = player.getTime();
     if (loop.b !== null && loop.b <= loop.a + 0.3) loop.b = null;
     loop.done = 0;
+    activeLoopId = null;
+    renderLoops();
     updateLoopUi();
   }
   function setB() {
@@ -207,6 +396,8 @@ export function renderWatch(view, { videoId, listId }) {
     if (t <= loop.a + 0.3) return toast('B must be after A.', 'warn', 2000);
     loop.b = t;
     loop.done = 0;
+    activeLoopId = null;
+    renderLoops();
     setLoop(true);
   }
   function setLoop(on) {
@@ -227,6 +418,8 @@ export function renderWatch(view, { videoId, listId }) {
   }
   function clearLoop() {
     loop.a = loop.b = null;
+    activeLoopId = null;
+    renderLoops();
     setLoop(false);
   }
   function updateLoopUi() {
@@ -234,7 +427,8 @@ export function renderWatch(view, { videoId, listId }) {
     const a = loop.a === null ? '–' : formatTime(loop.a);
     const b = loop.b === null ? '–' : formatTime(loop.b);
     const count = loop.on && loop.repeat !== Infinity ? ` · ${Math.min(loop.done + 1, loop.repeat)}/${loop.repeat}` : '';
-    loopStatus.textContent = loop.a === null && loop.b === null ? '' : `A ${a} → B ${b}${count}`;
+    const n = video.loops.findIndex((l) => l.id === activeLoopId);
+    loopStatus.textContent = loop.a === null && loop.b === null ? '' : `${n >= 0 ? `#${n + 1} ` : ''}A ${a} → B ${b}${count}`;
   }
   updateLoopUi();
 
@@ -245,8 +439,21 @@ export function renderWatch(view, { videoId, listId }) {
       if (t < loop.a - 1) return player.seek(loop.a); // person scrubbed backwards: restart the segment
       loop.done += 1;
       if (loop.repeat !== Infinity && loop.done >= loop.repeat) {
+        const i = video.loops.findIndex((l) => l.id === activeLoopId);
+        const following = loopThen === 'next' ? (i >= 0 ? video.loops[i + 1] : video.loops.find((l) => l.a >= loop.b - 0.5)) : null;
         loop.on = false;
         loop.done = 0;
+        if (following) {
+          if (loop.gap > 0) {
+            player.pause();
+            loop.waiting = setTimeout(() => {
+              loop.waiting = null;
+              playSavedLoop(following);
+            }, loop.gap * 1000);
+          } else playSavedLoop(following);
+          return;
+        }
+        player.pause();
         updateLoopUi();
         return;
       }
@@ -447,7 +654,7 @@ export function renderWatch(view, { videoId, listId }) {
     h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, frame, title, meta, controls, driveNotice),
+      h('div', { class: 'watch-main' }, slot, title, meta, controls, driveNotice),
       h('div', { class: 'watch-side' }, study, notesPanel, subsPanel),
       queuePanel,
     ),
@@ -490,6 +697,10 @@ export function renderWatch(view, { videoId, listId }) {
       b: setB,
       r: () => setLoop(!loop.on),
       x: clearLoop,
+      l: () => saveLoop(),
+      ',': () => stepLoop(-1),
+      '.': () => stepLoop(1),
+      i: () => togglePip(),
       s: () => video.source !== 'drive' && toggleSubtitles(),
       n: () => go(next),
       p: () => go(prev),
@@ -525,6 +736,9 @@ function showShortcuts() {
     ['A / B', 'Set loop start / end'],
     ['R', 'Loop on or off'],
     ['X', 'Clear loop'],
+    ['L', 'Save the current A-B as a loop'],
+    [', / .', 'Previous / next saved loop'],
+    ['I', 'Picture-in-picture or mini player'],
     ['S', 'Subtitles on or off'],
     ['M', 'Pause and write a note at this moment'],
     ['N / P', 'Next / previous video'],
@@ -535,7 +749,7 @@ function showShortcuts() {
       { class: 'dialog-body' },
       h('header', { class: 'dialog-header' }, h('h2', {}, 'Keyboard shortcuts'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
       h('dl', { class: 'kbd-list' }, rows.map(([k, d]) => [h('dt', {}, k.split(' / ').map((x, i) => [i ? ' / ' : '', h('kbd', {}, x)])), h('dd', { style: 'margin:0' }, d)])),
-      h('p', { class: 'hint' }, 'Shortcuts work when the page has focus. After clicking inside the YouTube or Drive player, click outside it first. Google Drive videos only support N and P.'),
+      h('p', { class: 'hint' }, 'Shortcuts work when the page has focus. After clicking inside the YouTube, Drive or Facebook player, click outside it first. Google Drive videos only support N, P and I.'),
     ),
   );
 }

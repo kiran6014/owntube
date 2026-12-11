@@ -48,8 +48,9 @@ export function formatBytes(bytes) {
   return `${n.toFixed(n < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
 }
 
-export const SOURCE_LABEL = { youtube: 'YouTube', drive: 'Google Drive', upload: 'Uploaded' };
-const SOURCE_ICON = { youtube: '▶', drive: '△', upload: '⬆' };
+export const SOURCE_LABEL = { youtube: 'YouTube', drive: 'Google Drive', upload: 'Uploaded', facebook: 'Facebook' };
+const SOURCE_ICON = { youtube: '▶', drive: '△', upload: '⬆', facebook: 'f' };
+export const OPEN_LABEL = { youtube: 'Open on YouTube', drive: 'Open in Drive', facebook: 'Open on Facebook' };
 
 export function sourceBadge(source) {
   return h('span', { class: `badge ${source}` }, SOURCE_ICON[source] || '', ' ', SOURCE_LABEL[source] || source);

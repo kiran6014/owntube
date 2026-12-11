@@ -1,7 +1,8 @@
-// Owntube front end: routing, sidebar, library grid and playlist editor.
+// Owntube front end: routing, sidebar, library grid, playlist editor and settings.
+import { layoutSwitch } from './layout.js';
 import { api } from './api.js';
 import { state, refresh, onChange, videoById, playlistById, languages } from './state.js';
-import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, prefs } from './ui.js';
+import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
 import { initAddDialog, openAddDialog, importPlaylistDialog } from './add.js';
 import { renderWatch } from './watch.js';
 
@@ -18,6 +19,7 @@ function parseRoute() {
   const parts = path.split('/').filter(Boolean);
   if (parts[0] === 'playlist' && parts[1]) return { name: 'playlist', id: parts[1] };
   if (parts[0] === 'watch' && parts[1]) return { name: 'watch', id: parts[1], list: params.get('list') };
+  if (parts[0] === 'settings') return { name: 'settings' };
   return { name: 'library' };
 }
 
@@ -40,7 +42,8 @@ function render({ keepScroll = false } = {}) {
   else if (route.name === 'watch') {
     const stop = renderWatch(view, { videoId: route.id, listId: route.list });
     cleanup = Object.assign(() => stop(), { watching: `${route.id}|${route.list}` });
-  } else renderLibrary();
+  } else if (route.name === 'settings') renderSettings();
+  else renderLibrary();
   if (keepScroll) window.scrollTo(0, scroll);
 }
 
@@ -54,6 +57,7 @@ onChange(() => render({ keepScroll: true }));
 // ---------- sidebar ----------
 function renderSidebar(route) {
   document.querySelector('[data-nav="library"]').classList.toggle('active', route.name === 'library');
+  document.querySelector('[data-nav="settings"]').classList.toggle('active', route.name === 'settings');
   const nav = document.getElementById('playlist-nav');
   nav.replaceChildren(
     ...state.playlists.map((p) =>
@@ -105,7 +109,7 @@ function renderLibrary() {
     'div',
     { class: 'page-header' },
     h('h1', {}, 'Library'),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by source' }, chip('all', 'All'), chip('youtube', 'YouTube'), chip('drive', 'Google Drive'), chip('upload', 'Uploaded')),
+    h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by source' }, chip('all', 'All'), chip('youtube', 'YouTube'), chip('drive', 'Google Drive'), chip('facebook', 'Facebook'), chip('upload', 'Uploaded')),
     langs.length
       ? h(
           'select',
@@ -115,6 +119,7 @@ function renderLibrary() {
         )
       : null,
     h('p', { class: 'sub' }, `${videos.length} of ${state.videos.length} videos${q ? ` matching “${searchInput.value.trim()}”` : ''}`),
+    layoutSwitch(),
   );
 
   if (!state.videos.length) {
@@ -124,7 +129,7 @@ function renderLibrary() {
         'div',
         { class: 'empty' },
         h('h2', {}, 'Your library is empty'),
-        h('p', {}, 'Paste a YouTube or Google Drive link, import a YouTube playlist, or upload a video from your computer.'),
+        h('p', {}, 'Paste a YouTube, Google Drive or Facebook link, import a YouTube playlist, or upload a video from your computer.'),
         h('div', { class: 'controls', style: 'justify-content:center' },
           h('button', { class: 'btn primary', type: 'button', onclick: () => openAddDialog() }, '＋ Add a link'),
           h('button', { class: 'btn', type: 'button', onclick: () => openAddDialog({ tab: 'upload' }) }, '⬆ Upload a file'),
@@ -148,6 +153,7 @@ function videoCard(v) {
     v.author ? h('span', {}, v.author) : null,
     v.source === 'upload' && v.file ? h('span', {}, formatBytes(v.file.size)) : null,
     v.notes?.length ? h('span', {}, `${v.notes.length} note${v.notes.length > 1 ? 's' : ''}`) : null,
+    v.loops?.length ? h('span', {}, `${v.loops.length} loop${v.loops.length > 1 ? 's' : ''}`) : null,
   ];
   return h(
     'article',
@@ -186,7 +192,7 @@ function videoMenu(v) {
     item('▶ Play', () => (location.hash = `#/watch/${v.id}`)),
     item('＋ Add to playlist…', () => addToPlaylistDialog([v.id])),
     item('✎ Edit title / language', () => editVideo(v)),
-    v.url ? item(v.source === 'youtube' ? '↗ Open on YouTube' : '↗ Open in Drive', () => window.open(v.url, '_blank', 'noopener')) : null,
+    v.url ? item(`↗ ${OPEN_LABEL[v.source]}`, () => window.open(v.url, '_blank', 'noopener')) : null,
     item('🗑 Delete', () => deleteVideo(v)),
   );
   return h('div', { class: 'menu' }, btn, list);
@@ -215,7 +221,7 @@ async function deleteVideo(v) {
     title: 'Delete video?',
     message:
       `“${v.title}” will be removed from your library${inLists ? ` and from ${inLists} playlist(s)` : ''}, with its notes.` +
-      (v.source === 'upload' ? ' The uploaded file will be deleted from the data folder.' : ' The video itself stays on YouTube/Drive.'),
+      (v.source === 'upload' ? ' The uploaded file will be deleted from the data folder.' : ` The video itself stays on ${SOURCE_LABEL[v.source]}.`),
   });
   if (!ok) return;
   try {
@@ -435,6 +441,107 @@ async function pickVideosDialog(p) {
   } catch (err) {
     toast(err.message, 'error');
   }
+}
+
+
+// ---------- settings: layout, backup, phone access ----------
+let lastImport = ''; // shown again after the page re-renders with the new data
+function renderSettings() {
+  const fileInput = h('input', { type: 'file', accept: '.json,application/json', 'aria-label': 'Owntube export file' });
+  const modeMerge = h('input', { type: 'radio', name: 'import-mode', value: 'merge', checked: true });
+  const modeReplace = h('input', { type: 'radio', name: 'import-mode', value: 'replace' });
+  const result = h('p', { class: lastImport ? 'hint ok' : 'hint', 'aria-live': 'polite' }, lastImport);
+  const importBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Import');
+
+  async function doImport(e) {
+    e.preventDefault();
+    const file = fileInput.files[0];
+    if (!file) return toast('Choose an Owntube export file (.json) first.', 'warn');
+    if (file.size > 25 * 1024 * 1024) return toast('That file is too big to be an Owntube export (over 25 MB).', 'error');
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      return toast('That file is not a valid export: it could not be read as JSON.', 'error');
+    }
+    const mode = modeReplace.checked ? 'replace' : 'merge';
+    if (mode === 'replace') {
+      const ok = await confirmDialog({
+        title: 'Replace your library?',
+        message: `Your current ${state.videos.length} videos and ${state.playlists.length} playlists will be replaced by the file’s contents. A copy of the current library is kept in the data folder first.`,
+        confirm: 'Replace',
+      });
+      if (!ok) return;
+    }
+    importBtn.disabled = true;
+    try {
+      const r = await api.importData(data, mode);
+      const parts =
+        mode === 'replace'
+          ? [`Library replaced: ${r.videosAdded} videos, ${r.playlistsAdded} playlists.`]
+          : [`Added ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.notesAdded} notes and ${r.loopsAdded} saved loops. Nothing was deleted.`];
+      if (r.skipped) parts.push(`${r.skipped} entries in the file were not valid and were skipped.`);
+      if (r.missingFiles) parts.push(`${r.missingFiles} uploaded video(s) have no file in data/uploads yet: copy the uploads folder from the old computer to play them.`);
+      lastImport = parts.join(' ');
+      toast(mode === 'replace' ? 'Library replaced.' : 'Import finished.');
+      await refresh(); // re-renders this page with the result
+    } catch (err) {
+      result.className = 'hint';
+      toast(err.message, 'error');
+    } finally {
+      importBtn.disabled = false;
+    }
+  }
+
+  const uploads = state.videos.filter((v) => v.source === 'upload');
+  const lan = state.lanUrls || [];
+  view.replaceChildren(
+    h('div', { class: 'page-header' }, h('h1', {}, 'Settings & backup')),
+    h(
+      'div',
+      { class: 'settings' },
+      h('section', { class: 'panel' }, h('h2', {}, 'Page layout'), h('p', { class: 'muted' }, 'Auto chooses from your screen size. Pick Desktop, iPad or Mobile to force that layout in this browser.'), layoutSwitch()),
+      h(
+        'section',
+        { class: 'panel' },
+        h('h2', {}, 'Export'),
+        h('p', {}, `Download one file with your ${state.videos.length} videos, ${state.playlists.length} playlists, notes and saved loops.`),
+        h('p', { class: 'muted' }, uploads.length ? `Your ${uploads.length} uploaded video file(s) are not inside this file. To move them too, copy the folder data/uploads (and data/thumbnails, data/subtitles).` : 'Uploaded video files are not inside this file; copy data/uploads for those.'),
+        h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/export', download: '' }, '⬇ Export data')),
+      ),
+      h(
+        'section',
+        { class: 'panel' },
+        h('h2', {}, 'Import'),
+        h(
+          'form',
+          { class: 'import-form', onsubmit: doImport },
+          fileInput,
+          h('label', { class: 'switch' }, modeMerge, h('span', {}, h('b', {}, 'Merge'), ' (recommended): add what’s missing, keep everything you have')),
+          h('label', { class: 'switch' }, modeReplace, h('span', {}, h('b', {}, 'Replace'), ': make the library exactly like the file')),
+          h('div', { class: 'controls' }, importBtn),
+          result,
+        ),
+      ),
+      h(
+        'section',
+        { class: 'panel' },
+        h('h2', {}, 'Phone & iPad'),
+        lan.length
+          ? [
+              h('p', {}, 'Phone / iPad access is on. On a device on the same Wi-Fi, open:'),
+              h('ul', {}, lan.map((u) => h('li', {}, h('code', {}, u)))),
+              h('p', { class: 'muted' }, state.pinRequired ? 'Other devices ask for your PIN once.' : 'Warning: no PIN is set, so anyone on this Wi-Fi can open and change your library. See the README to set ACCESS_PIN.'),
+            ]
+          : [
+              h('p', {}, 'Owntube only accepts connections from this computer right now (private mode).'),
+              h('p', { class: 'muted' }, 'To watch on your phone or iPad over your home Wi-Fi, stop Owntube (Ctrl+C) and start it with:'),
+              h('pre', { class: 'code' }, '$env:ACCESS_PIN="4821"; npm.cmd run start:lan'),
+              h('p', { class: 'muted' }, 'Choose your own PIN. The terminal then shows the address to open on the phone. Details are in the README, “Phone and iPad”.'),
+            ],
+      ),
+    ),
+  );
 }
 
 // ---------- start ----------
