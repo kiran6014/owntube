@@ -6,9 +6,14 @@ import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal,
 import { initAddDialog, openAddDialog, importPlaylistDialog } from './add.js';
 import { renderWatch } from './watch.js';
 
-const view = document.getElementById('view');
+const main = document.getElementById('view');
+// The watch page lives in its own box so it can keep playing (as a mini player)
+// while another page is shown in `view`.
+const watchHost = h('div', { class: 'watch-host' });
+const view = h('div', { class: 'page-host' });
+main.append(watchHost, view);
 const searchInput = document.getElementById('search');
-let cleanup = null;
+let watching = null; // { key, videoId, listId, destroy, background, foreground, isBackground }
 let filters = { source: 'all', language: prefs.get('languageFilter', 'all') };
 
 // ---------- routing ----------
@@ -23,26 +28,55 @@ function parseRoute() {
   return { name: 'library' };
 }
 
+function closeWatch() {
+  watching?.destroy();
+  watching = null;
+  watchHost.replaceChildren();
+}
+
+/** Opens a video on the watch page. In the background it plays in the mini player. */
+function openWatch(videoId, listId, { background = false } = {}) {
+  closeWatch();
+  const ctl = renderWatch(watchHost, {
+    videoId,
+    listId,
+    background,
+    // Autoplay next while you're on another page: keep going in the mini player.
+    onAdvance: (v) => openWatch(v.id, listId, { background: true }),
+    onClose: () => closeWatch(),
+  });
+  watching = Object.assign(ctl, { key: `${videoId}|${listId}`, videoId });
+}
+
 function render({ keepScroll = false } = {}) {
   const route = parseRoute();
   const scroll = window.scrollY;
-  const sameWatch = route.name === 'watch' && cleanup?.watching === `${route.id}|${route.list}`;
-  if (!sameWatch || state.forceRender) {
-    state.forceRender = false;
-    cleanup?.();
-    cleanup = null;
-  } else if (route.name === 'watch') {
-    // Same video still open: don't restart the player on a data refresh.
-    renderSidebar(route);
-    return;
-  }
   renderSidebar(route);
   if (!state.loaded) return;
+  // A video playing in the mini player was deleted: stop it.
+  if (watching && !videoById(watching.videoId)) closeWatch();
+
+  if (route.name === 'watch') {
+    view.replaceChildren();
+    const key = `${route.id}|${route.list}`;
+    if (watching?.key === key && !state.forceRender) {
+      // Same video still open (or coming back from the mini player): keep it playing.
+      if (watching.isBackground()) watching.foreground();
+      return;
+    }
+    state.forceRender = false;
+    openWatch(route.id, route.list);
+    return;
+  }
+
+  // Another page: a playing video moves to the mini player (and to the browser's
+  // picture-in-picture window where it can), unless you turned that off.
+  if (watching && !watching.isBackground()) {
+    if (watching.keepsPlaying()) watching.background();
+    else closeWatch();
+  }
   if (route.name === 'playlist') renderPlaylist(route.id);
-  else if (route.name === 'watch') {
-    const stop = renderWatch(view, { videoId: route.id, listId: route.list });
-    cleanup = Object.assign(() => stop(), { watching: `${route.id}|${route.list}` });
-  } else if (route.name === 'settings') renderSettings();
+  else if (route.name === 'settings') renderSettings();
   else renderLibrary();
   if (keepScroll) window.scrollTo(0, scroll);
 }
@@ -50,7 +84,7 @@ function render({ keepScroll = false } = {}) {
 window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
-  view.focus({ preventScroll: true });
+  main.focus({ preventScroll: true });
 });
 onChange(() => render({ keepScroll: true }));
 

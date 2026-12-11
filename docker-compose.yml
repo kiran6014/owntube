@@ -1,0 +1,23 @@
+# Owntube on a Raspberry Pi, NAS or mini PC.
+# 1. Copy .env.example to .env and choose your ACCESS_PIN.
+# 2. Run:  docker compose up -d --build
+# 3. Open  http://<address of this device>:3010  and enter the PIN.
+# Private by default: no accounts, no public sharing. Don't forward this port
+# on your router; use Tailscale to reach it from outside your home (README).
+services:
+  owntube:
+    build: .
+    image: owntube:local
+    container_name: owntube
+    restart: unless-stopped
+    # The user that owns the data folder on this device (see README for NAS).
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      ACCESS_PIN: ${ACCESS_PIN:?Set ACCESS_PIN in the .env file first (see README, Self-hosting)}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-4096}
+      VERIFY_LINKS: ${VERIFY_LINKS:-true}
+      OWNTUBE_URLS: ${OWNTUBE_URLS:-}
+    ports:
+      - "${OWNTUBE_PORT:-3010}:3000"
+    volumes:
+      - ${OWNTUBE_DATA:-./data}:/data

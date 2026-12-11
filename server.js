@@ -830,11 +830,28 @@ if (isMain) {
   const lan = process.argv.includes('--lan');
   const host = lan ? '0.0.0.0' : process.env.HOST || '127.0.0.1';
   const shared = host !== '127.0.0.1' && host !== 'localhost' && host !== '::1';
-  const lanUrls = shared ? networkAddresses().map((ip) => `http://${ip}:${port}`) : [];
+  // In Docker the container's own addresses mean nothing to you, so show
+  // OWNTUBE_URLS (if set) or a hint instead.
+  const docker = process.env.OWNTUBE_DOCKER === '1';
+  const customUrls = String(process.env.OWNTUBE_URLS || '')
+    .split(',')
+    .map((u) => u.trim())
+    .filter((u) => /^https?:\/\/\S+$/i.test(u));
+  const lanUrls = !shared
+    ? []
+    : customUrls.length
+      ? customUrls
+      : docker
+        ? ['http://<address of this device>:<port in docker-compose.yml, 3010 by default>']
+        : networkAddresses().map((ip) => `http://${ip}:${port}`);
+  if (shared && /^change-?me/i.test(process.env.ACCESS_PIN || '')) {
+    console.error('ACCESS_PIN is still the example value. Choose your own PIN in the .env file, then start Owntube again.');
+    process.exit(1);
+  }
   const { app, dataDir, maxUploadMb } = await createApp({ lanUrls });
   const server = app.listen(port, host, (err) => {
     if (err) return; // reported by the 'error' handler below
-    console.log(`Owntube is running at http://localhost:${port}`);
+    console.log(docker ? 'Owntube is running in Docker.' : `Owntube is running at http://localhost:${port}`);
     console.log(`Data folder: ${dataDir}  (upload limit ${maxUploadMb} MB)`);
     if (shared) {
       console.log('');
