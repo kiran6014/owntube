@@ -5,6 +5,7 @@ import { state, refresh, onChange, videoById, playlistById, languages, watchForC
 import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
 import { initAddDialog, openAddDialog, importPlaylistDialog } from './add.js';
 import { renderWatch } from './watch.js';
+import { renderReading, leaveReading, readingRouteOf } from './reading.js';
 
 const main = document.getElementById('view');
 // The watch page lives in its own box so it can keep playing (as a mini player)
@@ -25,6 +26,7 @@ function parseRoute() {
   if (parts[0] === 'playlist' && parts[1]) return { name: 'playlist', id: parts[1] };
   if (parts[0] === 'watch' && parts[1]) return { name: 'watch', id: parts[1], list: params.get('list') };
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
 
@@ -48,8 +50,17 @@ function openWatch(videoId, listId, { background = false } = {}) {
   watching = Object.assign(ctl, { key: `${videoId}|${listId}`, videoId });
 }
 
+let readingShown = null; // the reading page on screen, so a library refresh doesn't wipe what you typed
 function render({ keepScroll = false } = {}) {
   const route = parseRoute();
+  if (route.name === 'reading' && keepScroll && readingShown === location.hash) {
+    renderSidebar(route);
+    return;
+  }
+  if (route.name !== 'reading' && readingShown) {
+    leaveReading();
+    readingShown = null;
+  }
   const scroll = window.scrollY;
   renderSidebar(route);
   if (!state.loaded) return;
@@ -77,6 +88,10 @@ function render({ keepScroll = false } = {}) {
   }
   if (route.name === 'playlist') renderPlaylist(route.id);
   else if (route.name === 'settings') renderSettings();
+  else if (route.name === 'reading') {
+    readingShown = location.hash;
+    renderReading(view, route);
+  }
   else renderLibrary();
   if (keepScroll) window.scrollTo(0, scroll);
 }
@@ -92,6 +107,7 @@ onChange(() => render({ keepScroll: true }));
 function renderSidebar(route) {
   document.querySelector('[data-nav="library"]').classList.toggle('active', route.name === 'library');
   document.querySelector('[data-nav="settings"]').classList.toggle('active', route.name === 'settings');
+  document.querySelector('[data-nav="reading"]').classList.toggle('active', route.name === 'reading');
   const nav = document.getElementById('playlist-nav');
   nav.replaceChildren(
     ...state.playlists.map((p) =>
@@ -225,7 +241,7 @@ function videoMenu(v) {
   list.append(
     item('▶ Play', () => (location.hash = `#/watch/${v.id}`)),
     item('＋ Add to playlist…', () => addToPlaylistDialog([v.id])),
-    item('✎ Edit title / language', () => editVideo(v)),
+    item('✎ Rename / language', () => editVideo(v)),
     v.url ? item(`↗ ${OPEN_LABEL[v.source]}`, () => window.open(v.url, '_blank', 'noopener')) : null,
     item('🗑 Delete', () => deleteVideo(v)),
   );
@@ -234,7 +250,7 @@ function videoMenu(v) {
 
 async function editVideo(v) {
   const values = await formDialog({
-    title: 'Edit video',
+    title: 'Rename video',
     fields: [
       { name: 'title', label: 'Title', value: v.title, required: true },
       { name: 'language', label: 'Language', value: v.language, list: 'language-list', maxlength: 40 },
@@ -371,6 +387,7 @@ function renderPlaylist(id) {
           { class: 'row-actions' },
           h('button', { class: 'icon-btn', type: 'button', title: 'Move up', 'aria-label': `Move ${v.title} up`, disabled: i === 0, onclick: () => move(i, i - 1) }, '↑'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Move down', 'aria-label': `Move ${v.title} down`, disabled: i === videos.length - 1, onclick: () => move(i, i + 1) }, '↓'),
+          h('button', { class: 'icon-btn', type: 'button', title: 'Rename', 'aria-label': `Rename ${v.title}`, onclick: () => editVideo(v) }, '✎'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Remove from playlist', 'aria-label': `Remove ${v.title} from playlist`, onclick: () => removeFromPlaylist(p, v) }, '✕'),
         ),
       ),
@@ -512,8 +529,8 @@ function renderSettings() {
       const r = await api.importData(data, mode);
       const parts =
         mode === 'replace'
-          ? [`Library replaced: ${r.videosAdded} videos, ${r.playlistsAdded} playlists.`]
-          : [`Added ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.notesAdded} notes and ${r.loopsAdded} saved loops. Nothing was deleted.`];
+          ? [`Library replaced: ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.textsAdded || 0} reading texts.`]
+          : [`Added ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.notesAdded} notes, ${r.loopsAdded} saved loops, ${r.textsAdded || 0} reading texts and ${r.resultsAdded || 0} scores. Nothing was deleted.`];
       if (r.skipped) parts.push(`${r.skipped} entries in the file were not valid and were skipped.`);
       if (r.missingFiles) parts.push(`${r.missingFiles} uploaded video(s) have no file in data/uploads yet: copy the uploads folder from the old computer to play them.`);
       lastImport = parts.join(' ');
@@ -539,7 +556,7 @@ function renderSettings() {
         'section',
         { class: 'panel' },
         h('h2', {}, 'Export'),
-        h('p', {}, `Download one file with your ${state.videos.length} videos, ${state.playlists.length} playlists, notes and saved loops.`),
+        h('p', {}, `Download one file with your ${state.videos.length} videos, ${state.playlists.length} playlists, notes, saved loops, French reading texts and scores.`),
         h('p', { class: 'muted' }, uploads.length ? `Your ${uploads.length} uploaded video file(s) are not inside this file. To move them too, copy the folder data/uploads (and data/thumbnails, data/subtitles).` : 'Uploaded video files are not inside this file; copy data/uploads for those.'),
         h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/export', download: '' }, '⬇ Export data')),
       ),

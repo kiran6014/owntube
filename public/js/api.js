@@ -43,6 +43,16 @@ export const api = {
   removeFromPlaylist: (id, videoId) => request('DELETE', `/api/playlists/${id}/videos/${videoId}`),
   playlistUrl: (url) => request('POST', '/api/youtube/playlist-url', { url }),
   lookupYouTube: (ids) => request('POST', '/api/youtube/lookup', { ids }),
+  reading: () => request('GET', '/api/reading'),
+  readUrl: (url) => request('POST', '/api/reading/fetch', { url }),
+  wikiSearch: (site, q) => request('GET', `/api/reading/wiki/${site}/search?q=${encodeURIComponent(q)}`),
+  wikiPage: (site, title) => request('GET', `/api/reading/wiki/${site}/page?title=${encodeURIComponent(title)}`),
+  wikiRandom: (site) => request('GET', `/api/reading/wiki/${site}/page?random=1`),
+  lookupWord: (word) => request('GET', `/api/dictionary/${encodeURIComponent(word)}`),
+  createText: (body) => request('POST', '/api/texts', body),
+  updateText: (id, body) => request('PATCH', `/api/texts/${id}`, body),
+  deleteText: (id) => request('DELETE', `/api/texts/${id}`),
+  saveResult: (body) => request('POST', '/api/results', body),
   importYouTubePlaylist: (body) => request('POST', '/api/playlists/import-youtube', body),
 };
 
