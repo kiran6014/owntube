@@ -23,7 +23,8 @@ import {
   fetchWithTimeout,
 } from './lib/sources.js';
 import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
-import { readExport, mergeLibrary, EXPORT_FORMAT } from './lib/backup.js';
+import { readExport, mergeLibrary, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
+import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { telegramConfig, TelegramImporter } from './lib/telegram.js';
 
@@ -160,8 +161,9 @@ export async function createApp(options = {}) {
 
   // ---------- library ----------
   app.get('/api/library', (req, res) => {
+    const { texts, results, ...library } = store.data; // reading data has its own route
     res.json({
-      ...store.data,
+      ...library,
       rev: store.rev,
       maxUploadMb,
       lanUrls,
@@ -610,7 +612,19 @@ export async function createApp(options = {}) {
     const day = new Date().toISOString().slice(0, 10);
     res.set('Content-Disposition', `attachment; filename="owntube-backup-${day}.json"`);
     res.type('application/json').send(
-      JSON.stringify({ app: 'owntube', format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), videos: store.data.videos, playlists: store.data.playlists }, null, 2),
+      JSON.stringify(
+        {
+          app: 'owntube',
+          format: EXPORT_FORMAT,
+          exportedAt: new Date().toISOString(),
+          videos: store.data.videos,
+          playlists: store.data.playlists,
+          texts: store.data.texts,
+          results: store.data.results,
+        },
+        null,
+        2,
+      ),
     );
   });
 
@@ -632,7 +646,9 @@ export async function createApp(options = {}) {
           await fsp.writeFile(path.join(dataDir, `library-before-import-${stamp}.json`), JSON.stringify(data, null, 2));
           data.videos = incoming.videos;
           data.playlists = incoming.playlists;
-          return { videosAdded: incoming.videos.length, playlistsAdded: incoming.playlists.length, notesAdded: 0, loopsAdded: 0 };
+          data.texts = incoming.texts;
+          data.results = incoming.results;
+          return { videosAdded: incoming.videos.length, playlistsAdded: incoming.playlists.length, notesAdded: 0, loopsAdded: 0, textsAdded: incoming.texts.length, resultsAdded: incoming.results.length };
         }
         return mergeLibrary(data, incoming);
       });
@@ -647,6 +663,122 @@ export async function createApp(options = {}) {
         }
       }
       res.json({ mode, ...summary, skipped: incoming.rejected, missingFiles });
+    }),
+  );
+
+  // ---------- French reading texts, quizzes and dictation ----------
+  const readingOpts = { fetcher: fetcher || undefined, lookup: options.lookup };
+  const readingWrap = (fn) =>
+    wrap(async (req, res, next) => {
+      try {
+        await fn(req, res, next);
+      } catch (e) {
+        if (e instanceof ReadingError) throw new HttpError(e.status, e.message);
+        throw e;
+      }
+    });
+  const findText = (data, tid) => {
+    const t = data.texts.find((x) => x.id === tid);
+    if (!t) throw new HttpError(404, 'That text is no longer in your reading list.');
+    return t;
+  };
+  const wordCache = new Map();
+
+  app.get('/api/reading', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ texts: store.data.texts, results: store.data.results, wikis: Object.fromEntries(Object.entries(WIKIS).map(([k, w]) => [k, w.name])) });
+  });
+
+  app.post(
+    '/api/reading/fetch',
+    readingWrap(async (req, res) => {
+      const page = await readUrl(req.body?.url, readingOpts);
+      res.json({ ...page, levelGuess: guessLevel(page.body) });
+    }),
+  );
+
+  app.get(
+    '/api/reading/wiki/:site/search',
+    readingWrap(async (req, res) => {
+      res.json({ results: await wikiSearch(req.params.site, req.query.q, readingOpts.fetcher) });
+    }),
+  );
+
+  app.get(
+    '/api/reading/wiki/:site/page',
+    readingWrap(async (req, res) => {
+      const title = req.query.random === '1' ? await wikiRandom(req.params.site, readingOpts.fetcher) : req.query.title;
+      const page = await wikiPage(req.params.site, title, readingOpts.fetcher);
+      res.json({ ...page, levelGuess: guessLevel(page.body) });
+    }),
+  );
+
+  app.get(
+    '/api/dictionary/:word',
+    readingWrap(async (req, res) => {
+      const key = String(req.params.word).toLowerCase();
+      if (!wordCache.has(key)) {
+        const found = await lookupWord(req.params.word, readingOpts.fetcher);
+        if (wordCache.size > 2000) wordCache.clear();
+        wordCache.set(key, found);
+      }
+      res.json(wordCache.get(key));
+    }),
+  );
+
+  app.post(
+    '/api/texts',
+    wrap(async (req, res) => {
+      const clean = cleanText({ ...req.body, id: undefined, createdAt: undefined, dictationPos: 0 });
+      if (!clean) throw new HttpError(400, 'Paste or fetch some text first.');
+      const text = await store.update((data) => {
+        data.texts.unshift(clean);
+        return clean;
+      });
+      res.status(201).json({ text });
+    }),
+  );
+
+  app.patch(
+    '/api/texts/:id',
+    wrap(async (req, res) => {
+      const text = await store.update((data) => {
+        const t = findText(data, req.params.id);
+        const merged = cleanText({ ...t, ...req.body, id: t.id, createdAt: t.createdAt });
+        if (!merged) throw new HttpError(400, 'The text cannot be empty.');
+        if (req.body.words !== undefined) merged.words = cleanWords(req.body.words);
+        Object.assign(t, merged);
+        return t;
+      });
+      res.json({ text });
+    }),
+  );
+
+  app.delete(
+    '/api/texts/:id',
+    wrap(async (req, res) => {
+      await store.update((data) => {
+        findText(data, req.params.id);
+        data.texts = data.texts.filter((t) => t.id !== req.params.id);
+        // Scores stay (they count towards your level totals) but lose the link.
+        for (const r of data.results) if (r.textId === req.params.id) r.textId = '';
+      });
+      res.status(204).end();
+    }),
+  );
+
+  app.post(
+    '/api/results',
+    wrap(async (req, res) => {
+      const clean = cleanResult({ ...req.body, id: undefined, date: undefined });
+      if (!clean) throw new HttpError(400, 'That result could not be saved.');
+      const result = await store.update((data) => {
+        const t = clean.textId ? data.texts.find((x) => x.id === clean.textId) : null;
+        if (t && !clean.level) clean.level = t.level;
+        data.results.push(clean);
+        if (data.results.length > 50000) data.results.splice(0, data.results.length - 50000);
+        return clean;
+      });
+      res.status(201).json({ result });
     }),
   );
 

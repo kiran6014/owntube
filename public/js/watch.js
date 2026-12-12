@@ -111,7 +111,26 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
 
   // ---------- header + controls ----------
-  const title = h('h1', { class: 'watch-title' }, video.title);
+  const titleText = h('span', {}, video.title);
+  // Rename right here (Facebook reels and Telegram imports often arrive with a placeholder title).
+  const renameBtn = h('button', {
+    class: 'icon-btn rename-btn', type: 'button', title: 'Rename this video', 'aria-label': 'Rename this video',
+    onclick: async () => {
+      const values = await formDialog({ title: 'Rename video', fields: [{ name: 'title', label: 'Title', value: video.title, required: true }, { name: 'language', label: 'Language', value: video.language, list: 'language-list', maxlength: 40 }] });
+      if (!values?.title?.trim()) return;
+      try {
+        const { video: v } = await api.updateVideo(video.id, { title: values.title, language: values.language });
+        video.title = v.title;
+        video.language = v.language;
+        titleText.textContent = v.title;
+        await refresh();
+        toast('Renamed.');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    },
+  }, '✎');
+  const title = h('h1', { class: 'watch-title' }, titleText, renameBtn);
   const meta = h(
     'div',
     { class: 'watch-meta' },

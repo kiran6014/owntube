@@ -19,6 +19,8 @@ A private video library that runs on your own computer. It works like a simple Y
   - subtitles on/off
   - timestamped notes per video (click a time to jump back)
   - the app remembers where you stopped each video
+- **French reading** (📖 in the menu): paste a text, read one from a web page, or import an article from Wikipédia, Vikidia or Wikisource in one click. Tag it A1–B2, tap any word for its meaning, take a short quiz after reading, and practise spelling with a **dictation** that is graded for words, accents and spelling, with scores per level.
+- **Rename videos** any time (✎ beside the title on the watch page, in playlists, or in the library menu).
 - **Mini player and picture-in-picture**: the video keeps playing in a corner when you scroll down to the study tools or notes.
 - **Export and import** of your library, playlists, notes and saved loops as one file.
 - **Phone, iPad and desktop layouts**, chosen automatically or forced with the **Layout** switch on the home page. Optional access from your phone or iPad over your home Wi-Fi, protected with a PIN.
@@ -97,7 +99,7 @@ Everything lives in the `data/` folder inside the project (or in `DATA_DIR`). It
 
 ```
 data/
-├── library.json        ← videos, playlists, notes, skipped list (plain JSON)
+├── library.json        ← videos, playlists, notes, skipped list, reading texts and scores (plain JSON)
 ├── library.json.bak    ← the previous version, kept automatically
 ├── telegram.json       ← number of the last Telegram message read (only with Telegram import)
 ├── library-before-import-….json ← made when an import replaces the library
@@ -266,6 +268,55 @@ Facebook reels open in a **tall 9:16 frame** that is as high as your screen allo
 
 Facebook's embedded player always starts muted. Owntube asks it to turn the sound on as soon as the video starts. Browsers only allow that after you've clicked somewhere on the page, which you normally have (you clicked the video). If the browser still keeps it muted (for example after reloading the page, or on an iPhone), a **🔇 Tap for sound** button appears on the video: one tap turns the sound on.
 
+## French reading and dictation
+
+Open **📖 French reading** in the menu.
+
+### Adding a text
+
+Click **＋ Add a text**, then either:
+
+- **Paste** a text into the big box. Leave a blank line between paragraphs.
+- **From Wikipédia, Vikidia or Wikisource**: pick the site, search (or press **🎲 Random**) and click a result. Owntube asks the site's public API for that one page and keeps only the article text (no infoboxes, references or menus). **Vikidia** is the encyclopedia for young readers: short, clear sentences, good for A2–B1. **Wikisource** has free books, tales and poems. A Wikipédia/Vikidia/Wikisource link pasted into *From a web page* works too.
+- **From a web page**: paste the address of an article and press **Get text**. Owntube downloads that one page, keeps the article text and drops menus, ads and cookie banners. It doesn't work for pages that need a login or build their text with scripts; copy and paste the text instead.
+
+Then check the title, pick a **level** (A1, A2, B1, B2; Owntube shows a rough guess from sentence length), trim the text to the part you want to study and **Save**. Very long pages are cut after about 30,000 characters.
+
+**Lingua.com and TV5Monde** don't allow their lessons to be copied, so Owntube does not fetch them. Open the lesson in your browser, copy the text you want to work with, paste it, and put the lesson's address in **Source link**: the text then has a link back to the lesson (and its exercises and audio).
+
+Only public web addresses are read (not addresses on your home network), one page at a time when you press the button.
+
+### Reading
+
+- **Tap or click any word** for its meaning in English (from the French entries of the English Wiktionary), with 🔊 to hear the word or the whole sentence, and links to WordReference, Larousse, Wiktionary and a translation of the sentence. Words like *l'*, *d'* and *qu'* are looked up as *le*, *de*, *que*.
+- **☆ Keep word** (optional) keeps the word and its first meaning in a short list under that text. Nothing else is made from it.
+- **🔊 Listen** reads the text aloud sentence by sentence and highlights each one; tap a word first to start from its sentence.
+- **A− / A+** change the text size (remembered).
+- **❓ Quiz**: five "which word is missing?" questions made from the text, with four choices taken from the same text. Each quiz gives a new set. Scores are saved.
+
+### Dictation
+
+Press **✍ Dictation** on a text. The text stays hidden while you write.
+
+1. Choose the **voice** and **speed** (normal or slow), the sentence to **start at** and the **length** (1 to 15 sentences). Owntube remembers where you stopped and starts the next dictation from there.
+2. For each sentence press **▶ Play**, **🐢 Slow**, or **⋯ By phrases** (short groups of words with time to write between them, like a real dictation). In the box, **Ctrl+Enter** replays the sentence and **Ctrl+Shift+Enter** replays it slowly.
+3. Type what you hear. The **é è ê à ç œ « »…** buttons type French letters for you (handy on an English keyboard).
+4. Press **✓ Check my dictation** when you're ready. Each word is marked: right (green), **accent mistake** (yellow), **spelling mistake** or **wrong word** (red), **missing** (wavy underline) or **extra** (grey). The right sentence is shown under yours.
+
+**Score**: each right word is 1 point, a word that is right except for its accents is ½ point, and each extra word takes off ½ point, out of the number of words in the sentences. Punctuation is not graded; capital letters only if you tick **Grade capital letters**. If some boxes are empty you choose whether they count as missing.
+
+**Your scores** on the French reading page shows, for each level, how many dictations and quizzes you did, the average of the last 10 and your best, plus how many accent and spelling mistakes you made recently.
+
+### Voices
+
+The dictation uses your browser's built-in French voice, so nothing needs installing in most cases:
+
+- **Windows**: Microsoft Edge has the most natural free French voices (e.g. *Denise*, *Henri*). If no French voice is listed, open **Settings → Time & language → Speech → Add voices**, add **Français (France)**, and restart the browser.
+- **iPad / iPhone**: Settings → Accessibility → Spoken Content → Voices → French (download *Amélie* or *Thomas*, the "Enhanced" ones sound best).
+- **Chrome** on any computer has *Google français*.
+
+A better voice engine (for example Piper or Kokoro running on your computer) can be added later without changing the pages: `public/js/speech.js` has a `registerProvider()` hook and describes what a voice provider needs.
+
 ## Layout: desktop, iPad and mobile
 
 Owntube picks a layout from your screen:
@@ -351,9 +402,9 @@ Optional: put those addresses in `OWNTUBE_URLS` in `.env` so they show under **S
 
 Open **⚙ Settings & backup**.
 
-- **Export data** downloads `owntube-backup-YYYY-MM-DD.json` with your videos, playlists, notes and saved loops.
+- **Export data** downloads `owntube-backup-YYYY-MM-DD.json` with your videos, playlists, notes, saved loops, French reading texts (with their kept words) and quiz/dictation scores.
 - **Import** reads such a file:
-  - **Merge** (recommended) adds the videos, playlists, notes and loops you don't have yet. Nothing is deleted or overwritten. The same YouTube, Drive or Facebook video is recognised and not added twice.
+  - **Merge** (recommended) adds the videos, playlists, notes, loops, texts and scores you don't have yet. Nothing is deleted or overwritten. The same YouTube, Drive or Facebook video is recognised and not added twice.
   - **Replace** makes your library exactly like the file. A copy of the old library is saved first as `data/library-before-import-<date>.json`.
 - **Uploaded video files are not inside the export file** (they can be many gigabytes). To move them to another computer, also copy the `data/uploads`, `data/thumbnails` and `data/subtitles` folders into the new `data/` folder. After an import, Owntube tells you how many uploaded videos have no file yet.
 - Import files are checked: entries that aren't valid Owntube data are skipped. An import file can be at most 25 MB.
@@ -387,6 +438,14 @@ Copying the whole `data/` folder is still the simplest complete backup.
 - Opening picture-in-picture by itself when you change page needs a recent click (the click on the link counts). Opening it when you switch browser tabs is decided by the browser: Chrome and Edge may do it, Firefox and Safari don't.
 - A running A-B loop stops looping while you're on another page; the video simply keeps playing.
 - iPhone Safari only allows one video to play at a time and may pause the mini player when the page changes a lot; tap play again.
+
+**French reading**
+
+- Word meanings, Wikipédia/Vikidia/Wikisource imports and *From a web page* need an internet connection. They were tested with saved sample pages only: the development sandbox can't reach those sites. If a site changes its pages, copy and paste the text instead.
+- Wiktionary meanings are in English and come from the French entries; some inflected forms only say "plural of …" or "past participle of …". Use the dictionary links for more.
+- The quiz is made automatically from the text (missing-word questions). It can't ask comprehension questions about the meaning.
+- Voices come from your browser, so they differ between Edge, Chrome, Safari and the iPad. A browser with no French voice can't read the dictation; the page tells you how to add one. iPad and iPhone only start speaking after a tap (every play button is one).
+- The level guess only looks at sentence and word length. Set the level yourself when you know it.
 
 **General**
 
@@ -429,6 +488,16 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-12: French reading, dictation and renaming videos
+
+- **Rename videos after adding them**: new ✎ button beside the title on the watch page and on each row of a playlist (e.g. for Facebook reels or Telegram imports that arrive as "Facebook reel 283872"). The library card menu item is now called **✎ Rename / language**.
+- **French reading** (new 📖 page): add texts by pasting, from a web page, or in one click from **Wikipédia, Vikidia or Wikisource** (search or random article). Level tag **A1–B2** with a rough guess, filters by level, search. Lingua.com and TV5Monde are not fetched (their lessons can't be copied); paste the text and keep the lesson's link instead.
+- **Reader**: tap a word for its English meaning (Wiktionary), hear it or the sentence, dictionary links, optional **Keep word** list per text, **Listen** with sentence highlighting, text size buttons.
+- **Quiz** after each text: five missing-word questions, scores saved.
+- **Dictation**: sentence by sentence with the browser's French voice (normal, slow, or by phrases), French-letter buttons, graded on demand for words, accents and spelling, with a word-by-word correction. Scores per level on the French reading page. A hook in `public/js/speech.js` lets a Piper or Kokoro voice be added later.
+- **Export/import** now include reading texts and scores (export format 2; older export files still import).
+- Fix: on iPad and phone layouts, short pages had a large empty gap under the menu.
 
 ### 2026-12-11: add videos from Telegram
 
