@@ -21,6 +21,7 @@ A private video library for a family that runs on your own computer or server. I
   - the app remembers where you stopped each video
 - **Accounts for the family**: everyone logs in with an email and password. One **Admin** (the parent) adds accounts for the children, chooses which pages each child sees, sees what they add, manages their playlists and decides which playlists the brothers and sisters may see. Children add links only (no file uploads). See *Accounts: parent and children*.
 - **Reading** (📖 in the menu): paste a text, read one from a web page, or import an article from Wikipédia, Vikidia or Wikisource in one click. Tag it A1–B2, tap any word for its meaning, take a short quiz after reading, and practise spelling with a **dictation** that is graded for words, accents and spelling, with scores per level.
+- **Earned fun time**: the parent marks playlists as fun time for a child. They open each day once all of that day's tasks are done, and every finished task earns minutes (unused minutes carry over). The server counts the minutes and stops the video when they run out.
 - **Practice sites** (🎯 in the menu): the parent adds web pages such as Khan Academy or Duolingo for chosen children. They open in a new tab and Owntube times each session; the time shows on the Dashboard.
 - **Rename videos** any time (✎ beside the title on the watch page, in playlists, or in the library menu). The old title is selected, so you just type the new one, and you can file the video in a playlist at the same time (**Tinbox** by default).
 - **Mini player and picture-in-picture**: the video keeps playing in a corner when you scroll down to the study tools or notes.
@@ -108,6 +109,7 @@ data/
 ├── library.json.bak    ← the previous version, kept automatically
 ├── users/<id>/library.json ← each child's own library, in the same format
 ├── family.json         ← the feed of what the children added, the tasks the parent assigned, and the practice sites
+├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
 ├── telegram-bots.json  ← bots set up on the Telegram page, with their tokens (keep this folder private)
@@ -166,6 +168,24 @@ The parent's feed also says when a child **finishes** an assigned video. **Googl
 - the **most replayed parts** (which stretch, how many times), a good sign of where a child finds it hard;
 - **practice sites**: time on each site and the latest sessions;
 - **recent saves and finished tasks**, and at the top the feed of everything the children added.
+
+### Earned fun time
+
+Some playlists can be **earned**: a child watches them only after the day's work is done, and only for the minutes they earned.
+
+**Setting it up.** On **👪 Family**, each child's card has **🎮 Fun time**. Tick **earned** next to the playlists that are fun time. You can pick the child's own playlists, or yours that the child can see (shared with *Children can see it*, or assigned). Set **minutes per finished task** (15 by default). **± Minutes** adds a bonus or takes minutes away.
+
+**How it works for the child.**
+
+- Each day, fun-time playlists are **locked until every task on *My tasks* is done**: today's daily tasks, and this week's and this month's tasks that aren't done yet. *My tasks* shows a 🔒 or 🎮 box with how many tasks are left and the minutes saved. If you add a task during the day, fun time locks again until it's done too.
+- Once everything is done, **each finished task earns the minutes** you set, once per task and period (a weekly task pays once a week).
+- **Unused minutes carry over** to the next day. Only the daily unlock starts again each day.
+- While a fun-time video plays, the minutes count down (shown under the title). **Paused time is free**, but pressing play again checks the balance on the server first. At zero, the video stops and the child goes back to the library.
+- Lessons and other playlists have no locks and **no required order**: the child can watch any video in any order.
+
+**Why it can't be skipped from the page.** The server decides, not the page. A child's library doesn't contain the address of a fun-time video (no YouTube id, file or link) until the server hands out a **play pass**, which it only does when tasks are done and minutes are left. The page reports every 15 seconds and on every play or pause, and the server charges the time that passed while playing (a page that goes quiet still pays for up to a minute, and its pass runs out after 90 seconds). Uploaded fun-time files are only served to a child holding a pass. Re-adding the same YouTube link, or copying the video to another playlist, doesn't get round it: the video is recognised by what it plays. Children can't take videos out of a fun-time playlist or delete it.
+
+**Limits.** Owntube controls Owntube. A child who opens YouTube itself can still watch YouTube there; to control that, use the Chrome extension and your browser's or router's parental controls. Google Drive's player can't report pause, so a Drive fun-time video counts while it's open.
 
 ### Practice sites (Khan Academy, Duolingo, any web page)
 
@@ -606,6 +626,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: earned fun time
+
+- New **🎮 Fun time** on each child's Family card: mark playlists (the child's own or your shared/assigned ones) as **earned**, set **minutes per finished task**, and add or take away minutes.
+- Fun-time playlists are **locked each day until all of that day's tasks are done**; then each finished task earns minutes (once per task and period). **Unused minutes carry over**; only the unlock resets daily.
+- **Enforced on the server**: earned videos reach a child's page without their address until the server gives a play pass; play time is charged from the balance every 15 seconds and on play/pause; resuming re-checks the balance; at zero the server says stop and the page leaves the video. Uploaded files of earned videos are only served with a pass. Re-added links are recognised; children can't take videos out of an earned playlist.
+- *My tasks* shows whether fun time is open and the minutes saved; the Dashboard shows it per child; earned playlists have a 🎮 in the menu and earned videos a *fun time* tag.
+- Lesson and normal playlists keep **no required order**. Settings are kept in `data/fun.json`.
 
 ### 2026-12-14: practice sites with time tracking
 

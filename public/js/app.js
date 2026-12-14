@@ -174,7 +174,7 @@ function renderSidebar(route) {
       h(
         'a',
         { class: `nav-item${(route.name === 'playlist' && route.id === p.id) || route.list === p.id ? ' active' : ''}`, href: `#/playlist/${p.id}`, title: `${p.name} (from ${p.owner.name})` },
-        h('span', { 'aria-hidden': 'true' }, '⇄'),
+        h('span', { 'aria-hidden': 'true' }, p.earned ? '🎮' : '⇄'),
         h('span', { style: 'overflow:hidden;text-overflow:ellipsis' }, p.name),
         h('span', { class: 'nav-shared-owner' }, p.owner.name),
       ),
@@ -186,7 +186,7 @@ function renderSidebar(route) {
       h(
         'a',
         { class: `nav-item${(route.name === 'playlist' && route.id === p.id) || route.list === p.id ? ' active' : ''}`, href: `#/playlist/${p.id}`, title: p.name },
-        h('span', { 'aria-hidden': 'true' }, p.youtubeListId ? '▶' : '≡'),
+        h('span', { 'aria-hidden': 'true' }, p.earned ? '🎮' : p.youtubeListId ? '▶' : '≡'),
         h('span', { style: 'overflow:hidden;text-overflow:ellipsis' }, p.name),
         h('span', { class: 'count' }, String(p.videoIds.length)),
       ),
@@ -283,6 +283,7 @@ function renderLibrary() {
 
 function videoCard(v) {
   const meta = [
+    v.earned ? h('span', { class: 'fun-tag', title: 'Fun time: plays when today’s tasks are done and minutes are left' }, '🎮 fun time') : null,
     v.language ? h('span', { class: 'lang' }, v.language) : null,
     v.author ? h('span', {}, v.author) : null,
     v.source === 'upload' && v.file ? h('span', {}, formatBytes(v.file.size)) : null,
@@ -527,6 +528,7 @@ function renderSharedPlaylist(p, videos) {
       h('h1', {}, p.name),
       h('a', { class: `btn primary${videos.length ? '' : ' disabled'}`, href: videos.length ? `#/watch/${videos[0].id}?list=${p.id}` : null, 'aria-disabled': videos.length ? null : 'true' }, '▶ Play all'),
       h('p', { class: 'sub' }, `Shared by ${p.owner.name} · ${videos.length} video${videos.length === 1 ? '' : 's'} · notes and loops you add are saved in your own library`),
+      p.earned ? h('p', { class: 'sub' }, '🎮 Fun-time playlist: it opens when today’s tasks are done, and uses your fun-time minutes while a video plays.') : null,
     ),
     videos.length
       ? h(

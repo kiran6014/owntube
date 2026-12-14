@@ -90,6 +90,9 @@ function personCard(p, span) {
       tile(`${span} days`, minutes(p.total)),
       u.role === 'child' ? tile('Tasks done', p.tasks.total ? `${p.tasks.done} of ${p.tasks.total}` : '–', p.tasks.total ? 'this day / week / month' : 'none assigned') : tile('Videos completed', String(p.completedVideos)),
     ),
+    p.fun?.configured
+      ? h('p', { class: 'muted fun-line' }, p.fun.unlocked ? '🎮 Fun time open' : `🔒 Fun time locked (${p.fun.left} task${p.fun.left === 1 ? '' : 's'} left)`, ` · ${Math.floor(p.fun.balance / 60)} min saved`)
+      : null,
     dayBars(p.perDay),
     u.role === 'child' && p.tasks.list.length
       ? h('div', {}, h('h4', {}, 'Assigned vs done'), h('ul', { class: 'assign-list' }, p.tasks.list.map((t) => h('li', {}, h('span', { class: 'assign-title' }, t.done ? '✓ ' : '○ ', t.title || '(removed)'), h('span', { class: 'sched' }, t.schedule), h('span', { class: 'muted' }, t.done ? (t.manual ? 'done by you' : 'done') : 'to do')))))

@@ -6,6 +6,7 @@ import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, pre
 import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
 import { renameVideoDialog } from './add.js';
+import { startFun, idlePlayer } from './fun.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const REPEATS = [
@@ -806,40 +807,85 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   view.replaceChildren(root);
 
   // Create the player last, once its container is in the page.
-  player = createPlayer(holder, video, {
-    subtitles: subtitlesOn,
-    startAt,
-    onReady: () => {
-      if (destroyed) return;
-      if (rate !== 1) player.setRate(rate);
-      renderNotes();
-    },
-    onEnded: () => {
-      prefs.set(`pos:${video.id}`, 0);
-      if (loop.on) return;
-      if (autoplay && next) go(next);
-    },
-    onError: (message) => showError(message),
-    onShape: (s) => {
-      if (!shapeChosen && s !== shape) applyShape(s);
-    },
-  });
-  if (player.element) {
-    const el = player.element;
-    const onEnter = () => frame.classList.add('in-pip');
-    const onLeave = () => {
-      frame.classList.remove('in-pip');
-      autoPip = false;
+  function startPlayer() {
+    player = createPlayer(holder, video, {
+      subtitles: subtitlesOn,
+      startAt,
+      onReady: () => {
+        if (destroyed) return;
+        if (rate !== 1) player.setRate(rate);
+        renderNotes();
+      },
+      onEnded: () => {
+        prefs.set(`pos:${video.id}`, 0);
+        if (loop.on) return;
+        if (autoplay && next) go(next);
+      },
+      onError: (message) => showError(message),
+      onShape: (s) => {
+        if (!shapeChosen && s !== shape) applyShape(s);
+      },
+    });
+    if (player.element) {
+      const el = player.element;
+      const onEnter = () => frame.classList.add('in-pip');
+      const onLeave = () => {
+        frame.classList.remove('in-pip');
+        autoPip = false;
+      };
+      el.addEventListener('enterpictureinpicture', onEnter);
+      el.addEventListener('leavepictureinpicture', onLeave);
+    }
+    if (rate !== 1) player.setRate(rate);
+    // Watch time, completion and the heatmap (not for Drive: its player can't be read).
+    if (player.controllable) {
+      tracking = trackWatching(player, video);
+      cleanups.unshift(() => tracking?.stop());
+    }
+  }
+  // Fun-time videos: the server must say yes (tasks done, minutes left) and
+  // only then sends what's needed to play; it charges the minutes as it plays.
+  let funCtl = null;
+  if (video.locked) {
+    player = idlePlayer();
+    const box = h('div', { class: 'box' }, h('h3', {}, '🎮 Fun time'), h('p', {}, 'Checking your fun-time minutes…'));
+    const lockEl = h('div', { class: 'player-error fun-lock', role: 'status' }, box);
+    frame.append(lockEl);
+    const stopHere = (message) => {
+      errorShown = true;
+      funCtl?.stop();
+      funCtl = null;
+      tracking?.stop();
+      tracking = null;
+      player?.pause?.();
+      player?.destroy?.();
+      player = idlePlayer();
+      holder.replaceChildren();
+      frame.append(lockEl);
+      box.replaceChildren(h('h3', {}, '🎮 Fun time is over'), h('p', {}, message), h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '#/home' }, 'My tasks'), h('a', { class: 'btn', href: '#/library' }, 'Library')));
+      toast(message, 'warn', 8000);
+      if (inBackground) onClose?.();
+      else if (location.hash.startsWith('#/watch/')) location.hash = '#/library';
     };
-    el.addEventListener('enterpictureinpicture', onEnter);
-    el.addEventListener('leavepictureinpicture', onLeave);
-  }
-  if (rate !== 1) player.setRate(rate);
-  // Watch time, completion and the heatmap (not for Drive: its player can't be read).
-  if (player.controllable) {
-    tracking = trackWatching(player, video);
-    cleanups.unshift(() => tracking.stop());
-  }
+    startFun(video.id, {
+      onAllowed: (full, ctl) => {
+        if (destroyed) return ctl.stop();
+        Object.assign(video, full, { locked: false });
+        funCtl = ctl;
+        lockEl.remove();
+        startPlayer();
+        ctl.watch(player);
+        meta.append(ctl.badge);
+      },
+      onDenied: (message) => {
+        errorShown = true; // nothing playing: don't keep it as a mini player
+        if (inBackground) return onClose?.();
+        box.replaceChildren(h('h3', {}, '🔒 Fun time is locked'), h('p', {}, message), h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '#/home' }, 'My tasks'), next ? h('button', { class: 'btn', type: 'button', onclick: () => go(next) }, 'Skip to next') : null));
+      },
+      onStop: stopHere,
+    });
+    cleanups.push(() => funCtl?.stop());
+  } else startPlayer();
 
   // ---------- keyboard shortcuts ----------
   function onKey(e) {

@@ -35,6 +35,7 @@ import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
 import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, MAX_SITES } from './lib/practice.js';
+import { FunTime, FunError, settle, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK } from './lib/fun.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -88,6 +89,7 @@ export async function createApp(options = {}) {
   const accounts = await new Accounts(path.join(dataDir, 'accounts.json')).load();
   const family = await new Family({ dataDir, accounts, adminStore: store }).load();
   const tracker = new Tracker(dataDir);
+  const fun = await new FunTime(dataDir).load();
   // Telegram bots: the parent's (page or environment) and one per child if set up.
   const bots = await new BotManager({
     dataDir,
@@ -171,6 +173,18 @@ export async function createApp(options = {}) {
   app.get('/vendor/sortable.min.js', (req, res) =>
     res.sendFile(path.join(ROOT, 'node_modules/sortablejs/Sortable.min.js')),
   );
+  // Uploaded files of earned ("fun time") videos are only served to a child
+  // holding a play pass for that video.
+  app.use('/media/uploads', (req, res, next) => {
+    if (req.user?.role !== 'child') return next();
+    const name = path.basename(decodeURIComponent(req.path));
+    const gate = funGate(req.user.id);
+    if (!gate.keys.has(`file:${name}`)) return next();
+    const lib = family.libraries.get(req.user.id);
+    const ids = [...(lib?.data.videos || []), ...store.data.videos].filter((v) => v.file?.storedName === name).map((v) => v.id);
+    if (ids.some((id) => fun.hasPass(req.user.id, id))) return next();
+    res.status(403).send('Fun time is locked for this video.');
+  });
   // Video files are streamed with HTTP range support (seeking works).
   app.use('/media/uploads', express.static(dirs.uploads, { fallthrough: false, index: false }));
   app.use('/media/thumbnails', express.static(dirs.thumbs, { fallthrough: false, index: false }));
@@ -243,13 +257,21 @@ export async function createApp(options = {}) {
     const { texts, results, ...library } = req.store.data; // reading data has its own route
     const own = new Set(library.videos.map((v) => v.id));
     const ownLists = new Set(library.playlists.map((p) => p.id));
+    // Earned ("fun time") videos: a child gets them without what's needed to
+    // play them (see /api/fun/play); the parent viewing the child sees a mark.
+    const earned = req.actor.role === 'child' ? funGate(req.actor.id) : null;
+    const show = (v) => (!earned || !isEarned(earned, v) ? v : req.user.role === 'child' ? lockedCopy(v) : { ...v, earned: true });
+    const earnedLists = new Set(earned ? fun.settings(req.actor.id).playlistIds : []);
+    const markList = (p) => (earnedLists.has(p.id) ? { ...p, earned: true } : p);
     res.json({
       ...library,
+      videos: library.videos.map(show),
+      playlists: library.playlists.map(markList),
       // Playlists other family members shared with this account (read-only).
       shared: family
         .sharedFor(req.actor.id)
         .filter((x) => !ownLists.has(x.playlist.id))
-        .map((x) => ({ owner: x.owner, playlist: x.playlist, videos: x.videos.filter((v) => !own.has(v.id)) })),
+        .map((x) => ({ owner: x.owner, playlist: markList(x.playlist), videos: x.videos.filter((v) => !own.has(v.id)).map(show) })),
       rev: currentRev(),
       me: publicUser(req.user),
       actor: publicUser(req.actor),
@@ -545,7 +567,8 @@ export async function createApp(options = {}) {
         if (req.body.language !== undefined) v.language = cleanLang(req.body.language);
         return v;
       });
-      res.json({ video });
+      // A fun-time video stays locked for the child after renaming it.
+      res.json({ video: req.user.role === 'child' && isEarned(funGate(req.user.id), video) ? lockedCopy(video) : video });
     }),
   );
 
@@ -1008,6 +1031,7 @@ export async function createApp(options = {}) {
           saves: lib ? lib.data.videos.length : 0,
           recent: notifications.filter((n) => n.userId === u.id).slice(0, 8),
           practice: practiceSummary(activity, { day, days, week }),
+          fun: u.role === 'child' ? await funStatus(u.id, day) : null,
         });
       }
       res.set('Cache-Control', 'no-store').json({
@@ -1175,6 +1199,195 @@ export async function createApp(options = {}) {
         d.practice = d.practice.filter((x) => x.id !== req.params.id);
       });
       res.json({ ok: true });
+    }),
+  );
+
+  // ---------- earned fun time ----------
+  /** The videos in a child's earned playlists, by id and by what they play. */
+  function funGate(childId) {
+    const cfg = fun.store.data.children[childId];
+    const ids = new Set();
+    const keys = new Set();
+    if (!cfg?.playlistIds?.length) return { ids, keys };
+    const lists = new Set(cfg.playlistIds);
+    for (const lib of [family.libraries.get(childId), store].filter(Boolean)) {
+      const byId = new Map(lib.data.videos.map((v) => [v.id, v]));
+      for (const p of lib.data.playlists) {
+        if (!lists.has(p.id)) continue;
+        for (const id of p.videoIds) {
+          ids.add(id);
+          const k = sourceKey(byId.get(id));
+          if (k) keys.add(k);
+        }
+      }
+    }
+    return { ids, keys };
+  }
+  const isEarned = (gate, v) => gate.ids.has(v.id) || gate.keys.has(sourceKey(v));
+
+  /** Today's state for a child: unlocked? minutes left? Credits newly finished tasks. */
+  async function funStatus(childId, day) {
+    const cfg0 = fun.settings(childId);
+    if (!cfg0.playlistIds.length) return { configured: false, unlocked: true, left: 0, balance: cfg0.balance, minutesPerTask: cfg0.minutesPerTask, playlistIds: [] };
+    const statuses = await statusesFor(childId, day);
+    return fun.update(childId, (cfg) => {
+      const r = settle(cfg, statuses);
+      return { configured: true, ...r, tasks: statuses.length, balance: Math.round(cfg.balance), minutesPerTask: cfg.minutesPerTask, playlistIds: cfg.playlistIds };
+    });
+  }
+
+  const funWrap = (fn) =>
+    wrap(async (req, res) => {
+      try {
+        await fn(req, res);
+      } catch (e) {
+        if (e instanceof FunError) return res.status(e.status).json({ error: e.message, reason: e.reason });
+        throw e;
+      }
+    });
+  const lockedMessage = (st) =>
+    st.left
+      ? `Fun time is locked. Finish today's tasks first (${st.left} left).`
+      : 'You have no fun-time minutes left. Finish tasks to earn more.';
+
+  app.get(
+    '/api/fun',
+    funWrap(async (req, res) => {
+      if (req.actor.role !== 'child') return res.json({ configured: false });
+      res.set('Cache-Control', 'no-store').json(await funStatus(req.actor.id, cleanDay(req.query.day)));
+    }),
+  );
+
+  // A child asks to play a video. Earned videos need the day's tasks done and minutes left.
+  app.post(
+    '/api/fun/play',
+    funWrap(async (req, res) => {
+      const id = String(req.body?.videoId || '');
+      const user = req.user;
+      const lib = await family.libraryFor(user.role === 'child' ? user.id : req.actor.id);
+      const video = lib.data.videos.find((v) => v.id === id) || (user.role === 'child' ? family.sharedVideo(user.id, id) : null);
+      if (!video) throw new HttpError(404, 'That video is no longer in your library.');
+      if (user.role !== 'child' || !isEarned(funGate(user.id), video)) return res.json({ video, free: true });
+      const st = await funStatus(user.id, cleanDay(req.body?.day));
+      if (!st.unlocked) throw new FunError(403, lockedMessage(st), 'locked');
+      if (st.balance <= 0) throw new FunError(403, lockedMessage(st), 'empty');
+      res.json({ video, pass: fun.newPass(user.id, video), balance: st.balance, unlocked: true });
+    }),
+  );
+
+  // Every ~15 s while an earned video is open, and on play/pause: pay for the time it played.
+  app.post(
+    '/api/fun/tick',
+    funWrap(async (req, res) => {
+      const user = req.user;
+      const pass = fun.pass(req.body?.pass, user.id);
+      if (!pass) return res.json({ stop: true, reason: 'expired', error: 'The fun-time check ran out. Open the video again.' });
+      const st = await funStatus(user.id, cleanDay(req.body?.day));
+      const playing = Boolean(req.body?.playing);
+      const out = await fun.update(user.id, (cfg) => {
+        const cost = charge(cfg, pass, playing);
+        if (cost >= 1) {
+          const last = cfg.log[0];
+          // One log line per video and day, added up.
+          if (last && last.kind === 'used' && last.videoId === pass.videoId && last.at.slice(0, 10) === new Date().toISOString().slice(0, 10)) last.seconds = Math.round(last.seconds + cost);
+          else {
+            addLog(cfg, 'used', cost, '');
+            cfg.log[0].videoId = pass.videoId;
+          }
+        }
+        let reason = null;
+        if (!st.unlocked) reason = 'locked';
+        else if (cfg.balance <= 0) reason = 'empty';
+        return { balance: Math.round(cfg.balance), reason };
+      });
+      if (out.reason) {
+        fun.endPass(req.body.pass);
+        return res.json({ stop: true, reason: out.reason, balance: out.balance, error: out.reason === 'empty' ? 'Your fun-time minutes are used up. Finish tasks to earn more.' : lockedMessage(st) });
+      }
+      res.json({ stop: false, balance: out.balance });
+    }),
+  );
+  app.post(
+    '/api/fun/end',
+    funWrap(async (req, res) => {
+      const pass = fun.pass(req.body?.pass, req.user.id);
+      if (pass) {
+        await fun.update(req.user.id, (cfg) => charge(cfg, pass, false));
+        fun.endPass(req.body.pass);
+      }
+      res.json({ ok: true });
+    }),
+  );
+
+  // Children may not take videos out of an earned playlist, or delete it.
+  const guardEarnedList = (req, res, next) => {
+    if (req.user?.role !== 'child') return next();
+    if (!fun.settings(req.user.id).playlistIds.includes(req.params.id)) return next();
+    const p = req.store?.data.playlists.find((x) => x.id === req.params.id);
+    const removes = req.method === 'DELETE' || (req.method === 'PATCH' && Array.isArray(req.body?.videoIds) && p && p.videoIds.some((id) => !req.body.videoIds.includes(id)));
+    if (removes) return res.status(403).json({ error: 'This is a fun-time playlist. Only your parent can take videos out of it.' });
+    next();
+  };
+  app.patch('/api/playlists/:id', guardEarnedList);
+  app.delete('/api/playlists/:id', guardEarnedList);
+  app.delete('/api/playlists/:id/videos/:videoId', guardEarnedList);
+
+  // ---------- fun time settings (parent) ----------
+  async function funSummary(u, day) {
+    const lib = await family.libraryFor(u.id);
+    const candidates = [
+      ...lib.data.playlists.map((p) => ({ id: p.id, name: p.name, count: p.videoIds.length, owner: u.name })),
+      ...family
+        .sharedFor(u.id)
+        .filter((x) => x.owner.role === 'admin' && !x.playlist.id.startsWith('assigned-'))
+        .map((x) => ({ id: x.playlist.id, name: x.playlist.name, count: x.playlist.videoIds.length, owner: x.owner.name, assigned: Boolean(x.playlist.assigned) })),
+    ];
+    const cfg = fun.settings(u.id);
+    return { user: publicUser(u), candidates, settings: { playlistIds: cfg.playlistIds, minutesPerTask: cfg.minutesPerTask, balance: Math.round(cfg.balance), log: cfg.log.slice(0, 20) }, status: await funStatus(u.id, day) };
+  }
+  app.get(
+    '/api/admin/fun',
+    funWrap(async (req, res) => {
+      const day = cleanDay(req.query.day);
+      const out = [];
+      for (const u of accounts.children) out.push(await funSummary(u, day));
+      res.set('Cache-Control', 'no-store').json({ children: out, defaultMinutesPerTask: DEFAULT_MINUTES_PER_TASK });
+    }),
+  );
+  const funChild = (id) => {
+    const u = accounts.byId(String(id));
+    if (!u || u.role !== 'child') throw new HttpError(404, 'That child account no longer exists.');
+    return u;
+  };
+  app.put(
+    '/api/admin/fun/:userId',
+    funWrap(async (req, res) => {
+      const u = funChild(req.params.userId);
+      const b = req.body || {};
+      await fun.update(u.id, (cfg) => {
+        if (Array.isArray(b.playlistIds)) cfg.playlistIds = [...new Set(b.playlistIds.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, 200);
+        if (b.minutesPerTask !== undefined) {
+          const m = Math.round(Number(b.minutesPerTask));
+          if (!Number.isFinite(m) || m < 0 || m > 240) throw new HttpError(400, 'Minutes per task must be between 0 and 240.');
+          cfg.minutesPerTask = m;
+        }
+      });
+      res.json(await funSummary(u, cleanDay(b.day)));
+    }),
+  );
+  // Add or take away minutes by hand (e.g. a bonus, or a correction).
+  app.post(
+    '/api/admin/fun/:userId/adjust',
+    funWrap(async (req, res) => {
+      const u = funChild(req.params.userId);
+      const minutes = Math.round(Number(req.body?.minutes));
+      if (!Number.isFinite(minutes) || minutes === 0 || Math.abs(minutes) > 1440) throw new HttpError(400, 'Enter the minutes to add (or a minus number to take away).');
+      await fun.update(u.id, (cfg) => {
+        const before = cfg.balance;
+        cfg.balance = Math.max(0, cfg.balance + minutes * 60);
+        addLog(cfg, 'parent', cfg.balance - before, minutes > 0 ? 'added by parent' : 'taken away by parent');
+      });
+      res.json(await funSummary(u, cleanDay(req.body?.day)));
     }),
   );
 
@@ -1614,7 +1827,7 @@ export async function createApp(options = {}) {
   bots.prepare(['admin', ...accounts.children.map((u) => u.id)]);
   const telegram = bots.importers.get('admin') || null; // the parent's bot (tests use it)
 
-  return { app, store, accounts, family, tracker, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, accounts, family, tracker, fun, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */

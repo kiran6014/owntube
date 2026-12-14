@@ -14,8 +14,9 @@ export async function renderFamily(view) {
   if (!view.querySelector('.family')) view.replaceChildren(h('div', { class: 'page-header' }, h('h1', {}, 'Family')), h('p', { class: 'muted' }, 'Loading…'));
   let data;
   let tasks;
+  let fun;
   try {
-    [data, tasks] = await Promise.all([api.family(), api.assignments(today())]);
+    [data, tasks, fun] = await Promise.all([api.family(), api.assignments(today()), api.funAdmin(today())]);
   } catch (err) {
     view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Could not load the family page'), h('p', {}, err.message)));
     return;
@@ -36,7 +37,7 @@ export async function renderFamily(view) {
       'div',
       { class: 'family' },
       children.length
-        ? h('div', { class: 'family-grid' }, children.map((u) => childPanel(u, data.pageNames, rerender, tasks.children.find((c) => c.user.id === u.id)?.assignments || [])))
+        ? h('div', { class: 'family-grid' }, children.map((u) => childPanel(u, data.pageNames, rerender, tasks.children.find((c) => c.user.id === u.id)?.assignments || [], fun.children.find((c) => c.user.id === u.id))))
         : h('section', { class: 'panel' }, h('h2', {}, 'No children yet'), h('p', {}, 'Add an account for each child with “Add a child”. Each child gets their own library, playlists, notes and loops.')),
     ),
   );
@@ -105,7 +106,7 @@ async function removeVideo(n, rerender) {
   rerender();
 }
 
-function childPanel(u, pageNames, rerender, assignments) {
+function childPanel(u, pageNames, rerender, assignments, fun) {
   const save = async (body, message) => {
     try {
       await api.updateUser(u.id, body);
@@ -146,6 +147,7 @@ function childPanel(u, pageNames, rerender, assignments) {
     assignments.length
       ? h('ul', { class: 'assign-list' }, assignments.map((a) => assignmentRow(a, rerender)))
       : h('p', { class: 'muted', style: 'margin:0' }, 'Nothing assigned. Assign a video or playlist to watch every day, week or month.'),
+    funPanel(u, fun, rerender),
     h('h4', { style: 'margin:6px 0 0' }, 'Pages this child sees'),
     h('div', { class: 'page-toggles' }, pageBoxes),
     h('h4', { style: 'margin:6px 0 0' }, 'Playlists · tick to let brothers and sisters see one'),
@@ -286,4 +288,91 @@ async function resetPassword(u, save) {
     fields: [{ name: 'password', label: 'New password (at least 8 characters)', type: 'password', required: true, minlength: 8, autocomplete: 'new-password' }],
   });
   if (values) await save({ password: values.password }, `New password set. ${u.name} needs to log in again.`);
+}
+
+/** Fun time: which playlists are earned, minutes per task, the balance. */
+function funPanel(u, fun, rerender) {
+  if (!fun) return null;
+  const cfg = fun.settings;
+  const st = fun.status;
+  const act = async (fn, message) => {
+    try {
+      await fn();
+      if (message) toast(message);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    rerender();
+  };
+  const chosen = new Set(cfg.playlistIds);
+  const minutes = h('input', { type: 'number', min: 0, max: 240, value: cfg.minutesPerTask, style: 'width:5em', 'aria-label': 'Minutes earned per finished task' });
+  return h(
+    'div',
+    { class: 'fun-admin' },
+    h(
+      'div',
+      { class: 'controls', style: 'margin:6px 0 0' },
+      h('h4', { style: 'margin:0' }, '🎮 Fun time'),
+      h(
+        'span',
+        { class: 'muted', style: 'margin-left:auto' },
+        cfg.playlistIds.length ? (st.unlocked ? 'open today' : `locked: ${st.left} task${st.left === 1 ? '' : 's'} to do`) : 'off',
+        ` · ${Math.floor(cfg.balance / 60)} min saved`,
+      ),
+    ),
+    h('p', { class: 'hint', style: 'margin:0' }, 'Tick the playlists that are earned. They open each day once every task above is done; each finished task adds minutes, and unused minutes carry over.'),
+    fun.candidates.length
+      ? h(
+          'ul',
+          { class: 'share-list' },
+          fun.candidates.map((p) =>
+            h(
+              'li',
+              {},
+              h('span', { title: p.name }, p.name, h('small', { class: 'muted' }, ` · ${p.owner === u.name ? 'their own' : 'yours'}${p.assigned ? ', assigned' : ''}`)),
+              h('span', { class: 'muted' }, `${p.count}`),
+              h(
+                'label',
+                { class: 'switch' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: chosen.has(p.id),
+                  onchange: (e) => {
+                    const ids = e.target.checked ? [...chosen, p.id] : [...chosen].filter((x) => x !== p.id);
+                    act(() => api.funSave(u.id, { playlistIds: ids, day: today() }), e.target.checked ? `“${p.name}” is now fun time for ${u.name}.` : `“${p.name}” is a normal playlist again.`);
+                  },
+                }),
+                h('span', {}, 'earned'),
+              ),
+            ),
+          ),
+        )
+      : h('p', { class: 'muted', style: 'margin:0' }, 'No playlists to choose: share one of yours (playlist page, “Children can see it”) or let the child make one.'),
+    h(
+      'form',
+      {
+        class: 'controls',
+        style: 'margin:4px 0 0',
+        onsubmit: (e) => {
+          e.preventDefault();
+          act(() => api.funSave(u.id, { minutesPerTask: Number(minutes.value), day: today() }), 'Saved.');
+        },
+      },
+      h('label', {}, 'Minutes per finished task ', minutes),
+      h('button', { class: 'btn small', type: 'submit' }, 'Save'),
+      h(
+        'button',
+        {
+          class: 'btn small',
+          type: 'button',
+          style: 'margin-left:auto',
+          onclick: async () => {
+            const v = await formDialog({ title: `Fun-time minutes for ${u.name}`, submit: 'Apply', fields: [{ name: 'minutes', label: 'Minutes to add (use a minus sign to take away)', type: 'number', value: '15', required: true }] });
+            if (v) act(() => api.funAdjust(u.id, Number(v.minutes), today()), 'Balance changed.');
+          },
+        },
+        '± Minutes',
+      ),
+    ),
+  );
 }

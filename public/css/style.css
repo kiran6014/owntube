@@ -666,3 +666,13 @@ fieldset.field legend { color: var(--muted); font-size: 0.9rem; padding: 0 4px; 
 label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .dash-practice { display: grid; gap: 6px; }
 .dash-practice .tiles { grid-template-columns: repeat(3, 1fr); }
+
+/* ---------- earned fun time ---------- */
+.fun-tag { color: var(--accent-2); font-weight: 600; }
+.fun-badge { font-weight: 600; color: var(--accent-2); }
+.fun-card { border-color: var(--ok); }
+.fun-card.locked { border-color: var(--accent-2); }
+.fun-card h2 { margin: 0 0 4px; }
+.fun-card p { margin: 0; }
+.fun-line { margin: 0; font-size: 0.88rem; }
+.fun-admin .share-list small { font-weight: 400; }

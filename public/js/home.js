@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { state, viewingChild } from './state.js';
 import { h, thumbnail } from './ui.js';
 import { today } from './tracking.js';
+import { funCard } from './fun.js';
 
 let ticket = 0;
 const PERIOD = { daily: 'Today', weekly: 'This week', monthly: 'This month' };
@@ -13,8 +14,9 @@ export async function renderHome(view) {
   const mine = ++ticket;
   if (!view.querySelector('.tasks')) view.replaceChildren(h('div', { class: 'page-header' }, h('h1', {}, 'My tasks')), h('p', { class: 'muted' }, 'Loading…'));
   let data;
+  let fun = null;
   try {
-    data = await api.home(today());
+    [data, fun] = await Promise.all([api.home(today()), api.funStatus(today()).catch(() => null)]);
   } catch (err) {
     view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Could not load your tasks'), h('p', {}, err.message)));
     return;
@@ -27,12 +29,14 @@ export async function renderHome(view) {
   if (!data.assignments.length) {
     view.replaceChildren(
       h('div', { class: 'page-header' }, h('h1', {}, name)),
+      funCard(fun),
       h('div', { class: 'empty' }, h('h2', {}, 'Nothing assigned'), h('p', {}, viewingChild() ? 'Assign videos or playlists on the Family page.' : 'When your parent gives you videos to watch, they show up here.')),
     );
     return;
   }
   view.replaceChildren(
     h('div', { class: 'page-header' }, h('h1', {}, name), h('p', { class: 'sub' }, `${done.length} of ${data.assignments.length} done · a video counts as done when you’ve watched 95 % of it`)),
+    funCard(fun),
     h(
       'div',
       { class: 'tasks' },
