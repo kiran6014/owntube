@@ -3,7 +3,7 @@ import { layoutSwitch } from './layout.js';
 import { api, setViewingAs } from './api.js';
 import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, isAdmin, isChild, viewingChild, canSee } from './state.js';
 import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
-import { initAddDialog, openAddDialog, importPlaylistDialog } from './add.js';
+import { initAddDialog, openAddDialog, importPlaylistDialog, renameVideoDialog } from './add.js';
 import { renderWatch } from './watch.js';
 import { renderReading, leaveReading, readingRouteOf } from './reading.js';
 import { renderFamily } from './family.js';
@@ -320,28 +320,15 @@ function videoMenu(v) {
   list.append(
     item('▶ Play', () => (location.hash = `#/watch/${v.id}`)),
     item('＋ Add to playlist…', () => addToPlaylistDialog([v.id])),
-    item('✎ Rename / language', () => editVideo(v)),
+    item('✎ Rename', () => editVideo(v)),
     v.url ? item(`↗ ${OPEN_LABEL[v.source]}`, () => window.open(v.url, '_blank', 'noopener')) : null,
     item('🗑 Delete', () => deleteVideo(v)),
   );
   return h('div', { class: 'menu' }, btn, list);
 }
 
-async function editVideo(v) {
-  const values = await formDialog({
-    title: 'Rename video',
-    fields: [
-      { name: 'title', label: 'Title', value: v.title, required: true },
-      { name: 'language', label: 'Language', value: v.language, list: 'language-list', maxlength: 40 },
-    ],
-  });
-  if (!values) return;
-  try {
-    await api.updateVideo(v.id, values);
-    await refresh();
-  } catch (err) {
-    toast(err.message, 'error');
-  }
+function editVideo(v) {
+  return renameVideoDialog(v);
 }
 
 async function deleteVideo(v) {

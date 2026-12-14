@@ -21,7 +21,7 @@ A private video library for a family that runs on your own computer or server. I
   - the app remembers where you stopped each video
 - **Accounts for the family**: everyone logs in with an email and password. One **Admin** (the parent) adds accounts for the children, chooses which pages each child sees, sees what they add, manages their playlists and decides which playlists the brothers and sisters may see. Children add links only (no file uploads). See *Accounts: parent and children*.
 - **Reading** (📖 in the menu): paste a text, read one from a web page, or import an article from Wikipédia, Vikidia or Wikisource in one click. Tag it A1–B2, tap any word for its meaning, take a short quiz after reading, and practise spelling with a **dictation** that is graded for words, accents and spelling, with scores per level.
-- **Rename videos** any time (✎ beside the title on the watch page, in playlists, or in the library menu).
+- **Rename videos** any time (✎ beside the title on the watch page, in playlists, or in the library menu). The old title is selected, so you just type the new one, and you can file the video in a playlist at the same time (**Tinbox** by default).
 - **Mini player and picture-in-picture**: the video keeps playing in a corner when you scroll down to the study tools or notes.
 - **Export and import** of your library, playlists, notes and saved loops as one file.
 - **Phone, iPad and desktop layouts**, chosen automatically or forced with the **Layout** switch on the home page. Optional access from your phone or iPad over your home Wi-Fi, protected with a PIN.
@@ -589,6 +589,12 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: easier renaming
+
+- **Rename video** dialog: the **Language** field is gone; in its place a **Playlist** list puts the video in a playlist as you rename it. It starts on **Tinbox** (created if you don't have it yet), shows "(already in it)" where the video is, and has *Don’t add to a playlist*. A video already in the chosen playlist isn't added twice.
+- The **Title** is fully selected when the dialog opens and on the first click into it, so typing replaces the old title straight away (also on iPad).
+- The library card menu item is now just **✎ Rename**. A video's language is still set when you add it.
 
 ### 2026-12-14: Telegram page and automatic loops
 

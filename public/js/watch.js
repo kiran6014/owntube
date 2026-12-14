@@ -5,6 +5,7 @@ import { state, videoById, playlistById, refresh } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
+import { renameVideoDialog } from './add.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const REPEATS = [
@@ -118,18 +119,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const renameBtn = h('button', {
     class: 'icon-btn rename-btn', type: 'button', title: 'Rename this video', 'aria-label': 'Rename this video',
     onclick: async () => {
-      const values = await formDialog({ title: 'Rename video', fields: [{ name: 'title', label: 'Title', value: video.title, required: true }, { name: 'language', label: 'Language', value: video.language, list: 'language-list', maxlength: 40 }] });
-      if (!values?.title?.trim()) return;
-      try {
-        const { video: v } = await api.updateVideo(video.id, { title: values.title, language: values.language });
-        video.title = v.title;
-        video.language = v.language;
-        titleText.textContent = v.title;
-        await refresh();
-        toast('Renamed.');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+      const v = await renameVideoDialog(video);
+      if (!v) return;
+      video.title = v.title;
+      titleText.textContent = v.title;
     },
   }, '✎');
   const title = h('h1', { class: 'watch-title' }, titleText, renameBtn);
