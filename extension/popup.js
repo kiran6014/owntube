@@ -1,0 +1,31 @@
+import { DISCLOSURE, getConfig, localDay, minutes } from './shared.js';
+
+const box = document.getElementById('disclosure');
+for (const line of DISCLOSURE.slice(0, 2)) {
+  const p = document.createElement('p');
+  p.textContent = line;
+  box.append(p);
+}
+const [{ acknowledged, today, lastOkAt, lastError, child }, cfg] = await Promise.all([
+  chrome.storage.local.get(['acknowledged', 'today', 'lastOkAt', 'lastError', 'child']),
+  getConfig(),
+]);
+const state = document.getElementById('state');
+if (!acknowledged) state.innerHTML = '<span class="err">Off:</span> the notice about this extension hasn’t been read yet.';
+else if (!cfg.serverUrl || !cfg.token) state.innerHTML = '<span class="err">Off:</span> not connected to Owntube yet.';
+else {
+  state.innerHTML = '<span class="ok">On</span> ';
+  state.append(`· sends to ${new URL(cfg.serverUrl).host}${child ? ` for ${child}` : ''}`);
+  if (lastError) state.append(` · last try failed: ${lastError}`);
+  else if (lastOkAt) state.append(` · last sent ${new Date(lastOkAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+}
+const table = document.getElementById('today');
+const rows = today?.day === localDay() ? Object.entries(today.domains || {}).sort((a, b) => b[1] - a[1]).slice(0, 10) : [];
+if (!rows.length) table.outerHTML = '<p class="muted">Nothing yet today.</p>';
+for (const [domain, s] of rows) {
+  const tr = table.insertRow();
+  tr.insertCell().textContent = domain;
+  const td = tr.insertCell();
+  td.className = 'num';
+  td.textContent = minutes(s);
+}

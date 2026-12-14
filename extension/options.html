@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Owntube Activity settings</title>
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Owntube Activity settings</h1>
+      <div class="box notice" id="disclosure"></div>
+      <h2>Connect to Owntube (parent)</h2>
+      <p class="muted">On Owntube, open <b>👪 Family</b>, find the child's card, and press <b>Chrome extension › Make a token</b>. Paste the address and the token here.</p>
+      <form id="form" class="box">
+        <label>Owntube address <input id="server" type="url" placeholder="https://owntube.example.com" required /></label>
+        <label>Extension token <input id="token" type="password" autocomplete="off" placeholder="otx_…" required /></label>
+        <p id="managed" class="muted" hidden>These are set by your Chrome policy and can’t be changed here.</p>
+        <button type="submit">Save and test</button>
+      </form>
+      <p id="result" aria-live="polite"></p>
+      <p class="muted">Read the notice: <a href="welcome.html">what this extension does</a>.</p>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

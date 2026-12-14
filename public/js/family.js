@@ -15,8 +15,9 @@ export async function renderFamily(view) {
   let data;
   let tasks;
   let fun;
+  let ext;
   try {
-    [data, tasks, fun] = await Promise.all([api.family(), api.assignments(today()), api.funAdmin(today())]);
+    [data, tasks, fun, ext] = await Promise.all([api.family(), api.assignments(today()), api.funAdmin(today()), api.extAdmin()]);
   } catch (err) {
     view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Could not load the family page'), h('p', {}, err.message)));
     return;
@@ -37,7 +38,7 @@ export async function renderFamily(view) {
       'div',
       { class: 'family' },
       children.length
-        ? h('div', { class: 'family-grid' }, children.map((u) => childPanel(u, data.pageNames, rerender, tasks.children.find((c) => c.user.id === u.id)?.assignments || [], fun.children.find((c) => c.user.id === u.id))))
+        ? h('div', { class: 'family-grid' }, children.map((u) => childPanel(u, data.pageNames, rerender, tasks.children.find((c) => c.user.id === u.id)?.assignments || [], fun.children.find((c) => c.user.id === u.id), ext.children.find((c) => c.user.id === u.id)?.status)))
         : h('section', { class: 'panel' }, h('h2', {}, 'No children yet'), h('p', {}, 'Add an account for each child with “Add a child”. Each child gets their own library, playlists, notes and loops.')),
     ),
   );
@@ -106,7 +107,7 @@ async function removeVideo(n, rerender) {
   rerender();
 }
 
-function childPanel(u, pageNames, rerender, assignments, fun) {
+function childPanel(u, pageNames, rerender, assignments, fun, ext) {
   const save = async (body, message) => {
     try {
       await api.updateUser(u.id, body);
@@ -148,6 +149,7 @@ function childPanel(u, pageNames, rerender, assignments, fun) {
       ? h('ul', { class: 'assign-list' }, assignments.map((a) => assignmentRow(a, rerender)))
       : h('p', { class: 'muted', style: 'margin:0' }, 'Nothing assigned. Assign a video or playlist to watch every day, week or month.'),
     funPanel(u, fun, rerender),
+    extPanel(u, ext, rerender),
     h('h4', { style: 'margin:6px 0 0' }, 'Pages this child sees'),
     h('div', { class: 'page-toggles' }, pageBoxes),
     h('h4', { style: 'margin:6px 0 0' }, 'Playlists · tick to let brothers and sisters see one'),
@@ -373,6 +375,68 @@ function funPanel(u, fun, rerender) {
         },
         '± Minutes',
       ),
+    ),
+  );
+}
+
+export const EXT_STATE = {
+  ok: '✓ reporting',
+  unread: 'reporting, but the child hasn’t read the notice yet (nothing is counted until then)',
+  waiting: 'token made, no report yet',
+  quiet: 'not reporting lately',
+  removed: 'removed from Chrome',
+};
+
+/** The Chrome extension for this child: token and whether it reports. */
+function extPanel(u, st, rerender) {
+  if (!st) return null;
+  const make = async () => {
+    if (st.linked && !(await confirmDialog({ title: 'Make a new token?', message: `The extension on ${u.name}’s Chrome stops reporting until you paste the new token into it.`, confirm: 'Make new token', danger: false }))) return;
+    let r;
+    try {
+      r = await api.extToken(u.id);
+    } catch (err) {
+      return toast(err.message, 'error');
+    }
+    await openModal((close) =>
+      h(
+        'div',
+        { class: 'dialog-body' },
+        h('header', { class: 'dialog-header' }, h('h2', {}, `Extension token for ${u.name}`)),
+        h('p', {}, 'Paste this into the Owntube Activity extension’s settings on the child’s Chrome (or into the Chrome policy). It is shown only now.'),
+        h('input', { type: 'text', readonly: true, value: r.token, class: 'token-box', onfocus: (e) => e.target.select() }),
+        h('p', { class: 'hint' }, 'Owntube address to use: ', h('code', {}, location.origin)),
+        h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => navigator.clipboard?.writeText(r.token).then(() => toast('Copied.')) }, 'Copy'), h('button', { class: 'btn primary', type: 'button', onclick: () => close() }, 'Done')),
+      ),
+    );
+    rerender();
+  };
+  const remove = async () => {
+    if (!(await confirmDialog({ title: 'Disconnect the extension?', message: `The token stops working. Website time already recorded for ${u.name} stays.`, confirm: 'Disconnect' }))) return;
+    try {
+      await api.extRemove(u.id);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    rerender();
+  };
+  const last = st.lastReportAt ? new Date(st.lastReportAt) : null;
+  return h(
+    'div',
+    { class: 'ext-admin' },
+    h(
+      'div',
+      { class: 'controls', style: 'margin:6px 0 0' },
+      h('h4', { style: 'margin:0' }, '🌐 Chrome extension'),
+      h('span', { class: `muted${st.alert ? ' ext-alert' : ''}`, style: 'margin-left:auto' }, st.linked ? `${st.alert ? '⚠ ' : ''}${EXT_STATE[st.state] || st.state}${last ? ` · last report ${when(st.lastReportAt)}` : ''}` : 'not set up'),
+    ),
+    h('p', { class: 'hint', style: 'margin:0' }, 'Records which websites (domain only) and for how long, in Chrome. The child is told so when it starts. See the README for installing it.'),
+    h(
+      'div',
+      { class: 'controls', style: 'margin:4px 0 0' },
+      h('button', { class: 'btn small', type: 'button', onclick: make }, st.linked ? 'New token' : 'Make a token'),
+      st.linked ? h('button', { class: 'btn small danger', type: 'button', onclick: remove }, 'Disconnect') : null,
+      st.linked ? h('span', { class: 'muted' }, `token …${st.tokenHint}${st.version ? ` · v${st.version}` : ''}`) : null,
     ),
   );
 }

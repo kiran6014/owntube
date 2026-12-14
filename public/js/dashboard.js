@@ -4,7 +4,7 @@
 import { api } from './api.js';
 import { refresh } from './state.js';
 import { h, formatTime, prefs } from './ui.js';
-import { feedPanel, when } from './family.js';
+import { feedPanel, when, EXT_STATE } from './family.js';
 import { today } from './tracking.js';
 import { sessionRow } from './practice.js';
 
@@ -107,6 +107,7 @@ function personCard(p, span) {
         )
       : h('p', { class: 'muted' }, `Nothing watched in the last ${span} days.`),
     practiceSection(p.practice, span),
+    sitesSection(p.sites, span),
     h('h4', {}, 'Most replayed parts'),
     p.replayed.length
       ? h('ul', { class: 'assign-list' }, p.replayed.map((r) => h('li', {}, h('span', { class: 'assign-title', title: r.title }, r.title), h('span', { class: 'muted' }, `${formatTime(r.from)}–${formatTime(r.to)}`), h('b', {}, `${r.times}×`))))
@@ -139,5 +140,30 @@ function practiceSection(pr, span) {
         )
       : h('p', { class: 'muted' }, `No practice in the last ${span} days.`),
     pr.recent.length ? h('details', { class: 'help' }, h('summary', {}, 'Latest sessions'), h('ul', { class: 'assign-list' }, pr.recent.map((s) => sessionRow(s)))) : null,
+  );
+}
+
+/** Time per website from the Chrome extension (domains only). */
+function sitesSection(si, span) {
+  if (!si) return null;
+  const st = si.extension;
+  if (!st?.linked && !si.total) return null;
+  return h(
+    'div',
+    { class: 'dash-practice' },
+    h('h4', {}, '🌐 Websites (Chrome extension)'),
+    st?.linked
+      ? h('p', { class: `muted${st.alert ? ' ext-alert' : ''}`, style: 'margin:0' }, st.alert ? '⚠ ' : '', EXT_STATE[st.state] || st.state, st.lastReportAt ? ` · last report ${when(st.lastReportAt)}` : '')
+      : h('p', { class: 'muted', style: 'margin:0' }, 'The extension is disconnected; earlier data is shown.'),
+    h('div', { class: 'tiles' }, tile('Today', minutes(si.today)), tile('This week', minutes(si.week)), tile(`${span} days`, minutes(si.total))),
+    si.domains.length
+      ? h(
+          'table',
+          { class: 'dash-table' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Website'), h('th', { class: 'num' }, 'Time'))),
+          h('tbody', {}, si.domains.map((d) => h('tr', {}, h('td', { class: 'vt', title: d.domain }, d.domain), h('td', { class: 'num' }, minutes(d.seconds))))),
+        )
+      : h('p', { class: 'muted' }, `No websites recorded in the last ${span} days.`),
+    si.more ? h('p', { class: 'muted', style: 'margin:0' }, `and ${si.more} more`) : null,
   );
 }
