@@ -21,6 +21,7 @@ A private video library for a family that runs on your own computer or server. I
   - the app remembers where you stopped each video
 - **Accounts for the family**: everyone logs in with an email and password. One **Admin** (the parent) adds accounts for the children, chooses which pages each child sees, sees what they add, manages their playlists and decides which playlists the brothers and sisters may see. Children add links only (no file uploads). See *Accounts: parent and children*.
 - **Reading** (📖 in the menu): paste a text, read one from a web page, or import an article from Wikipédia, Vikidia or Wikisource in one click. Tag it A1–B2, tap any word for its meaning, take a short quiz after reading, and practise spelling with a **dictation** that is graded for words, accents and spelling, with scores per level.
+- **Chrome extension (optional)**: on a child's Chrome, records which websites (domain only) they use and for how long, and shows it on the Dashboard. It tells the child plainly what it does, and the parent is warned if it goes quiet or is removed.
 - **Earned fun time**: the parent marks playlists as fun time for a child. They open each day once all of that day's tasks are done, and every finished task earns minutes (unused minutes carry over). The server counts the minutes and stops the video when they run out.
 - **Practice sites** (🎯 in the menu): the parent adds web pages such as Khan Academy or Duolingo for chosen children. They open in a new tab and Owntube times each session; the time shows on the Dashboard.
 - **Rename videos** any time (✎ beside the title on the watch page, in playlists, or in the library menu). The old title is selected, so you just type the new one, and you can file the video in a playlist at the same time (**Tinbox** by default).
@@ -109,8 +110,9 @@ data/
 ├── library.json.bak    ← the previous version, kept automatically
 ├── users/<id>/library.json ← each child's own library, in the same format
 ├── family.json         ← the feed of what the children added, the tasks the parent assigned, and the practice sites
+├── extension.json      ← Chrome extension links per child (token hashes only), last report, removed or not
 ├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
-├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions
+├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions, time per website (extension)
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
 ├── telegram-bots.json  ← bots set up on the Telegram page, with their tokens (keep this folder private)
 ├── telegram/<id>.json  ← number of the last message read, per page bot
@@ -200,7 +202,39 @@ Some playlists can be **earned**: a child watches them only after the day's work
 
 The page reports to the server every 20 seconds, and the server never credits more than the time that really passed, so a page that was asleep or stopped can't add time. Each session is saved under the child with the site, start time and minutes. It shows on the **📊 Dashboard** under **🎯 Practice sites** (today, this week, the period, time per site, and the latest sessions with how each ended), and in the parent's feed when a session of a minute or more ends.
 
-**What the clock can't see.** The Owntube tab can't look inside the other tab, so "counting" means "not on Owntube". If a child leaves Owntube for something else, the clock keeps running until the activity check, the time limit or **Done** stops it. Without the activity check (Firefox, Safari, iPad), only the time limit and **Done** stop it. For exact time per website on a Chrome computer, see the Owntube Chrome extension.
+**What the clock can't see.** The Owntube tab can't look inside the other tab, so "counting" means "not on Owntube". If a child leaves Owntube for something else, the clock keeps running until the activity check, the time limit or **Done** stops it. Without the activity check (Firefox, Safari, iPad), only the time limit and **Done** stop it. For exact time per website on a Chrome computer, see *Chrome extension: time per website* below.
+
+### Chrome extension: time per website
+
+The `extension/` folder holds **Owntube Activity**, a small Chrome extension (Manifest V3) for a child's Chrome. It records **which websites** the child uses and **for how long**, and sends that to the Dashboard.
+
+**What it records, and what it doesn't.** Only the website's domain (for example `khanacademy.org`) and seconds per day, counted while a Chrome window is in front and the mouse or keyboard was used in the last 2 minutes. It never records page addresses beyond the domain, page titles, what is typed, or page content. Incognito windows are not counted. The server also refuses anything that isn't a domain and a number of seconds.
+
+**The child is told.** When it's installed, the extension opens a page that says in plain words what it records and that the parent sees it. **Nothing is recorded until the child presses *I have read this***, and the page opens again at every Chrome start until then. The same text is in the toolbar popup (puzzle piece › Owntube Activity), which also lists today's websites on that computer. The Dashboard shows *hasn't read the notice yet* in the meantime.
+
+**Setting it up (on the child's computer).**
+
+1. In Owntube, open **👪 Family**, and on the child's card press **🌐 Chrome extension › Make a token**. Copy the token: it is shown only once (Owntube keeps just a hash). **New token** replaces it; **Disconnect** stops it.
+2. In the child's Chrome, open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose the `extension` folder (copy it to that computer first).
+3. The extension's **Settings** page opens from the popup: paste the Owntube address (the one you open Owntube with, e.g. `https://owntube.example.com` or `http://192.168.1.20:3010`) and the token, then **Save and test**. It says *Connected for <name>*.
+4. Let the child read the notice and press **I have read this**.
+
+The extension sends its totals every 5 minutes (to `/ext/report`, with the token). Owntube must be reachable from that computer.
+
+**On the Dashboard** each child's card gets **🌐 Websites**: whether the extension reports (✓ reporting, not reporting lately, removed), time today, this week and in the period, and time per website.
+
+**If it's turned off or removed.**
+
+- **Removed**: Chrome opens a page on Owntube that records it; the Dashboard says *removed* and the feed tells you.
+- **Turned off, or Chrome not used**: the extension just goes quiet. Owntube can't tell a switched-off extension from a computer that's off, so it shows the time of the last report, and **warns you** (⚠ on the Dashboard and in the feed) when the child is using Owntube but the extension hasn't reported for over 20 minutes. If the child uses Owntube on another device (an iPad), this warning can be a false alarm.
+
+**Making it hard to remove: Chrome policy.** An unpacked extension can be switched off or removed by anyone who can use that Chrome. For real tamper resistance, install it with Chrome's **managed policies**, so it is force-installed and can't be removed or turned off by the child:
+
+- `ExtensionInstallForcelist` (or `ExtensionSettings` with `installation_mode: force_installed`) installs it and hides the remove and turn-off buttons. Chrome only force-installs extensions from an update address: the simplest is publishing it to the Chrome Web Store as **unlisted** (only people with the link find it). On Windows and macOS, Chrome only force-installs extensions from outside the Web Store when the computer is managed (joined to a domain, or enrolled in Chrome Browser Cloud Management). See Google's [Set Chrome app and extension policies (Windows)](https://support.google.com/chrome/a/answer/7532015).
+- The address and token can come from policy too, so the child can't change them: the extension reads `serverUrl` and `token` from Chrome's managed storage (`extension/managed_schema.json`). On Windows: registry key `HKLM\Software\Policies\Google\Chrome\3rdparty\extensions\<extension id>\policy`, string values `serverUrl` and `token`. The Settings page then shows them read-only.
+- Also worth setting: `IncognitoModeAvailability` = 1 (no Incognito windows), `DeveloperToolsAvailability` = 2, and blocking other browsers or guest profiles, since the extension only sees this Chrome profile.
+
+Policies are documented, not automated: setting them depends on your computer.
 
 ### On your own server (VPS) with HTTPS
 
@@ -585,6 +619,7 @@ Copying the whole `data/` folder is still the simplest complete backup.
 ```bash
 npm run dev   # restarts the server when files change
 npm test      # runs the automated tests (no internet needed)
+# The Chrome extension (extension/) has no build step: load the folder unpacked in chrome://extensions.
 ```
 
 Project layout:
@@ -626,6 +661,15 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: Chrome extension for time per website
+
+- New **Owntube Activity** Chrome extension (Manifest V3, `extension/` folder): records the domain of the website in front and the seconds spent there (only while Chrome is in front and the computer is in use; no page addresses, titles or content), and sends the totals every 5 minutes.
+- **Plain disclosure to the child**: a first-run page explains what is recorded and that the parent sees it; nothing is recorded until the child presses *I have read this*. The toolbar popup repeats it and shows today's websites.
+- **Per-child token** made on the Family page (shown once, stored only as a hash), sent with each report to `POST /ext/report`. Retries are counted once; never more than 24 h a day.
+- **Dashboard › 🌐 Websites** per child: status, time today / this week / period, time per website. The parent is told when the extension is **removed** (Chrome opens an Owntube page) and warned when it goes **quiet while the child uses Owntube**.
+- Settings can come from Chrome policy (managed storage). README explains installing it with managed policy (force-install) for real tamper resistance.
+- Export/import carry time per website.
 
 ### 2026-12-14: earned fun time
 

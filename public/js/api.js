@@ -120,6 +120,10 @@ export const api = {
   funAdmin: (day) => request('GET', `/api/admin/fun?day=${day}`, null, { self: true }),
   funSave: (userId, body) => request('PUT', `/api/admin/fun/${userId}`, body, { self: true }),
   funAdjust: (userId, minutes, day) => request('POST', `/api/admin/fun/${userId}/adjust`, { minutes, day }, { self: true }),
+  // Chrome extension (parent)
+  extAdmin: () => request('GET', '/api/admin/extension', null, { self: true }),
+  extToken: (userId) => request('POST', `/api/admin/extension/${userId}/token`, {}, { self: true }),
+  extRemove: (userId) => request('DELETE', `/api/admin/extension/${userId}`, null, { self: true }),
   /** Runs a request in one child's library (used by the Admin page). */
   as: (userId) => ({
     updatePlaylist: (id, body) => request('PATCH', `/api/playlists/${id}`, body, { as: userId }),

@@ -36,6 +36,7 @@ import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
 import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, MAX_SITES } from './lib/practice.js';
 import { FunTime, FunError, settle, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK } from './lib/fun.js';
+import { ExtensionLinks, ExtensionError, readReport, addSiteTime, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -90,6 +91,8 @@ export async function createApp(options = {}) {
   const family = await new Family({ dataDir, accounts, adminStore: store }).load();
   const tracker = new Tracker(dataDir);
   const fun = await new FunTime(dataDir).load();
+  const extension = await new ExtensionLinks(dataDir).load();
+  const lastSeen = new Map(); // child id -> when they last used Owntube (this run only)
   // Telegram bots: the parent's (page or environment) and one per child if set up.
   const bots = await new BotManager({
     dataDir,
@@ -122,6 +125,67 @@ export async function createApp(options = {}) {
     res.set('X-Frame-Options', 'DENY');
     next();
   });
+  // ---------- Chrome extension reports (token, not login) ----------
+  // The extension (extension/ folder) posts time per website with the child's
+  // token. These routes come before the PIN and login checks: the token is the
+  // key. Only domains and seconds are accepted.
+  app.use('/ext', (req, res, next) => {
+    const origin = String(req.headers.origin || '');
+    if (origin.startsWith('chrome-extension://')) {
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.set('Access-Control-Max-Age', '600');
+    }
+    res.set('Cache-Control', 'no-store');
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
+  const extAttempts = new Map();
+  app.post('/ext/report', express.json({ limit: '200kb' }), async (req, res, next) => {
+    try {
+      const ip = req.ip;
+      const now = Date.now();
+      const recent = (extAttempts.get(ip) || []).filter((t) => now - t < 60_000);
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const childId = extension.childForToken(token);
+      const child = childId ? accounts.byId(childId) : null;
+      if (!child || child.role !== 'child') {
+        recent.push(now);
+        extAttempts.set(ip, recent);
+        if (recent.length > 20) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
+        return res.status(401).json({ error: 'This token is not valid. Make a new one on the Owntube Family page.' });
+      }
+      const report = readReport(req.body);
+      if (await extension.noteReport(child.id, report)) {
+        const s = await tracker.storeFor(child.id);
+        await s.update((d) => addSiteTime(d, report.entries));
+      }
+      // Where Chrome should go if the extension is removed (tells the parent).
+      res.json({ ok: true, child: child.name, reportEveryMin: REPORT_EVERY_MIN, received: report.entries.length, bye: `/ext/bye/${extension.link(child.id).byeId}` });
+    } catch (e) {
+      if (e instanceof ExtensionError) return res.status(e.status).json({ error: e.message });
+      next(e);
+    }
+  });
+  // Chrome opens this page when the extension is removed.
+  app.get('/ext/bye/:id', async (req, res, next) => {
+    try {
+      const childId = extension.childForBye(String(req.params.id));
+      const child = childId ? accounts.byId(childId) : null;
+      if (child) {
+        await extension.noteRemoved(child.id);
+        await family.notify(child, 'extension', 'removed the Owntube Chrome extension (website tracking is off)');
+      }
+      res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Owntube extension removed</title>
+<body style="font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.5">
+<h1>The Owntube extension was removed</h1><p>It no longer records which websites are visited in this browser.${child ? ' Your parent’s Owntube dashboard shows that it was removed.' : ''}</p></body>`);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+
   // ---------- optional PIN for other devices ----------
   // This computer (127.0.0.1) never needs the PIN. Other devices on your
   // network enter it once; the browser then remembers it with a cookie.
@@ -162,6 +226,12 @@ export async function createApp(options = {}) {
     setupCode,
     cookieSecure: options.cookieSecure ?? process.env.COOKIE_SECURE === 'true',
     log: options.log || console,
+  });
+
+  // When each child last used Owntube (to notice an extension that went quiet).
+  app.use((req, res, next) => {
+    if (req.user?.role === 'child' && req.path.startsWith('/api/')) lastSeen.set(req.user.id, new Date().toISOString());
+    next();
   });
 
   // The import route takes bigger bodies than the rest of the API.
@@ -814,6 +884,7 @@ export async function createApp(options = {}) {
         d.days = incoming.days;
         d.videos = incoming.videos;
         d.practice = incoming.practice || [];
+        d.sites = incoming.sites || {};
       } else mergeActivity(d, incoming);
     });
   }
@@ -1032,6 +1103,7 @@ export async function createApp(options = {}) {
           recent: notifications.filter((n) => n.userId === u.id).slice(0, 8),
           practice: practiceSummary(activity, { day, days, week }),
           fun: u.role === 'child' ? await funStatus(u.id, day) : null,
+          sites: u.role === 'child' ? { ...sitesSummary(activity, { day, days, week }), extension: extension.status(u.id, { lastSeenAt: lastSeen.get(u.id) || null }) } : null,
         });
       }
       res.set('Cache-Control', 'no-store').json({
@@ -1390,6 +1462,45 @@ export async function createApp(options = {}) {
       res.json(await funSummary(u, cleanDay(req.body?.day)));
     }),
   );
+
+  // ---------- Chrome extension (parent): tokens and status ----------
+  const extStatus = (u) => extension.status(u.id, { lastSeenAt: lastSeen.get(u.id) || null });
+  app.get('/api/admin/extension', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+      children: accounts.children.map((u) => ({ user: publicUser(u), status: extStatus(u) })),
+      reportEveryMin: REPORT_EVERY_MIN,
+    });
+  });
+  app.post(
+    '/api/admin/extension/:userId/token',
+    wrap(async (req, res) => {
+      const u = accounts.byId(String(req.params.userId));
+      if (!u || u.role !== 'child') throw new HttpError(404, 'That child account no longer exists.');
+      const token = await extension.newToken(u.id);
+      res.json({ token, status: extStatus(u) });
+    }),
+  );
+  app.delete(
+    '/api/admin/extension/:userId',
+    wrap(async (req, res) => {
+      await extension.revoke(String(req.params.userId));
+      res.json({ ok: true });
+    }),
+  );
+  // Every few minutes: tell the parent once when an extension goes quiet while
+  // the child is using Owntube (it may have been turned off).
+  const extTimer = setInterval(async () => {
+    for (const u of accounts.children) {
+      const st = extStatus(u);
+      const link = extension.link(u.id);
+      if (!st.linked || !st.alert || st.state === 'removed' || link.alertedAt) continue;
+      await extension.store.update((d) => {
+        if (d.children[u.id]) d.children[u.id].alertedAt = new Date().toISOString();
+      });
+      await family.notify(u, 'extension', `used Owntube, but the Chrome extension hasn’t reported for over ${QUIET_AFTER_MIN} minutes (it may be turned off, or they’re on another device)`);
+    }
+  }, 5 * 60_000);
+  extTimer.unref?.();
 
   // ---------- Telegram page (Admin): one bot per account ----------
   const botWrap = (fn) =>
@@ -1827,7 +1938,7 @@ export async function createApp(options = {}) {
   bots.prepare(['admin', ...accounts.children.map((u) => u.id)]);
   const telegram = bots.importers.get('admin') || null; // the parent's bot (tests use it)
 
-  return { app, store, accounts, family, tracker, fun, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, accounts, family, tracker, fun, extension, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */

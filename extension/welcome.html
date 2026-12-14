@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Owntube Activity: what this extension does</title>
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Owntube Activity: what this extension does</h1>
+      <div class="box notice" id="disclosure"></div>
+      <h2>When it counts</h2>
+      <p>Only while a Chrome window is in front and the mouse or keyboard was used in the last 2 minutes. Incognito windows are not counted. The totals are sent every 5 minutes to <b id="server">your parent's Owntube</b>.</p>
+      <h2>Why you're seeing this</h2>
+      <p>Your parent added this extension to Chrome. You can read this again any time by clicking the extension's icon (the puzzle piece in the toolbar, then <b>Owntube Activity</b>).</p>
+      <p id="status" class="muted"></p>
+      <p><button id="ack" type="button">I have read this</button></p>
+      <p class="muted">Nothing is recorded until this button is pressed and your parent has connected the extension to Owntube.</p>
+    </main>
+    <script type="module" src="welcome.js"></script>
+  </body>
+</html>

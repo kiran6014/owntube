@@ -676,3 +676,5 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .fun-card p { margin: 0; }
 .fun-line { margin: 0; font-size: 0.88rem; }
 .fun-admin .share-list small { font-weight: 400; }
+.ext-alert { color: var(--accent-2); font-weight: 600; }
+.token-box { width: 100%; font-family: ui-monospace, monospace; }

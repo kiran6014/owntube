@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "serverUrl": {
+      "title": "Owntube address",
+      "description": "The address of the Owntube server, e.g. https://owntube.example.com",
+      "type": "string"
+    },
+    "token": {
+      "title": "Extension token",
+      "description": "The child's extension token from the Owntube Family page (starts with otx_).",
+      "type": "string"
+    }
+  }
+}
