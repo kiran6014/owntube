@@ -8,6 +8,7 @@ import { renderWatch } from './watch.js';
 import { renderReading, leaveReading, readingRouteOf } from './reading.js';
 import { renderFamily } from './family.js';
 import { renderHome } from './home.js';
+import { renderDashboard } from './dashboard.js';
 
 const main = document.getElementById('view');
 // The watch page lives in its own box so it can keep playing (as a mini player)
@@ -31,6 +32,7 @@ function parseRoute() {
   if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'admin') return { name: 'admin' };
   if (parts[0] === 'home') return { name: 'home' };
+  if (parts[0] === 'dashboard') return { name: 'dashboard' };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
@@ -92,10 +94,11 @@ function render({ keepScroll = false } = {}) {
     else closeWatch();
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading' }[route.name];
-  if (route.name === 'admin' && !isAdmin()) renderOff('This page is only for the parent.');
+  if ((route.name === 'admin' || route.name === 'dashboard') && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
+  else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'playlist') renderPlaylist(route.id);
   else if (route.name === 'settings') renderSettings();
   else if (route.name === 'reading') {
@@ -132,6 +135,9 @@ function renderSidebar(route) {
   const homeLink = document.querySelector('[data-nav="home"]');
   homeLink.hidden = !(isChild() || viewingChild());
   homeLink.classList.toggle('active', route.name === 'home');
+  const dashLink = document.querySelector('[data-nav="dashboard"]');
+  dashLink.hidden = !isAdmin();
+  dashLink.classList.toggle('active', route.name === 'dashboard');
   const adminLink = document.querySelector('[data-nav="admin"]');
   adminLink.hidden = !isAdmin();
   adminLink.classList.toggle('active', route.name === 'admin');

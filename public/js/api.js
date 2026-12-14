@@ -90,6 +90,7 @@ export const api = {
   updateUser: (id, body) => request('PATCH', `/api/admin/users/${id}`, body, { self: true }),
   markRead: (ids) => request('POST', '/api/admin/notifications/read', ids ? { ids } : {}, { self: true }),
   // watch tracking and assignments
+  dashboard: (day, days) => request('GET', `/api/admin/dashboard?day=${day}&days=${days}`, null, { self: true }),
   ownLibrary: () => request('GET', '/api/library', null, { self: true }),
   progress: (body, { keepalive = false } = {}) => request('POST', '/api/progress', body, { self: true, keepalive }),
   heatmap: (videoId) => request('GET', `/api/progress/${encodeURIComponent(videoId)}`),

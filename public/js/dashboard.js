@@ -1,0 +1,118 @@
+// Dashboard (Admin only): one screen with everyone's numbers. Watch time per
+// day, time per video, tasks done, most-replayed parts, and the feed of what
+// the children added or finished.
+import { api } from './api.js';
+import { refresh } from './state.js';
+import { h, formatTime, prefs } from './ui.js';
+import { feedPanel, when } from './family.js';
+import { today } from './tracking.js';
+
+let ticket = 0;
+
+const minutes = (s) => {
+  if (s > 0 && s < 60) return `${Math.round(s)} s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+};
+
+export async function renderDashboard(view) {
+  const mine = ++ticket;
+  const span = prefs.get('dashboardDays', 7);
+  if (!view.querySelector('.dash')) view.replaceChildren(h('div', { class: 'page-header' }, h('h1', {}, 'Dashboard')), h('p', { class: 'muted' }, 'Loading…'));
+  let data;
+  try {
+    data = await api.dashboard(today(), span);
+  } catch (err) {
+    view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Could not load the dashboard'), h('p', {}, err.message)));
+    return;
+  }
+  if (mine !== ticket || !location.hash.startsWith('#/dashboard')) return;
+  const rerender = () => renderDashboard(view);
+  const chip = (n) =>
+    h('button', { class: 'chip', type: 'button', 'aria-pressed': String(span === n), onclick: () => { prefs.set('dashboardDays', n); rerender(); } }, `${n} days`);
+
+  view.replaceChildren(
+    h('div', { class: 'page-header' }, h('h1', {}, 'Dashboard'), h('div', { class: 'chips', role: 'group', 'aria-label': 'Period' }, chip(7), chip(14), chip(30)), h('p', { class: 'sub' }, `Watch time, tasks and replays for everyone, the last ${span} days up to today.`)),
+    h(
+      'div',
+      { class: 'dash' },
+      feedPanel(data, async () => {
+        await refresh();
+        rerender();
+      }),
+      h('div', { class: 'family-grid dash-grid' }, data.people.map((p) => personCard(p, span))),
+    ),
+  );
+}
+
+function tile(label, value, sub) {
+  return h('div', { class: 'tile' }, h('span', { class: 'tile-label' }, label), h('span', { class: 'tile-value' }, value), sub ? h('span', { class: 'tile-sub' }, sub) : null);
+}
+
+/** Minutes per day as bars (one series, so no legend). Hover or tap a bar for its value; the table below has every number. */
+function dayBars(perDay) {
+  const max = Math.max(60, ...perDay.map((d) => d.seconds));
+  const label = (d) => new Date(`${d.day}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric' });
+  const bars = h(
+    'div',
+    { class: 'bars', role: 'img', 'aria-label': `Minutes watched per day: ${perDay.map((d) => `${label(d)} ${Math.round(d.seconds / 60)}`).join(', ')}` },
+    perDay.map((d) =>
+      h(
+        'div',
+        { class: 'bar-col', title: `${label(d)}: ${minutes(d.seconds)}` },
+        h('span', { class: 'bar', style: `height:${d.seconds ? Math.max(3, (d.seconds / max) * 100) : 0}%` }),
+      ),
+    ),
+  );
+  const axis = h('div', { class: 'bar-axis' }, h('span', {}, label(perDay[0])), h('span', {}, label(perDay.at(-1))));
+  const table = h(
+    'details',
+    { class: 'help' },
+    h('summary', {}, 'Show as a table'),
+    h('table', { class: 'dash-table' }, h('tbody', {}, perDay.map((d) => h('tr', {}, h('td', {}, label(d)), h('td', { class: 'num' }, minutes(d.seconds)))))),
+  );
+  return [bars, axis, table];
+}
+
+function personCard(p, span) {
+  const u = p.user;
+  return h(
+    'section',
+    { class: 'panel person' },
+    h('h3', {}, u.name, h('span', { class: 'tag' }, u.role === 'admin' ? 'you' : 'child')),
+    h(
+      'div',
+      { class: 'tiles' },
+      tile('Today', minutes(p.today)),
+      tile('This week', minutes(p.week)),
+      tile(`${span} days`, minutes(p.total)),
+      u.role === 'child' ? tile('Tasks done', p.tasks.total ? `${p.tasks.done} of ${p.tasks.total}` : '–', p.tasks.total ? 'this day / week / month' : 'none assigned') : tile('Videos completed', String(p.completedVideos)),
+    ),
+    dayBars(p.perDay),
+    u.role === 'child' && p.tasks.list.length
+      ? h('div', {}, h('h4', {}, 'Assigned vs done'), h('ul', { class: 'assign-list' }, p.tasks.list.map((t) => h('li', {}, h('span', { class: 'assign-title' }, t.done ? '✓ ' : '○ ', t.title || '(removed)'), h('span', { class: 'sched' }, t.schedule), h('span', { class: 'muted' }, t.done ? (t.manual ? 'done by you' : 'done') : 'to do')))))
+      : null,
+    h('h4', {}, 'Time per video'),
+    p.videos.length
+      ? h(
+          'table',
+          { class: 'dash-table' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Video'), h('th', { class: 'num' }, 'Time'), h('th', { class: 'num' }, 'Watched'), h('th', { class: 'num' }, 'Loops'))),
+          h('tbody', {}, p.videos.map((v) => h('tr', {}, h('td', { class: 'vt', title: v.title }, v.completed ? '✓ ' : '', v.title), h('td', { class: 'num' }, minutes(v.seconds)), h('td', { class: 'num' }, `${v.percent}%`), h('td', { class: 'num' }, String(v.loops))))),
+        )
+      : h('p', { class: 'muted' }, `Nothing watched in the last ${span} days.`),
+    h('h4', {}, 'Most replayed parts'),
+    p.replayed.length
+      ? h('ul', { class: 'assign-list' }, p.replayed.map((r) => h('li', {}, h('span', { class: 'assign-title', title: r.title }, r.title), h('span', { class: 'muted' }, `${formatTime(r.from)}–${formatTime(r.to)}`), h('b', {}, `${r.times}×`))))
+      : h('p', { class: 'muted' }, 'No part was watched more than once yet.'),
+    u.role === 'child'
+      ? [
+          h('h4', {}, `Recent saves and finished tasks · ${p.saves} videos in their library`),
+          p.recent.length
+            ? h('ul', { class: 'feed' }, p.recent.map((n) => h('li', {}, h('time', { datetime: n.at }, when(n.at)), h('span', { class: 'feed-text' }, n.text))))
+            : h('p', { class: 'muted' }, 'Nothing added yet.'),
+        ]
+      : null,
+  );
+}

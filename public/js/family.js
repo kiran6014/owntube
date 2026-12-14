@@ -1,6 +1,6 @@
-// Family page (Admin only): the children's accounts, which pages each child
-// sees, which of their playlists the brothers and sisters may see, and a feed
-// of what the children added.
+// Family page (Admin only): the children's accounts, their tasks, which pages
+// each child sees and which of their playlists the brothers and sisters may see.
+// The feed of what the children added is on the Dashboard (dashboard.js).
 import { api } from './api.js';
 import { refresh } from './state.js';
 import { h, toast, formDialog, confirmDialog, openModal } from './ui.js';
@@ -30,12 +30,11 @@ export async function renderFamily(view) {
       { class: 'page-header' },
       h('h1', {}, 'Family'),
       h('button', { class: 'btn primary', type: 'button', onclick: () => addChild(rerender) }, '＋ Add a child'),
-      h('p', { class: 'sub' }, 'Children log in with their own email and password. They can add links (not upload files), and you see what they add below.'),
+      h('p', { class: 'sub' }, 'Children log in with their own email and password. They can add links (not upload files); what they add shows on the Dashboard.'),
     ),
     h(
       'div',
       { class: 'family' },
-      feedPanel(data, rerender),
       children.length
         ? h('div', { class: 'family-grid' }, children.map((u) => childPanel(u, data.pageNames, rerender, tasks.children.find((c) => c.user.id === u.id)?.assignments || [])))
         : h('section', { class: 'panel' }, h('h2', {}, 'No children yet'), h('p', {}, 'Add an account for each child with “Add a child”. Each child gets their own library, playlists, notes and loops.')),
@@ -43,13 +42,13 @@ export async function renderFamily(view) {
   );
 }
 
-function when(iso) {
+export function when(iso) {
   const d = new Date(iso);
   const sameDay = d.toDateString() === new Date().toDateString();
   return sameDay ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-function feedPanel(data, rerender) {
+export function feedPanel(data, rerender) {
   const items = data.notifications.slice(0, 50);
   return h(
     'section',
