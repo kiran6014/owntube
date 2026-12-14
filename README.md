@@ -133,7 +133,7 @@ To **back up** or **move** your library, copy the whole `data/` folder. Large vi
 
 **What children can do.** Children have their own library, playlists, notes, saved loops and reading texts. They add videos by **pasting links** (YouTube, Google Drive, Facebook, YouTube playlists); they can't upload files, subtitle files or use export/import.
 
-**What the children added.** Each video, playlist or reading text a child adds appears in the feed at the top of the Family page, with **Open** and **Remove**. A red number next to **👪 Family** counts the ones you haven't seen. The feed is shown only in Owntube (no messages are sent anywhere).
+**What the children added.** Each video, playlist or reading text a child adds, and each assigned video they finish, appears in the feed at the top of the **📊 Dashboard**, with **Open** and **Remove**. A red number next to **📊 Dashboard** counts the ones you haven't seen. The feed is shown only in Owntube (no messages are sent anywhere).
 
 **Your password.** Everyone can change their own password under **⚙ Settings › Your account**; this logs out their other devices. Logins stay valid for 30 days of not being used. Too many wrong passwords in a row make the login wait a few minutes.
 
@@ -152,6 +152,16 @@ To **back up** or **move** your library, copy the whole `data/` folder. Large vi
 - **completion**: the first time 95 % of a video was watched.
 
 The parent's feed also says when a child **finishes** an assigned video. **Google Drive** videos can't be tracked (Drive's player can't be read): use **Mark done** for those. The day is the day on the watching device's clock.
+
+### Dashboard
+
+**📊 Dashboard** (parent only) shows everyone on one screen, you included, for the last **7, 14 or 30 days**:
+
+- **Today**, **this week** (since Monday) and the whole period, plus a bar per day of the time spent watching (hover a bar for the number, or open **Show as a table**);
+- for each child, **tasks assigned vs done** in the current day, week or month;
+- **time per video**, with how much of it was watched and how many loop repeats;
+- the **most replayed parts** (which stretch, how many times), a good sign of where a child finds it hard;
+- **recent saves and finished tasks**, and at the top the feed of everything the children added.
 
 ### On your own server (VPS) with HTTPS
 
@@ -548,8 +558,9 @@ public/js/watch.js   Player page: queue, study tools, saved loops, mini player, 
 public/js/player.js  YouTube / Drive / Facebook / file player wrappers, playlist reader
 public/js/layout.js  Auto / Desktop / iPad / Mobile layout switch
 public/js/add.js     Add-video dialog, uploads, YouTube playlist import
-public/js/family.js  Family page (Admin): children, tasks, pages, sharing, feed
+public/js/family.js  Family page (Admin): children, tasks, pages, sharing
 public/js/home.js    My tasks (children): To do and Done
+public/js/dashboard.js Dashboard (Admin): everyone's numbers and the feed
 public/js/tracking.js Sends what was watched to the server
 test/                Automated tests (node --test)
 ```
@@ -562,6 +573,11 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: parent dashboard
+
+- New **📊 Dashboard** for the parent: one card per person (parent and every child) with time today, this week and over 7/14/30 days, minutes per day as bars (with a table view), assigned vs completed tasks, time and % watched per video with loop repeats, the most-replayed parts, and recent saves and finished tasks.
+- The feed of what the children add (and finish) moved from the Family page to the top of the Dashboard; the unread count is now next to **📊 Dashboard**.
 
 ### 2026-12-14: tasks and watch tracking
 

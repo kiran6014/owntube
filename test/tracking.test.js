@@ -163,3 +163,24 @@ test('export and import keep assignments and watch history', async () => {
     await fs.rm(dir2, { recursive: true, force: true });
   }
 });
+
+test('the dashboard shows everyone: time per day and video, tasks, replays, saves', async () => {
+  assert.equal((await call(kid.cookie, 'GET', '/api/admin/dashboard')).status, 403);
+  const d = (await call(admin, 'GET', `/api/admin/dashboard?day=${day}&days=7`)).body;
+  assert.equal(d.days, 7);
+  assert.deepEqual(d.people.map((p) => p.user.role), ['admin', 'child']);
+  const maya = d.people[1];
+  assert.equal(maya.perDay.length, 7);
+  assert.equal(maya.perDay.at(-1).day, day);
+  assert.equal(maya.today, 210);
+  assert.equal(maya.week, 210);
+  assert.equal(maya.videos[0].title, 'Lesson 1');
+  assert.equal(maya.videos[0].percent, 100);
+  assert.equal(maya.videos[0].loops, 3);
+  assert.deepEqual(maya.replayed[0], { videoId: video.id, title: 'Lesson 1', from: 20, to: 30, times: 4 });
+  assert.equal(maya.tasks.total, 1);
+  assert.equal(maya.tasks.done, 1);
+  assert.match(maya.recent[0].text, /finished/);
+  assert.ok(d.notifications.length >= 1);
+  assert.equal(d.people[0].today, 0);
+});
