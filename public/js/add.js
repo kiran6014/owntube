@@ -1,7 +1,7 @@
 // "Add a video" dialog: YouTube links, Google Drive links, YouTube playlists and file uploads.
 import { api, uploadForm } from './api.js';
 import { state, refresh, languages, playlistById } from './state.js';
-import { h, toast, openModal, thumbnail, formatBytes, prefs } from './ui.js';
+import { h, toast, openModal, formDialog, thumbnail, formatBytes, prefs } from './ui.js';
 import { readYouTubePlaylist } from './player.js';
 
 const ALLOWED_EXT = ['.mp4', '.m4v', '.webm', '.ogv', '.ogg', '.mov'];
@@ -362,4 +362,54 @@ export async function importPlaylistDialog({ listId, name, language, playlist = 
     location.hash = `#/playlist/${res.playlist.id}`;
   }
   return res;
+}
+
+// ---------- rename a video (and file it in a playlist) ----------
+export const RENAME_DEFAULT_PLAYLIST = 'Tinbox';
+const NO_PLAYLIST = '';
+const NEW_PREFIX = 'new:';
+
+/**
+ * The "Rename video" dialog: a title (all selected, so typing replaces it) and
+ * a playlist to put the video in, "Tinbox" by default (created if needed).
+ * Resolves to the updated video, or null when cancelled.
+ */
+export async function renameVideoDialog(video) {
+  const own = state.playlists;
+  const tinbox = own.find((p) => p.name.trim().toLowerCase() === RENAME_DEFAULT_PLAYLIST.toLowerCase());
+  const options = [
+    ...(tinbox ? [] : [{ value: `${NEW_PREFIX}${RENAME_DEFAULT_PLAYLIST}`, label: `${RENAME_DEFAULT_PLAYLIST} (new playlist)` }]),
+    ...own.map((p) => ({ value: p.id, label: p.videoIds.includes(video.id) ? `${p.name} (already in it)` : p.name })),
+    { value: NO_PLAYLIST, label: '— Don’t add to a playlist —' },
+  ];
+  const values = await formDialog({
+    title: 'Rename video',
+    fields: [
+      { name: 'title', label: 'Title', value: video.title, required: true, selectAll: true },
+      { name: 'playlist', label: 'Playlist', value: tinbox ? tinbox.id : `${NEW_PREFIX}${RENAME_DEFAULT_PLAYLIST}`, options },
+    ],
+  });
+  if (!values?.title?.trim()) return null;
+  try {
+    const { video: v } = await api.updateVideo(video.id, { title: values.title });
+    let listName = '';
+    if (values.playlist) {
+      let id = values.playlist;
+      if (id.startsWith(NEW_PREFIX)) {
+        const { playlist } = await api.createPlaylist(id.slice(NEW_PREFIX.length));
+        id = playlist.id;
+      }
+      const target = state.playlists.find((p) => p.id === id);
+      if (!target?.videoIds.includes(v.id)) {
+        await api.addToPlaylist(id, [v.id]);
+        listName = target?.name || RENAME_DEFAULT_PLAYLIST;
+      }
+    }
+    await refresh();
+    toast(listName ? `Renamed and added to “${listName}”.` : 'Renamed.');
+    return v;
+  } catch (err) {
+    toast(err.message, 'error');
+    return null;
+  }
 }

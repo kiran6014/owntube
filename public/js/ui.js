@@ -120,7 +120,39 @@ export function confirmDialog({ title, message, confirm = 'Delete', danger = tru
   ).then(Boolean);
 }
 
-/** A form dialog. fields: [{ name, label, value, placeholder, list, maxlength, type, minlength }] → resolves to values or undefined. */
+/**
+ * Selects all of an input's text when it gets focus or is first clicked, so
+ * typing replaces it straight away (a second click places the cursor as usual).
+ */
+export function selectAllOnFocus(input) {
+  let fresh = false;
+  const selectAll = () => {
+    try {
+      input.setSelectionRange(0, input.value.length);
+    } catch {
+      input.select();
+    }
+  };
+  input.addEventListener('focus', () => {
+    fresh = true;
+    selectAll();
+    // iPad Safari drops a selection made during focus; set it again a moment later.
+    setTimeout(() => document.activeElement === input && fresh && selectAll(), 0);
+  });
+  // The mouse-up of the click that focused the field would clear the selection.
+  input.addEventListener('mouseup', (e) => {
+    if (fresh) e.preventDefault();
+    fresh = false;
+  });
+  input.addEventListener('blur', () => (fresh = false));
+  return input;
+}
+
+/**
+ * A form dialog → resolves to the values, or undefined when cancelled.
+ * fields: [{ name, label, value, placeholder, list, maxlength, type, minlength, selectAll, hint }]
+ * A field with `options: [{ value, label }]` is a drop-down.
+ */
 export function formDialog({ title, fields, submit = 'Save' }) {
   return openModal((close) => {
     const inputs = {};
@@ -137,17 +169,22 @@ export function formDialog({ title, fields, submit = 'Save' }) {
       },
       h('header', { class: 'dialog-header' }, h('h2', {}, title)),
       fields.map((f) => {
-        inputs[f.name] = h('input', {
-          type: f.type || 'text',
-          value: f.value || '',
-          minlength: f.minlength,
-          autocomplete: f.autocomplete,
-          placeholder: f.placeholder || '',
-          maxlength: f.maxlength || 200,
-          list: f.list,
-          required: f.required,
-        });
-        return h('label', { class: 'field' }, h('span', {}, f.label), inputs[f.name]);
+        if (f.options) {
+          inputs[f.name] = h('select', {}, f.options.map((o) => h('option', { value: o.value, selected: o.value === f.value }, o.label)));
+        } else {
+          inputs[f.name] = h('input', {
+            type: f.type || 'text',
+            value: f.value || '',
+            minlength: f.minlength,
+            autocomplete: f.autocomplete,
+            placeholder: f.placeholder || '',
+            maxlength: f.maxlength || 200,
+            list: f.list,
+            required: f.required,
+          });
+          if (f.selectAll) selectAllOnFocus(inputs[f.name]);
+        }
+        return h('label', { class: 'field' }, h('span', {}, f.label), inputs[f.name], f.hint ? h('small', { class: 'hint' }, f.hint) : null);
       }),
       h(
         'footer',
