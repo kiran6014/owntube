@@ -31,7 +31,7 @@ import { toWebVtt } from './lib/subtitles.js';
 import { telegramConfig, TelegramImporter } from './lib/telegram.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
-import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, cleanDay, DONE_AT } from './lib/tracking.js';
+import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -872,6 +872,65 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const day = cleanDay(req.query.day);
       res.set('Cache-Control', 'no-store').json({ day, assignments: await statusesFor(req.actor.id, day) });
+    }),
+  );
+
+  // The parent's dashboard: one card per person (the Admin too) with watch time
+  // per day, time per video, tasks done, most-replayed parts and recent events.
+  app.get(
+    '/api/admin/dashboard',
+    wrap(async (req, res) => {
+      const day = cleanDay(req.query.day);
+      const span = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
+      const days = daysBetween(addDays(day, -(span - 1)), day);
+      const week = daysBetween(periodOf('weekly', day).start, day);
+      const notifications = family.store.data.notifications;
+      const people = [];
+      for (const u of [accounts.admin, ...accounts.children].filter(Boolean)) {
+        const activity = (await tracker.storeFor(u.id)).data;
+        const sum = (list) => Math.round(list.reduce((n, d) => n + (activity.days[d]?.seconds || 0), 0));
+        // Time per video in the chosen days.
+        const perVideo = new Map();
+        for (const d of days) {
+          for (const [id, v] of Object.entries(activity.days[d]?.videos || {})) perVideo.set(id, (perVideo.get(id) || 0) + (v.seconds || 0));
+        }
+        const videos = [...perVideo.entries()]
+          .filter(([, sec]) => sec >= 1)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(([id, sec]) => {
+            const h = heatmapOf(activity, id);
+            return { id, title: activity.videos[id]?.title || 'Video', seconds: Math.round(sec), percent: h.percent, completed: Boolean(h.completedAt), loops: h.loops };
+          });
+        // Most-replayed stretches over all videos watched in those days.
+        const replayed = [];
+        for (const id of perVideo.keys()) {
+          for (const p of heatmapOf(activity, id).top) replayed.push({ videoId: id, title: activity.videos[id]?.title || 'Video', ...p });
+        }
+        replayed.sort((a, b) => b.times - a.times);
+        const tasks = u.role === 'child' ? await statusesFor(u.id, day) : [];
+        const lib = u.role === 'admin' ? store : family.libraries.get(u.id);
+        people.push({
+          user: publicUser(u),
+          today: sum([day]),
+          week: sum(week),
+          total: sum(days),
+          perDay: days.map((d) => ({ day: d, seconds: Math.round(activity.days[d]?.seconds || 0) })),
+          videos,
+          replayed: replayed.slice(0, 5),
+          completedVideos: Object.values(activity.videos).filter((v) => v.completedAt).length,
+          tasks: { total: tasks.length, done: tasks.filter((t) => t.done).length, list: tasks.map((t) => ({ id: t.id, title: t.title, schedule: t.schedule, done: t.done, manual: t.manual })) },
+          saves: lib ? lib.data.videos.length : 0,
+          recent: notifications.filter((n) => n.userId === u.id).slice(0, 8),
+        });
+      }
+      res.set('Cache-Control', 'no-store').json({
+        day,
+        days: span,
+        people,
+        notifications: notifications.slice(0, 100),
+        unread: notifications.filter((n) => !n.read).length,
+      });
     }),
   );
 
