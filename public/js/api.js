@@ -112,6 +112,14 @@ export const api = {
   practiceAdd: (body) => request('POST', '/api/admin/practice', body, { self: true }),
   practiceUpdate: (id, body) => request('PATCH', `/api/admin/practice/${id}`, body, { self: true }),
   practiceRemove: (id) => request('DELETE', `/api/admin/practice/${id}`, null, { self: true }),
+  // earned fun time
+  funStatus: (day) => request('GET', `/api/fun?day=${day}`),
+  funPlay: (videoId, day) => request('POST', '/api/fun/play', { videoId, day }, { self: true }),
+  funTick: (body) => request('POST', '/api/fun/tick', body, { self: true }),
+  funEnd: (pass) => request('POST', '/api/fun/end', { pass }, { self: true, keepalive: true }),
+  funAdmin: (day) => request('GET', `/api/admin/fun?day=${day}`, null, { self: true }),
+  funSave: (userId, body) => request('PUT', `/api/admin/fun/${userId}`, body, { self: true }),
+  funAdjust: (userId, minutes, day) => request('POST', `/api/admin/fun/${userId}/adjust`, { minutes, day }, { self: true }),
   /** Runs a request in one child's library (used by the Admin page). */
   as: (userId) => ({
     updatePlaylist: (id, body) => request('PATCH', `/api/playlists/${id}`, body, { as: userId }),
