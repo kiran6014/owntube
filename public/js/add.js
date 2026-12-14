@@ -62,9 +62,13 @@ function setMode(next) {
 
 export function openAddDialog({ playlistId, tab = 'link' } = {}) {
   const dlg = $('add-dialog');
+  // Children add links only; uploading is for the parent.
+  const child = state.me?.role === 'child';
+  dlg.querySelector('.tab[data-tab="upload"]').hidden = child;
+  if (child) tab = 'link';
   $('add-form').reset();
   $('add-title-input').placeholder = 'Filled in automatically when possible';
-  $('add-language').value = prefs.get('lastLanguage', 'French');
+  $('add-language').value = prefs.get('lastLanguage', '');
   $('language-list').replaceChildren(...languages().map((l) => h('option', { value: l })));
   const select = $('add-playlist');
   select.replaceChildren(
@@ -253,7 +257,7 @@ export async function importPlaylistDialog({ listId, name, language, playlist = 
     listEl = h('ul', { class: 'pick-list' });
     countEl = h('span', { class: 'muted' });
     nameInput = h('input', { type: 'text', value: name || existing?.name || 'YouTube playlist', maxlength: 200 });
-    langInput = h('input', { type: 'text', value: language || prefs.get('lastLanguage', 'French'), maxlength: 40 });
+    langInput = h('input', { type: 'text', value: language || prefs.get('lastLanguage', ''), maxlength: 40 });
     submitBtn = h('button', { class: 'btn primary', type: 'submit', disabled: true }, existing ? 'Add selected' : 'Import playlist');
     const setAll = (checked) => {
       for (const r of rows) if (!r.disabled) r.box.checked = checked;

@@ -1,11 +1,38 @@
 // Small wrapper around the local server's JSON API.
 
-async function request(method, url, body) {
+// The Admin can open a child's library ("View as"). Kept per browser tab.
+const AS_KEY = 'owntube:viewAs';
+export function viewingAs() {
+  try {
+    return sessionStorage.getItem(AS_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+export function setViewingAs(userId) {
+  try {
+    if (userId) sessionStorage.setItem(AS_KEY, userId);
+    else sessionStorage.removeItem(AS_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+function headers(extra = {}, as = viewingAs()) {
+  return { ...(as ? { 'X-Owntube-As': as } : {}), ...extra };
+}
+
+function loggedOut() {
+  location.href = '/login';
+  return new Error('Please log in again.');
+}
+
+async function request(method, url, body, { self = false, as } = {}) {
   let res;
+  const type = body ? { 'Content-Type': 'application/json' } : {};
   try {
     res = await fetch(url, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: self ? type : headers(type, as),
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -17,6 +44,7 @@ async function request(method, url, body) {
   } catch {
     /* not JSON */
   }
+  if (res.status === 401 && data?.login) throw loggedOut();
   if (!res.ok) throw new Error(data?.error || `Request failed (${res.status}).`);
   return data;
 }
@@ -54,6 +82,17 @@ export const api = {
   deleteText: (id) => request('DELETE', `/api/texts/${id}`),
   saveResult: (body) => request('POST', '/api/results', body),
   importYouTubePlaylist: (body) => request('POST', '/api/playlists/import-youtube', body),
+  // accounts (always your own, never the library you're viewing)
+  changePassword: (current, password) => request('POST', '/api/me/password', { current, password }, { self: true }),
+  family: () => request('GET', '/api/admin/family', null, { self: true }),
+  addChild: (body) => request('POST', '/api/admin/users', body, { self: true }),
+  updateUser: (id, body) => request('PATCH', `/api/admin/users/${id}`, body, { self: true }),
+  markRead: (ids) => request('POST', '/api/admin/notifications/read', ids ? { ids } : {}, { self: true }),
+  /** Runs a request in one child's library (used by the Admin page). */
+  as: (userId) => ({
+    updatePlaylist: (id, body) => request('PATCH', `/api/playlists/${id}`, body, { as: userId }),
+    deleteVideo: (id) => request('DELETE', `/api/videos/${id}`, null, { as: userId }),
+  }),
 };
 
 /** Multipart upload with progress (fetch has no upload progress). */
@@ -62,12 +101,14 @@ export function uploadForm(url, formData, onProgress, onStart) {
     const xhr = new XMLHttpRequest();
     onStart?.(xhr);
     xhr.open('POST', url);
+    for (const [k, v] of Object.entries(headers())) xhr.setRequestHeader(k, v);
     xhr.responseType = 'json';
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total);
     };
     xhr.onload = () => {
       const data = xhr.response;
+      if (xhr.status === 401 && data?.login) return reject(loggedOut());
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
       else reject(new Error(data?.error || `Upload failed (${xhr.status}).`));
     };

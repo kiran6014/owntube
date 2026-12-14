@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
+import { loginAsAdmin } from './helpers.js';
 import { parseFacebookUrl, resolveFacebookShare } from '../lib/facebook.js';
 import { readExport, mergeLibrary } from '../lib/backup.js';
 
@@ -32,6 +33,7 @@ before(async () => {
     server = app.listen(0, '127.0.0.1', resolve);
   });
   base = `http://127.0.0.1:${server.address().port}`;
+  await loginAsAdmin(base);
 });
 after(async () => {
   server.close();
@@ -170,7 +172,7 @@ test('backup helpers reject unsafe data', () => {
 
 test('PIN protects the app for other devices only', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-pin-'));
-  const { app } = await createApp({ dataDir: dir, accessPin: '4821', verifyLinks: false });
+  const { app } = await createApp({ dataDir: dir, accessPin: '4821', verifyLinks: false, setupCode: 'ABCDE12345' });
   // Pretend every request comes from another device.
   const outer = (await import('express')).default();
   outer.use((req, r, next) => {
@@ -192,7 +194,18 @@ test('PIN protects the app for other devices only', async () => {
     const right = await fetch(`${url}/pin`, { method: 'POST', body: new URLSearchParams({ pin: '4821' }), redirect: 'manual' });
     assert.equal(right.status, 303);
     const cookie = right.headers.get('set-cookie').split(';')[0];
-    const lib = await fetch(`${url}/api/library`, { headers: { cookie } });
+    // Past the PIN, the first visitor from another device needs the setup code
+    // from the terminal to create the Admin account.
+    const page2 = await fetch(`${url}/`, { headers: { cookie }, redirect: 'manual' });
+    assert.equal(page2.headers.get('location'), '/setup');
+    assert.equal((await fetch(`${url}/api/library`, { headers: { cookie } })).status, 401);
+    const admin = { name: 'Parent', email: 'p@example.com', password: 'longenough', password2: 'longenough' };
+    const noCode = await fetch(`${url}/setup`, { method: 'POST', headers: { cookie }, body: new URLSearchParams(admin), redirect: 'manual' });
+    assert.equal(noCode.status, 401);
+    const withCode = await fetch(`${url}/setup`, { method: 'POST', headers: { cookie }, body: new URLSearchParams({ ...admin, code: 'abcde12345' }), redirect: 'manual' });
+    assert.equal(withCode.status, 303);
+    const session = withCode.headers.get('set-cookie').split(';')[0];
+    const lib = await fetch(`${url}/api/library`, { headers: { cookie: `${cookie}; ${session}` } });
     assert.equal(lib.status, 200);
     assert.equal((await lib.json()).pinRequired, true);
   } finally {

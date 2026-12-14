@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
+import { loginAsAdmin } from './helpers.js';
 import { telegramConfig, extractLinks, linkKind } from '../lib/telegram.js';
 
 const TOKEN = '123456789:AAEabcdefghijklmnopqrstuvwxyz012345';
@@ -138,6 +139,7 @@ test('never shows the bot token to the browser', async () => {
   });
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
+    await loginAsAdmin(base);
     const text = await (await fetch(`${base}/api/library`)).text();
     assert.ok(!text.includes(TOKEN.split(':')[1]));
     const body = JSON.parse(text);

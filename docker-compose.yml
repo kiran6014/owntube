@@ -1,8 +1,9 @@
 # Owntube on a Raspberry Pi, NAS or mini PC.
 # 1. Copy .env.example to .env and choose your ACCESS_PIN.
 # 2. Run:  docker compose up -d --build
-# 3. Open  http://<address of this device>:3010  and enter the PIN.
-# Private by default: no accounts, no public sharing. Don't forward this port
+# 3. Open  http://<address of this device>:3010, enter the PIN, and create the
+#    Admin account with the setup code from:  docker compose logs owntube
+# Private by default: everyone logs in, no public sharing. Don't forward this port
 # on your router; use Tailscale to reach it from outside your home (README).
 services:
   owntube:
@@ -17,6 +18,9 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-4096}
       VERIFY_LINKS: ${VERIFY_LINKS:-true}
       OWNTUBE_URLS: ${OWNTUBE_URLS:-}
+      # Behind an HTTPS reverse proxy (README, "On your own server").
+      TRUST_PROXY: ${TRUST_PROXY:-loopback}
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
       # Optional Telegram import; off while the token is empty.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_USER_ID: ${TELEGRAM_USER_ID:-}

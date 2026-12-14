@@ -120,7 +120,7 @@ export function confirmDialog({ title, message, confirm = 'Delete', danger = tru
   ).then(Boolean);
 }
 
-/** A form dialog. fields: [{ name, label, value, placeholder, list, maxlength }] → resolves to values or undefined. */
+/** A form dialog. fields: [{ name, label, value, placeholder, list, maxlength, type, minlength }] → resolves to values or undefined. */
 export function formDialog({ title, fields, submit = 'Save' }) {
   return openModal((close) => {
     const inputs = {};
@@ -138,8 +138,10 @@ export function formDialog({ title, fields, submit = 'Save' }) {
       h('header', { class: 'dialog-header' }, h('h2', {}, title)),
       fields.map((f) => {
         inputs[f.name] = h('input', {
-          type: 'text',
+          type: f.type || 'text',
           value: f.value || '',
+          minlength: f.minlength,
+          autocomplete: f.autocomplete,
           placeholder: f.placeholder || '',
           maxlength: f.maxlength || 200,
           list: f.list,

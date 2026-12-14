@@ -1,4 +1,4 @@
-// French reading: your texts, the reader (tap a word for its meaning), a short
+// Reading: your texts, the reader (tap a word for its meaning), a short
 // quiz after each text, and dictation practice with grading and scores per level.
 import { api } from './api.js';
 import { h, toast, confirmDialog, openModal, prefs } from './ui.js';
@@ -74,7 +74,7 @@ function renderHome(view) {
       put(listBox, 
         h('div', { class: 'empty' },
           h('h2', {}, 'No texts yet'),
-          h('p', {}, 'Paste a French text, read one from a web page, or pick an article from Wikipédia, Vikidia (simpler French, good for A2–B1) or Wikisource (books and poems).'),
+          h('p', {}, 'Paste a text, read one from a web page, or pick an article from Wikipédia, Vikidia (simpler texts, good for A2–B1) or Wikisource (books and poems).'),
           h('a', { class: 'btn primary', href: '#/reading/new' }, '＋ Add a text'),
         ),
       );
@@ -107,7 +107,7 @@ function renderHome(view) {
 
   put(view, 
     h('div', { class: 'page-header' },
-      h('h1', {}, 'French reading'),
+      h('h1', {}, 'Reading'),
       h('a', { class: 'btn primary', href: '#/reading/new' }, '＋ Add a text'),
       h('p', { class: 'sub' }, 'Tap any word for its meaning, take a short quiz after reading, and practise spelling with a dictation.'),
     ),
@@ -157,7 +157,7 @@ function renderEditor(view, text) {
   const titleInput = h('input', { type: 'text', maxlength: 200, value: text?.title || '', placeholder: 'e.g. Le petit déjeuner', required: true });
   const levelSelect = h('select', {}, h('option', { value: '' }, '— no level —'), LEVELS.map((l) => h('option', { value: l, selected: text?.level === l }, `${l} · ${LEVEL_HINT[l]}`)));
   const guessHint = h('span', { class: 'hint inline' });
-  const body = h('textarea', { class: 'text-body-input', rows: 14, lang: 'fr', spellcheck: 'false', placeholder: 'Paste the French text here. Leave a blank line between paragraphs.' }, text?.body || '');
+  const body = h('textarea', { class: 'text-body-input', rows: 14, lang: 'fr', spellcheck: 'false', placeholder: 'Paste the text here. Leave a blank line between paragraphs.' }, text?.body || '');
   const sourceInput = h('input', { type: 'url', inputmode: 'url', value: text?.sourceUrl || '', placeholder: 'https://… (optional: where the text comes from)' });
   let sourceName = text?.sourceName || '';
   const error = h('p', { class: 'error', role: 'alert', hidden: true });
@@ -196,7 +196,7 @@ function renderEditor(view, text) {
   }
 
   // web page
-  const urlInput = h('input', { type: 'url', inputmode: 'url', placeholder: 'https://… a page with French text' });
+  const urlInput = h('input', { type: 'url', inputmode: 'url', placeholder: 'https://… a page with the text' });
   const urlBtn = h('button', { class: 'btn', type: 'button', onclick: () => busy(urlBtn, async () => fill(await api.readUrl(urlInput.value))) }, 'Get text');
 
   // wikis
@@ -244,7 +244,7 @@ function renderEditor(view, text) {
   }
 
   put(view, 
-    h('div', { class: 'page-header' }, h('h1', {}, editing ? 'Edit text' : 'Add a French text'), h('a', { class: 'btn', href: editing ? `#/reading/${text.id}` : '#/reading' }, 'Cancel')),
+    h('div', { class: 'page-header' }, h('h1', {}, editing ? 'Edit text' : 'Add a text'), h('a', { class: 'btn', href: editing ? `#/reading/${text.id}` : '#/reading' }, 'Cancel')),
     editing
       ? null
       : h('section', { class: 'panel import-panel' },
@@ -717,7 +717,7 @@ function renderDictation(view, text) {
       h('p', { class: 'sub' }, 'Listen to each sentence, type it, then check. The text stays hidden until you check.'),
     ),
     h('section', { class: 'panel dictation-setup' }, voiceBox, passageBox),
-    h('div', { class: 'accent-bar', role: 'toolbar', 'aria-label': 'Insert French letters' },
+    h('div', { class: 'accent-bar', role: 'toolbar', 'aria-label': 'Insert accented letters' },
       ACCENTS.map((c) => h('button', { class: 'accent-key', type: 'button', tabindex: '-1', onmousedown: (e) => e.preventDefault(), onclick: () => insertChar(c) }, c)),
     ),
     rowsBox,

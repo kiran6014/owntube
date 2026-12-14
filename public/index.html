@@ -40,20 +40,31 @@
 
     <div class="layout">
       <nav class="sidebar" aria-label="Library and playlists">
-        <a class="nav-item" data-nav="library" href="#/library">
+        <div id="viewing-banner" class="viewing-banner" hidden></div>
+        <a class="nav-item" data-nav="admin" href="#/admin" hidden>
+          <span aria-hidden="true">👪</span> Family <span id="admin-unread" class="count unread-badge" hidden></span>
+        </a>
+        <a class="nav-item" data-nav="library" data-page="library" href="#/library">
           <span aria-hidden="true">▦</span> Library
         </a>
-        <a class="nav-item" data-nav="reading" href="#/reading">
-          <span aria-hidden="true">📖</span> French reading
+        <a class="nav-item" data-nav="reading" data-page="reading" href="#/reading">
+          <span aria-hidden="true">📖</span> Reading
         </a>
-        <div class="nav-heading">
-          <span>Playlists</span>
-          <button id="new-playlist-btn" class="icon-btn" type="button" title="New playlist" aria-label="New playlist">＋</button>
+        <div class="nav-group" data-page="playlists">
+          <div class="nav-heading">
+            <span>Playlists</span>
+            <button id="new-playlist-btn" class="icon-btn" type="button" title="New playlist" aria-label="New playlist">＋</button>
+          </div>
+          <div id="playlist-nav" class="playlist-nav"></div>
+          <div id="shared-nav" class="playlist-nav"></div>
         </div>
-        <div id="playlist-nav" class="playlist-nav"></div>
-        <a class="nav-item nav-settings" data-nav="settings" href="#/settings">
-          <span aria-hidden="true">⚙</span> Settings &amp; backup
+        <a class="nav-item nav-settings" data-nav="settings" data-page="settings" href="#/settings">
+          <span aria-hidden="true">⚙</span> <span id="settings-label">Settings &amp; backup</span>
         </a>
+        <div class="account-box">
+          <span id="account-name" class="account-name"></span>
+          <form method="post" action="/logout"><button class="btn small" type="submit">Log out</button></form>
+        </div>
       </nav>
       <main id="view" tabindex="-1"></main>
     </div>

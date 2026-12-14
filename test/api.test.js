@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
+import { loginAsAdmin } from './helpers.js';
 
 let server;
 let base;
@@ -41,6 +42,7 @@ before(async () => {
     server = app.listen(0, '127.0.0.1', resolve);
   });
   base = `http://127.0.0.1:${server.address().port}`;
+  await loginAsAdmin(base);
 });
 
 after(async () => {

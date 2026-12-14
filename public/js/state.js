@@ -1,29 +1,64 @@
 // In-memory copy of the library. The server (data/library.json) is the source of truth.
-import { api } from './api.js';
+import { api, viewingAs, setViewingAs } from './api.js';
 
 const listeners = new Set();
 
 export const state = {
   videos: [],
   playlists: [],
+  // Playlists other family members shared with you (read-only), and their videos.
+  sharedPlaylists: [],
+  sharedVideos: [],
+  me: null, // the logged-in account
+  actor: null, // whose library is shown (the Admin can view a child's)
   maxUploadMb: 4096,
   loaded: false,
 };
 
 export function videoById(id) {
-  return state.videos.find((v) => v.id === id);
+  return state.videos.find((v) => v.id === id) || state.sharedVideos.find((v) => v.id === id);
 }
 export function playlistById(id) {
-  return state.playlists.find((p) => p.id === id);
+  return state.playlists.find((p) => p.id === id) || state.sharedPlaylists.find((p) => p.id === id);
 }
+export const isAdmin = () => state.me?.role === 'admin';
+export const isChild = () => state.me?.role === 'child';
+/** True when the Admin is looking at a child's library. */
+export const viewingChild = () => Boolean(state.me && state.actor && state.me.id !== state.actor.id);
+/** Is this page switched on for the logged-in account? (Admin: always.) */
+export const canSee = (page) => isAdmin() || (state.me?.pages || []).includes(page);
 export function languages() {
   return [...new Set(state.videos.map((v) => v.language).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
 export async function refresh() {
-  const data = await api.library();
+  let data;
+  try {
+    data = await api.library();
+  } catch (err) {
+    // The child this tab was viewing is gone: go back to your own library.
+    if (!viewingAs()) throw err;
+    setViewingAs('');
+    data = await api.library();
+  }
   state.videos = data.videos;
   state.playlists = data.playlists;
+  state.me = data.me;
+  state.actor = data.actor;
+  state.children = data.children || [];
+  state.unread = data.unread || 0;
+  state.pageNames = data.pageNames || {};
+  const shared = data.shared || [];
+  state.sharedPlaylists = shared.map((s) => ({ ...s.playlist, readonly: true, owner: s.owner }));
+  const seen = new Set(state.videos.map((v) => v.id));
+  state.sharedVideos = [];
+  for (const s of shared) {
+    for (const v of s.videos) {
+      if (seen.has(v.id)) continue;
+      seen.add(v.id);
+      state.sharedVideos.push({ ...v, notes: [], loops: [], sharedBy: s.owner });
+    }
+  }
   state.maxUploadMb = data.maxUploadMb;
   state.lanUrls = data.lanUrls || [];
   state.pinRequired = Boolean(data.pinRequired);

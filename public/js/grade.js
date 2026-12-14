@@ -1,4 +1,4 @@
-// Pure text helpers for French reading practice: sentence splitting, the
+// Pure text helpers for reading practice: sentence splitting, the
 // dictation grader and the fill-in-the-gap quiz. No DOM here, so the server
 // tests can import this file too.
 
