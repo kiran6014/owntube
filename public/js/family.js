@@ -3,8 +3,9 @@
 // of what the children added.
 import { api } from './api.js';
 import { refresh } from './state.js';
-import { h, toast, formDialog, confirmDialog } from './ui.js';
+import { h, toast, formDialog, confirmDialog, openModal } from './ui.js';
 import { viewAs } from './app.js';
+import { today } from './tracking.js';
 
 let shownAt = 0; // ignore stale responses when the page is re-rendered quickly
 
@@ -12,8 +13,9 @@ export async function renderFamily(view) {
   const ticket = ++shownAt;
   if (!view.querySelector('.family')) view.replaceChildren(h('div', { class: 'page-header' }, h('h1', {}, 'Family')), h('p', { class: 'muted' }, 'Loading…'));
   let data;
+  let tasks;
   try {
-    data = await api.family();
+    [data, tasks] = await Promise.all([api.family(), api.assignments(today())]);
   } catch (err) {
     view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Could not load the family page'), h('p', {}, err.message)));
     return;
@@ -35,7 +37,7 @@ export async function renderFamily(view) {
       { class: 'family' },
       feedPanel(data, rerender),
       children.length
-        ? h('div', { class: 'family-grid' }, children.map((u) => childPanel(u, data.pageNames, rerender)))
+        ? h('div', { class: 'family-grid' }, children.map((u) => childPanel(u, data.pageNames, rerender, tasks.children.find((c) => c.user.id === u.id)?.assignments || [])))
         : h('section', { class: 'panel' }, h('h2', {}, 'No children yet'), h('p', {}, 'Add an account for each child with “Add a child”. Each child gets their own library, playlists, notes and loops.')),
     ),
   );
@@ -104,7 +106,7 @@ async function removeVideo(n, rerender) {
   rerender();
 }
 
-function childPanel(u, pageNames, rerender) {
+function childPanel(u, pageNames, rerender, assignments) {
   const save = async (body, message) => {
     try {
       await api.updateUser(u.id, body);
@@ -141,6 +143,10 @@ function childPanel(u, pageNames, rerender) {
       h('button', { class: 'btn', type: 'button', onclick: () => resetPassword(u, save) }, 'New password'),
       h('button', { class: `btn${u.disabled ? '' : ' danger'}`, type: 'button', onclick: () => save({ disabled: !u.disabled }, u.disabled ? `${u.name} can log in again.` : `${u.name} is logged out and can’t log in.`) }, u.disabled ? 'Turn on' : 'Turn off'),
     ),
+    h('div', { class: 'controls', style: 'margin-top:6px' }, h('h4', { style: 'margin:0' }, `Tasks · ${assignments.filter((a) => a.done).length} of ${assignments.length} done`), h('button', { class: 'btn small', type: 'button', style: 'margin-left:auto', onclick: () => assignDialog(u, rerender) }, '＋ Assign')),
+    assignments.length
+      ? h('ul', { class: 'assign-list' }, assignments.map((a) => assignmentRow(a, rerender)))
+      : h('p', { class: 'muted', style: 'margin:0' }, 'Nothing assigned. Assign a video or playlist to watch every day, week or month.'),
     h('h4', { style: 'margin:6px 0 0' }, 'Pages this child sees'),
     h('div', { class: 'page-toggles' }, pageBoxes),
     h('h4', { style: 'margin:6px 0 0' }, 'Playlists · tick to let brothers and sisters see one'),
@@ -177,6 +183,69 @@ function childPanel(u, pageNames, rerender) {
         )
       : h('p', { class: 'muted', style: 'margin:0' }, 'No playlists yet.'),
   );
+}
+
+function assignmentRow(a, rerender) {
+  const pct = a.items.length ? Math.round(a.items.reduce((n, v) => n + (v.done ? 100 : v.percent), 0) / a.items.length) : 0;
+  const act = async (fn, message) => {
+    try {
+      await fn();
+      if (message) toast(message);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    rerender();
+  };
+  return h(
+    'li',
+    {},
+    h('span', { class: 'assign-title', title: a.title }, a.done ? '✓ ' : '', a.kind === 'playlist' ? '≡ ' : '▶ ', a.title || '(removed)'),
+    h('span', { class: 'sched' }, a.schedule),
+    h('span', { class: 'muted' }, a.done ? (a.manual ? 'done (by you)' : 'done') : `${pct}%`),
+    a.done && a.manual
+      ? h('button', { class: 'btn small', type: 'button', onclick: () => act(() => api.markDone(a.id, { day: today(), done: false })) }, 'Undo')
+      : !a.done
+        ? h('button', { class: 'btn small', type: 'button', title: `Mark done for ${a.period.label}`, onclick: () => act(() => api.markDone(a.id, { day: today(), done: true }), 'Marked done for this period.') }, 'Mark done')
+        : null,
+    h('button', { class: 'icon-btn', type: 'button', title: 'Remove this task', 'aria-label': `Remove task ${a.title}`, onclick: () => act(() => api.unassign(a.id), 'Task removed.') }, '✕'),
+  );
+}
+
+async function assignDialog(u, rerender) {
+  let lib;
+  try {
+    lib = await api.ownLibrary();
+  } catch (err) {
+    return toast(err.message, 'error');
+  }
+  if (!lib.videos.length) return toast('Your library is empty. Add the videos you want to assign first.', 'warn');
+  const what = h(
+    'select',
+    { 'aria-label': 'Video or playlist' },
+    lib.playlists.length ? h('optgroup', { label: 'Playlists' }, lib.playlists.map((p) => h('option', { value: `playlist:${p.id}` }, `${p.name} (${p.videoIds.length})`))) : null,
+    h('optgroup', { label: 'Videos' }, lib.videos.map((v) => h('option', { value: `video:${v.id}` }, v.title))),
+  );
+  const schedule = h('select', { 'aria-label': 'How often' }, h('option', { value: 'daily' }, 'Every day'), h('option', { value: 'weekly' }, 'Every week'), h('option', { value: 'monthly' }, 'Every month'));
+  const choice = await openModal((close) =>
+    h(
+      'form',
+      { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ target: what.value, schedule: schedule.value }); } },
+      h('header', { class: 'dialog-header' }, h('h2', {}, `Assign to ${u.name}`)),
+      h('label', { class: 'field' }, h('span', {}, 'From your library'), what),
+      h('label', { class: 'field' }, h('span', {}, 'How often'), schedule),
+      h('p', { class: 'hint' }, 'It shows under My tasks. It counts as done when 95 % of each video was watched in that day, week or month; you can also mark it done yourself.'),
+      h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, 'Assign')),
+    ),
+  );
+  if (!choice) return;
+  const [kind, targetId] = choice.target.split(':');
+  try {
+    await api.assign({ userId: u.id, kind, targetId, schedule: choice.schedule });
+    toast(`Assigned to ${u.name}.`);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+  rerender();
 }
 
 async function addChild(rerender) {

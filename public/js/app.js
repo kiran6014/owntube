@@ -7,6 +7,7 @@ import { initAddDialog, openAddDialog, importPlaylistDialog } from './add.js';
 import { renderWatch } from './watch.js';
 import { renderReading, leaveReading, readingRouteOf } from './reading.js';
 import { renderFamily } from './family.js';
+import { renderHome } from './home.js';
 
 const main = document.getElementById('view');
 // The watch page lives in its own box so it can keep playing (as a mini player)
@@ -20,7 +21,8 @@ let filters = { source: 'all', language: prefs.get('languageFilter', 'all') };
 
 // ---------- routing ----------
 function parseRoute() {
-  const hash = location.hash.replace(/^#/, '') || '/library';
+  // Children start on their tasks, the parent on the library.
+  const hash = location.hash.replace(/^#/, '') || (isChild() ? '/home' : '/library');
   const [path, query = ''] = hash.split('?');
   const params = new URLSearchParams(query);
   const parts = path.split('/').filter(Boolean);
@@ -28,6 +30,7 @@ function parseRoute() {
   if (parts[0] === 'watch' && parts[1]) return { name: 'watch', id: parts[1], list: params.get('list') };
   if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'admin') return { name: 'admin' };
+  if (parts[0] === 'home') return { name: 'home' };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
@@ -92,6 +95,7 @@ function render({ keepScroll = false } = {}) {
   if (route.name === 'admin' && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
+  else if (route.name === 'home') renderHome(view);
   else if (route.name === 'playlist') renderPlaylist(route.id);
   else if (route.name === 'settings') renderSettings();
   else if (route.name === 'reading') {
@@ -125,6 +129,9 @@ function renderSidebar(route) {
   document.querySelector('[data-nav="library"]').classList.toggle('active', route.name === 'library');
   document.querySelector('[data-nav="settings"]').classList.toggle('active', route.name === 'settings');
   document.querySelector('[data-nav="reading"]').classList.toggle('active', route.name === 'reading');
+  const homeLink = document.querySelector('[data-nav="home"]');
+  homeLink.hidden = !(isChild() || viewingChild());
+  homeLink.classList.toggle('active', route.name === 'home');
   const adminLink = document.querySelector('[data-nav="admin"]');
   adminLink.hidden = !isAdmin();
   adminLink.classList.toggle('active', route.name === 'admin');

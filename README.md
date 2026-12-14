@@ -106,7 +106,8 @@ data/
 ├── library.json        ← the Admin's videos, playlists, notes, skipped list, reading texts and scores (plain JSON)
 ├── library.json.bak    ← the previous version, kept automatically
 ├── users/<id>/library.json ← each child's own library, in the same format
-├── family.json         ← the feed of what the children added
+├── family.json         ← the feed of what the children added, and the tasks the parent assigned
+├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps
 ├── telegram.json       ← number of the last Telegram message read (only with Telegram import)
 ├── library-before-import-….json ← made when an import replaces the library
 ├── uploads/            ← your uploaded video files
@@ -135,6 +136,22 @@ To **back up** or **move** your library, copy the whole `data/` folder. Large vi
 **What the children added.** Each video, playlist or reading text a child adds appears in the feed at the top of the Family page, with **Open** and **Remove**. A red number next to **👪 Family** counts the ones you haven't seen. The feed is shown only in Owntube (no messages are sent anywhere).
 
 **Your password.** Everyone can change their own password under **⚙ Settings › Your account**; this logs out their other devices. Logins stay valid for 30 days of not being used. Too many wrong passwords in a row make the login wait a few minutes.
+
+### Tasks and watch tracking
+
+**Assigning.** On the Family page, press **＋ Assign** on a child's card and pick a video or a playlist from **your** library, and how often: **every day**, **every week** (Monday to Sunday) or **every month**. The child doesn't need it in their library: it appears for them under **Shared with you** (single videos in *Assigned to you*) and on their **✅ My tasks** page, which is the first page children see.
+
+**To do and Done.** *My tasks* splits the tasks into **To do** and **Done** for the current day, week or month, with a progress bar per video. A video is **done when 95 % of it was watched** in that period (watching it in several sittings counts; skipping ahead doesn't). Next day, week or month the task starts again. A playlist task is done when every video in it is done.
+
+**By hand.** On the child's card, **Mark done** completes a task for the current period (for example when a video can't be tracked), and **Undo** takes that back. **✕** removes the task; the watch history stays.
+
+**What is tracked**, for everyone who logs in (parent included), while a video plays:
+
+- **watch time** per day and per video (only while it really plays),
+- which parts were watched and how often: the **heatmap**. Under each video, a bar shows the most-watched parts (darker = more often) and lists the most-replayed stretches; click one to jump there. **A-B loops count**: every repeat adds to the heatmap and to the loop count. When the parent opens a child's library, the bar shows the child's heatmap.
+- **completion**: the first time 95 % of a video was watched.
+
+The parent's feed also says when a child **finishes** an assigned video. **Google Drive** videos can't be tracked (Drive's player can't be read): use **Mark done** for those. The day is the day on the watching device's clock.
 
 ### On your own server (VPS) with HTTPS
 
@@ -449,7 +466,7 @@ Open **⚙ Settings & backup**.
 
 Only the Admin can export and import.
 
-- **Export data** downloads `owntube-backup-YYYY-MM-DD.json` with your videos, playlists, notes, saved loops, reading texts (with their kept words) and quiz/dictation scores, plus the same for **each child's account** (name, email, pages and library). Passwords are never in the file.
+- **Export data** downloads `owntube-backup-YYYY-MM-DD.json` with your videos, playlists, notes, saved loops, reading texts (with their kept words), quiz/dictation scores and watch history, plus the same for **each child's account** (name, email, pages, library, tasks and watch history). Passwords are never in the file.
 - **Import** reads such a file:
   - **Merge** (recommended) adds the videos, playlists, notes, loops, texts and scores you don't have yet. Nothing is deleted or overwritten. The same YouTube, Drive or Facebook video is recognised and not added twice.
   - **Replace** makes your library exactly like the file. A copy of the old library is saved first as `data/library-before-import-<account>-<date>.json`.
@@ -521,7 +538,8 @@ lib/backup.js        Export file checks and merging for import
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
 lib/accounts.js      Accounts, scrypt password hashes, sessions, login throttling
 lib/auth.js          Setup and login pages, session cookie, who may do what
-lib/family.js        Each account's library, shared playlists, the parent's feed
+lib/family.js        Each account's library, shared and assigned playlists, the parent's feed
+lib/tracking.js      Watch time, heatmaps, completion and task periods (day/week/month)
 lib/subtitles.js     .srt → .vtt conversion
 public/index.html    Page shell and "Add video" dialog
 public/css/style.css Responsive layout (desktop sidebar, mobile chips)
@@ -530,7 +548,9 @@ public/js/watch.js   Player page: queue, study tools, saved loops, mini player, 
 public/js/player.js  YouTube / Drive / Facebook / file player wrappers, playlist reader
 public/js/layout.js  Auto / Desktop / iPad / Mobile layout switch
 public/js/add.js     Add-video dialog, uploads, YouTube playlist import
-public/js/family.js  Family page (Admin): children, pages, sharing, feed
+public/js/family.js  Family page (Admin): children, tasks, pages, sharing, feed
+public/js/home.js    My tasks (children): To do and Done
+public/js/tracking.js Sends what was watched to the server
 test/                Automated tests (node --test)
 ```
 
@@ -542,6 +562,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: tasks and watch tracking
+
+- **Assign videos and playlists** to a child **every day, week or month** (Family page, **＋ Assign**). Assigned items appear for the child even if they aren't in the child's library.
+- **✅ My tasks** for children (their first page): **To do** and **Done** for today, this week or this month, with progress per video.
+- **Completion**: a video is done when **95 %** of it was watched in the period; the parent can **Mark done** (and **Undo**) by hand, e.g. for Google Drive videos. The parent's feed says when a child finishes an assigned video.
+- **Watch tracking** for everyone: watch time per day and per video, completion, and a **heatmap** of the most-watched and replayed parts (A-B loop repeats included), shown under each video with the most-replayed stretches. Stored in `data/activity/`.
+- **Export/import** also carry tasks and watch history.
 
 ### 2026-12-14: accounts for the family
 
