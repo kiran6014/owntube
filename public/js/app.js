@@ -10,6 +10,7 @@ import { renderFamily } from './family.js';
 import { renderHome } from './home.js';
 import { renderDashboard } from './dashboard.js';
 import { renderTelegram } from './telegram-page.js';
+import { renderPractice, resumePractice } from './practice.js';
 
 const main = document.getElementById('view');
 // The watch page lives in its own box so it can keep playing (as a mini player)
@@ -35,6 +36,7 @@ function parseRoute() {
   if (parts[0] === 'home') return { name: 'home' };
   if (parts[0] === 'dashboard') return { name: 'dashboard' };
   if (parts[0] === 'telegram') return { name: 'telegram' };
+  if (parts[0] === 'practice') return { name: 'practice' };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
@@ -95,13 +97,14 @@ function render({ keepScroll = false } = {}) {
     if (watching.keepsPlaying()) watching.background();
     else closeWatch();
   }
-  const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading' }[route.name];
+  const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
   if (['admin', 'dashboard', 'telegram'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
+  else if (route.name === 'practice') renderPractice(view);
   else if (route.name === 'playlist') renderPlaylist(route.id);
   else if (route.name === 'settings') renderSettings();
   else if (route.name === 'reading') {
@@ -117,6 +120,7 @@ function renderOff(message) {
   const links = [
     canSee('library') ? h('a', { class: 'btn', href: '#/library' }, 'Library') : null,
     canSee('reading') ? h('a', { class: 'btn', href: '#/reading' }, 'Reading') : null,
+    canSee('practice') ? h('a', { class: 'btn', href: '#/practice' }, 'Practice') : null,
   ].filter(Boolean);
   const firstList = canSee('playlists') && (state.playlists[0] || state.sharedPlaylists[0]);
   if (firstList) links.push(h('a', { class: 'btn', href: `#/playlist/${firstList.id}` }, 'Playlists'));
@@ -135,6 +139,7 @@ function renderSidebar(route) {
   document.querySelector('[data-nav="library"]').classList.toggle('active', route.name === 'library');
   document.querySelector('[data-nav="settings"]').classList.toggle('active', route.name === 'settings');
   document.querySelector('[data-nav="reading"]').classList.toggle('active', route.name === 'reading');
+  document.querySelector('[data-nav="practice"]').classList.toggle('active', route.name === 'practice');
   const homeLink = document.querySelector('[data-nav="home"]');
   homeLink.hidden = !(isChild() || viewingChild());
   homeLink.classList.toggle('active', route.name === 'home');
@@ -793,7 +798,10 @@ initAddDialog();
 watchForChanges();
 
 refresh()
-  .then(() => render())
+  .then(() => {
+    render();
+    resumePractice(); // a practice clock that was running before a reload
+  })
   .catch((err) => {
     view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Could not load your library'), h('p', {}, err.message)));
   });

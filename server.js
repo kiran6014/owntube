@@ -34,6 +34,7 @@ import { BotManager, BotError } from './lib/bots.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
+import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, MAX_SITES } from './lib/practice.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -211,6 +212,7 @@ export async function createApp(options = {}) {
   app.post('/api/videos/:id/subtitles', noChildUploads);
   app.use(['/api/export', '/api/import', '/api/admin'], adminOnly);
   app.use(['/api/reading', '/api/texts', '/api/results', '/api/dictionary'], pageAllowed('reading'));
+  app.use('/api/practice', pageAllowed('practice'));
 
   // A child working with a video from a playlist someone shared with them
   // (notes, loops, renaming) gets their own copy of that video first, so their
@@ -759,7 +761,22 @@ export async function createApp(options = {}) {
     res.set('Content-Disposition', `attachment; filename="owntube-backup-${day}.json"`);
     res.type('application/json').send(
       JSON.stringify(
-        { app: 'owntube', format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), ...lib(store.data), activity: (await tracker.storeFor(accounts.admin.id)).data, family: children },
+        {
+          app: 'owntube',
+          format: EXPORT_FORMAT,
+          exportedAt: new Date().toISOString(),
+          ...lib(store.data),
+          activity: (await tracker.storeFor(accounts.admin.id)).data,
+          family: children,
+          // Practice web pages, with the children who see them (by email).
+          practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes }) => ({
+            name,
+            url,
+            childEmails: ids.map((id) => accounts.byId(id)?.email).filter(Boolean),
+            idleMinutes,
+            maxMinutes,
+          })),
+        },
         null,
         2,
       ),
@@ -773,6 +790,7 @@ export async function createApp(options = {}) {
       if (mode === 'replace') {
         d.days = incoming.days;
         d.videos = incoming.videos;
+        d.practice = incoming.practice || [];
       } else mergeActivity(d, incoming);
     });
   }
@@ -830,6 +848,15 @@ export async function createApp(options = {}) {
           }
         });
         for (const k of Object.keys(summary)) summary[k] += s[k] || 0;
+      }
+      // Practice web pages: added unless the same address is there already.
+      for (const p of incoming.practiceSites || []) {
+        const ids = p.childEmails.map((e) => accounts.byEmail(e)?.id).filter(Boolean);
+        const clean = cleanSite({ ...p, childIds: ids }, childIds());
+        await family.store.update((d) => {
+          if (d.practice.some((x) => x.url === clean.url) || d.practice.length >= MAX_SITES) return;
+          d.practice.push({ id: newId(), ...clean, createdAt: new Date().toISOString() });
+        });
       }
       // Uploaded files are not inside the export: report entries whose file isn't in data/uploads.
       let missingFiles = 0;
@@ -943,7 +970,9 @@ export async function createApp(options = {}) {
       const notifications = family.store.data.notifications;
       const people = [];
       for (const u of [accounts.admin, ...accounts.children].filter(Boolean)) {
-        const activity = (await tracker.storeFor(u.id)).data;
+        const activityStore = await tracker.storeFor(u.id);
+        if (closeStale(activityStore.data)) await activityStore.update(() => {});
+        const activity = activityStore.data;
         const sum = (list) => Math.round(list.reduce((n, d) => n + (activity.days[d]?.seconds || 0), 0));
         // Time per video in the chosen days.
         const perVideo = new Map();
@@ -978,6 +1007,7 @@ export async function createApp(options = {}) {
           tasks: { total: tasks.length, done: tasks.filter((t) => t.done).length, list: tasks.map((t) => ({ id: t.id, title: t.title, schedule: t.schedule, done: t.done, manual: t.manual })) },
           saves: lib ? lib.data.videos.length : 0,
           recent: notifications.filter((n) => n.userId === u.id).slice(0, 8),
+          practice: practiceSummary(activity, { day, days, week }),
         });
       }
       res.set('Cache-Control', 'no-store').json({
@@ -1050,6 +1080,101 @@ export async function createApp(options = {}) {
       });
       const [status] = (await statusesFor(assignment.userId, day)).filter((x) => x.id === assignment.id);
       res.json({ assignment: status });
+    }),
+  );
+
+  // ---------- practice web pages and the time spent on them ----------
+  const practiceWrap = (fn) =>
+    wrap(async (req, res) => {
+      try {
+        await fn(req, res);
+      } catch (e) {
+        if (e instanceof PracticeError) throw new HttpError(e.status, e.message);
+        throw e;
+      }
+    });
+  const childIds = () => accounts.children.map((u) => u.id);
+  const sitesFor = (user) => (user.role === 'admin' ? family.store.data.practice : family.store.data.practice.filter((p) => p.childIds.includes(user.id)));
+  // What the page needs: the sites this person may open, their running session and latest sessions.
+  app.get(
+    '/api/practice',
+    practiceWrap(async (req, res) => {
+      const s = await tracker.storeFor(req.user.id);
+      if (closeStale(s.data)) await s.update(() => {});
+      const mine = s.data.practice;
+      res.set('Cache-Control', 'no-store').json({
+        sites: sitesFor(req.user).map((p) => (req.user.role === 'admin' ? p : { id: p.id, name: p.name, url: p.url, idleMinutes: p.idleMinutes, maxMinutes: p.maxMinutes })),
+        open: openSession(s.data),
+        recent: mine.filter((x) => !x.open && x.seconds > 0).slice(-8).reverse(),
+        children: req.user.role === 'admin' ? accounts.children.map((u) => ({ id: u.id, name: u.name, practicePage: (u.pages || []).includes('practice') })) : [],
+      });
+    }),
+  );
+  app.post(
+    '/api/practice/sessions',
+    practiceWrap(async (req, res) => {
+      const site = sitesFor(req.user).find((p) => p.id === req.body?.siteId);
+      if (!site) throw new HttpError(404, 'That practice site is not available any more.');
+      const s = await tracker.storeFor(req.user.id);
+      const session = await s.update((d) => startSession(d, site, cleanDay(req.body?.day)));
+      res.status(201).json({ session });
+    }),
+  );
+  app.post(
+    '/api/practice/sessions/:id',
+    practiceWrap(async (req, res) => {
+      const s = await tracker.storeFor(req.user.id);
+      const before = s.data.practice.find((x) => x.id === req.params.id);
+      const wasOpen = Boolean(before?.open);
+      const session = await s.update((d) => reportSession(d, req.params.id, { seconds: req.body?.seconds, end: req.body?.end || null }));
+      if (wasOpen && !session.open && req.user.role === 'child' && session.seconds >= 60) {
+        await family.notify(req.user, 'practice', `practised ${session.name} for ${Math.round(session.seconds / 60)} min`, { siteId: session.siteId });
+      }
+      res.json({ session });
+    }),
+  );
+  // The parent adds, changes and removes sites. Choosing a child also switches
+  // their Practice page on.
+  async function showPracticePage(ids) {
+    for (const id of ids) {
+      const u = accounts.byId(id);
+      if (u && !(u.pages || []).includes('practice')) await accounts.updateUser(u.id, { pages: [...u.pages, 'practice'] });
+    }
+  }
+  app.post(
+    '/api/admin/practice',
+    practiceWrap(async (req, res) => {
+      if (family.store.data.practice.length >= MAX_SITES) throw new HttpError(400, `You can add at most ${MAX_SITES} practice sites.`);
+      const clean = cleanSite(req.body, childIds());
+      const site = await family.store.update((d) => {
+        const p = { id: newId(), ...clean, createdAt: new Date().toISOString() };
+        d.practice.push(p);
+        return p;
+      });
+      await showPracticePage(site.childIds);
+      res.status(201).json({ site });
+    }),
+  );
+  app.patch(
+    '/api/admin/practice/:id',
+    practiceWrap(async (req, res) => {
+      const site = await family.store.update((d) => {
+        const p = d.practice.find((x) => x.id === req.params.id);
+        if (!p) throw new HttpError(404, 'That practice site no longer exists.');
+        Object.assign(p, cleanSite(req.body, childIds(), p));
+        return p;
+      });
+      await showPracticePage(site.childIds);
+      res.json({ site });
+    }),
+  );
+  app.delete(
+    '/api/admin/practice/:id',
+    practiceWrap(async (req, res) => {
+      await family.store.update((d) => {
+        d.practice = d.practice.filter((x) => x.id !== req.params.id);
+      });
+      res.json({ ok: true });
     }),
   );
 
