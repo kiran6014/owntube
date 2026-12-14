@@ -86,7 +86,7 @@ test('the Admin adds children; each child has their own library', async () => {
     const r = await call(adminCookie, 'POST', '/api/admin/users', k);
     assert.equal(r.status, 201, JSON.stringify(r.body));
     k.id = r.body.user.id;
-    assert.deepEqual(r.body.user.pages, ['library', 'playlists', 'reading', 'settings']);
+    assert.deepEqual(r.body.user.pages, ['library', 'playlists', 'reading', 'practice', 'settings']);
   }
   const dup = await call(adminCookie, 'POST', '/api/admin/users', { ...kids.maya, name: 'Other' });
   assert.equal(dup.status, 409);

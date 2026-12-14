@@ -6,6 +6,7 @@ import { refresh } from './state.js';
 import { h, formatTime, prefs } from './ui.js';
 import { feedPanel, when } from './family.js';
 import { today } from './tracking.js';
+import { sessionRow } from './practice.js';
 
 let ticket = 0;
 
@@ -33,7 +34,7 @@ export async function renderDashboard(view) {
     h('button', { class: 'chip', type: 'button', 'aria-pressed': String(span === n), onclick: () => { prefs.set('dashboardDays', n); rerender(); } }, `${n} days`);
 
   view.replaceChildren(
-    h('div', { class: 'page-header' }, h('h1', {}, 'Dashboard'), h('div', { class: 'chips', role: 'group', 'aria-label': 'Period' }, chip(7), chip(14), chip(30)), h('p', { class: 'sub' }, `Watch time, tasks and replays for everyone, the last ${span} days up to today.`)),
+    h('div', { class: 'page-header' }, h('h1', {}, 'Dashboard'), h('div', { class: 'chips', role: 'group', 'aria-label': 'Period' }, chip(7), chip(14), chip(30)), h('p', { class: 'sub' }, `Watch time, tasks, replays and practice sites for everyone, the last ${span} days up to today.`)),
     h(
       'div',
       { class: 'dash' },
@@ -102,6 +103,7 @@ function personCard(p, span) {
           h('tbody', {}, p.videos.map((v) => h('tr', {}, h('td', { class: 'vt', title: v.title }, v.completed ? '✓ ' : '', v.title), h('td', { class: 'num' }, minutes(v.seconds)), h('td', { class: 'num' }, `${v.percent}%`), h('td', { class: 'num' }, String(v.loops))))),
         )
       : h('p', { class: 'muted' }, `Nothing watched in the last ${span} days.`),
+    practiceSection(p.practice, span),
     h('h4', {}, 'Most replayed parts'),
     p.replayed.length
       ? h('ul', { class: 'assign-list' }, p.replayed.map((r) => h('li', {}, h('span', { class: 'assign-title', title: r.title }, r.title), h('span', { class: 'muted' }, `${formatTime(r.from)}–${formatTime(r.to)}`), h('b', {}, `${r.times}×`))))
@@ -114,5 +116,25 @@ function personCard(p, span) {
             : h('p', { class: 'muted' }, 'Nothing added yet.'),
         ]
       : null,
+  );
+}
+
+/** Time on practice web pages (Khan Academy, Duolingo…): totals, per site, and the latest sessions. */
+function practiceSection(pr, span) {
+  if (!pr || (!pr.recent.length && !pr.total)) return null;
+  return h(
+    'div',
+    { class: 'dash-practice' },
+    h('h4', {}, '🎯 Practice sites'),
+    h('div', { class: 'tiles' }, tile('Today', minutes(pr.today)), tile('This week', minutes(pr.week)), tile(`${span} days`, minutes(pr.total))),
+    pr.sites.length
+      ? h(
+          'table',
+          { class: 'dash-table' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Site'), h('th', { class: 'num' }, 'Time'), h('th', { class: 'num' }, 'Sessions'))),
+          h('tbody', {}, pr.sites.map((s) => h('tr', {}, h('td', { class: 'vt', title: s.host }, s.name), h('td', { class: 'num' }, minutes(s.seconds)), h('td', { class: 'num' }, String(s.sessions))))),
+        )
+      : h('p', { class: 'muted' }, `No practice in the last ${span} days.`),
+    pr.recent.length ? h('details', { class: 'help' }, h('summary', {}, 'Latest sessions'), h('ul', { class: 'assign-list' }, pr.recent.map((s) => sessionRow(s)))) : null,
   );
 }

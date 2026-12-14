@@ -105,6 +105,13 @@ export const api = {
   assign: (body) => request('POST', '/api/admin/assignments', body, { self: true }),
   unassign: (id) => request('DELETE', `/api/admin/assignments/${id}`, null, { self: true }),
   markDone: (id, body) => request('POST', `/api/admin/assignments/${id}/complete`, body, { self: true }),
+  // practice web pages (always your own)
+  practice: () => request('GET', '/api/practice', null, { self: true }),
+  practiceStart: (siteId, day) => request('POST', '/api/practice/sessions', { siteId, day }, { self: true }),
+  practiceReport: (id, body, { keepalive = false } = {}) => request('POST', `/api/practice/sessions/${id}`, body, { self: true, keepalive }),
+  practiceAdd: (body) => request('POST', '/api/admin/practice', body, { self: true }),
+  practiceUpdate: (id, body) => request('PATCH', `/api/admin/practice/${id}`, body, { self: true }),
+  practiceRemove: (id) => request('DELETE', `/api/admin/practice/${id}`, null, { self: true }),
   /** Runs a request in one child's library (used by the Admin page). */
   as: (userId) => ({
     updatePlaylist: (id, body) => request('PATCH', `/api/playlists/${id}`, body, { as: userId }),

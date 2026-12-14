@@ -21,6 +21,7 @@ A private video library for a family that runs on your own computer or server. I
   - the app remembers where you stopped each video
 - **Accounts for the family**: everyone logs in with an email and password. One **Admin** (the parent) adds accounts for the children, chooses which pages each child sees, sees what they add, manages their playlists and decides which playlists the brothers and sisters may see. Children add links only (no file uploads). See *Accounts: parent and children*.
 - **Reading** (📖 in the menu): paste a text, read one from a web page, or import an article from Wikipédia, Vikidia or Wikisource in one click. Tag it A1–B2, tap any word for its meaning, take a short quiz after reading, and practise spelling with a **dictation** that is graded for words, accents and spelling, with scores per level.
+- **Practice sites** (🎯 in the menu): the parent adds web pages such as Khan Academy or Duolingo for chosen children. They open in a new tab and Owntube times each session; the time shows on the Dashboard.
 - **Rename videos** any time (✎ beside the title on the watch page, in playlists, or in the library menu). The old title is selected, so you just type the new one, and you can file the video in a playlist at the same time (**Tinbox** by default).
 - **Mini player and picture-in-picture**: the video keeps playing in a corner when you scroll down to the study tools or notes.
 - **Export and import** of your library, playlists, notes and saved loops as one file.
@@ -106,8 +107,8 @@ data/
 ├── library.json        ← the Admin's videos, playlists, notes, skipped list, reading texts and scores (plain JSON)
 ├── library.json.bak    ← the previous version, kept automatically
 ├── users/<id>/library.json ← each child's own library, in the same format
-├── family.json         ← the feed of what the children added, and the tasks the parent assigned
-├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps
+├── family.json         ← the feed of what the children added, the tasks the parent assigned, and the practice sites
+├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
 ├── telegram-bots.json  ← bots set up on the Telegram page, with their tokens (keep this folder private)
 ├── telegram/<id>.json  ← number of the last message read, per page bot
@@ -129,7 +130,7 @@ To **back up** or **move** your library, copy the whole `data/` folder. Large vi
 **Adding children.** Open **👪 Family** in the menu and press **＋ Add a child**: a name, the email the child logs in with, and a password. On the Family page, for each child you can:
 
 - **Open their library** to see and manage their videos and playlists exactly as they see them (a yellow box says whose library you're in; **← Back to mine** returns). You can add, rename, reorder and delete there.
-- Choose **which pages they see**: Library, Playlists, Reading, Settings. The Admin always sees every page. A turned-off page is hidden in the child's menu and closed on the server too.
+- Choose **which pages they see**: Library, Playlists, Reading, Practice, Settings. The Admin always sees every page. A turned-off page is hidden in the child's menu and closed on the server too.
 - Tick a playlist as **shared** so the brothers and sisters can see it (read-only, under *Shared with you*). Your own playlists have a **Children can see it** switch on the playlist page. When a child adds a note or a loop to a shared video, it goes into their own copy; the original is never changed.
 - **Edit** the name and email, set a **New password** (children can't reset it themselves), or **Turn off** the account (logs the child out at once; their library is kept).
 
@@ -163,7 +164,23 @@ The parent's feed also says when a child **finishes** an assigned video. **Googl
 - for each child, **tasks assigned vs done** in the current day, week or month;
 - **time per video**, with how much of it was watched and how many loop repeats;
 - the **most replayed parts** (which stretch, how many times), a good sign of where a child finds it hard;
+- **practice sites**: time on each site and the latest sessions;
 - **recent saves and finished tasks**, and at the top the feed of everything the children added.
+
+### Practice sites (Khan Academy, Duolingo, any web page)
+
+**Adding a site.** Open **🎯 Practice** and press **＋ Add a site**: the web address, a name, and which children see it. Ticking a child also switches their Practice page on. Two settings per site: **pause after no activity** (default 3 minutes) and a **time limit per session** (default 60 minutes). **✎ Edit** and **Remove** are on each card; removing a site keeps the time already practised.
+
+**How the time is kept.** Sites like Khan Academy and Duolingo don't allow being shown inside another page, so **▶ Start** opens the site in a **new tab** and the Owntube tab keeps the clock. A bar at the bottom of Owntube shows the site, the time and whether it's counting:
+
+- it **counts while Owntube is hidden**, which is when the child is on the practice tab;
+- it **pauses when the child comes back to Owntube**;
+- with the **activity check** switched on (button on the Practice page, Chrome and Edge only), it also **pauses when the mouse and keyboard haven't been used** for the site's no-activity minutes;
+- **✓ Done** ends the session. A session also ends at the site's **time limit**, after **15 minutes paused**, or when the Owntube tab is closed (the server closes it 3 minutes after the last report). Reloading Owntube picks the running session back up.
+
+The page reports to the server every 20 seconds, and the server never credits more than the time that really passed, so a page that was asleep or stopped can't add time. Each session is saved under the child with the site, start time and minutes. It shows on the **📊 Dashboard** under **🎯 Practice sites** (today, this week, the period, time per site, and the latest sessions with how each ended), and in the parent's feed when a session of a minute or more ends.
+
+**What the clock can't see.** The Owntube tab can't look inside the other tab, so "counting" means "not on Owntube". If a child leaves Owntube for something else, the clock keeps running until the activity check, the time limit or **Done** stops it. Without the activity check (Firefox, Safari, iPad), only the time limit and **Done** stop it. For exact time per website on a Chrome computer, see the Owntube Chrome extension.
 
 ### On your own server (VPS) with HTTPS
 
@@ -589,6 +606,13 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: practice sites with time tracking
+
+- New **🎯 Practice** page. The parent adds web pages (Khan Academy, Duolingo or any address) and picks which children see them; picking a child switches their new **Practice** page on. Each site has a no-activity pause and a time limit per session.
+- **▶ Start** opens the site in a new tab; the Owntube tab times the session (counts while Owntube is hidden, pauses when you're back, optional Chrome/Edge activity check), with **✓ Done**, a time limit, a 15-minute pause limit and server-side checks so time can't be inflated. A running session survives a reload.
+- Sessions (site, start, minutes, how it ended) are stored per person in `data/activity/` and shown on the **📊 Dashboard**; the parent's feed notes sessions of a minute or more.
+- Export/import carry the sites (children matched by email) and the sessions.
 
 ### 2026-12-14: easier renaming
 
