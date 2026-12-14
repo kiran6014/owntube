@@ -25,12 +25,13 @@ import {
   fetchWithTimeout,
 } from './lib/sources.js';
 import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
-import { readExport, mergeLibrary, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
+import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { telegramConfig, TelegramImporter } from './lib/telegram.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
+import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, cleanDay, DONE_AT } from './lib/tracking.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -83,6 +84,7 @@ export async function createApp(options = {}) {
   const store = await new Store(path.join(dataDir, 'library.json')).load();
   const accounts = await new Accounts(path.join(dataDir, 'accounts.json')).load();
   const family = await new Family({ dataDir, accounts, adminStore: store }).load();
+  const tracker = new Tracker(dataDir);
   // Needed to create the Admin from another device (shown in the terminal at start).
   const setupCode = options.setupCode || crypto.randomBytes(5).toString('hex').toUpperCase();
 
@@ -682,21 +684,42 @@ export async function createApp(options = {}) {
   // One file with the whole family: the Admin's library at the top (so older
   // versions of Owntube can still read it) and each child's library in
   // "family". Passwords are never exported.
-  app.get('/api/export', (req, res) => {
+  app.get('/api/export', wrap(async (req, res) => {
     const day = new Date().toISOString().slice(0, 10);
     const lib = (d) => ({ videos: d.videos, playlists: d.playlists, texts: d.texts, results: d.results });
-    const children = accounts.children.map((u) => ({
-      name: u.name,
-      email: u.email,
-      pages: u.pages,
-      disabled: Boolean(u.disabled),
-      ...lib(family.libraries.get(u.id)?.data || { videos: [], playlists: [], texts: [], results: [] }),
-    }));
+    const children = [];
+    for (const u of accounts.children) {
+      children.push({
+        name: u.name,
+        email: u.email,
+        pages: u.pages,
+        disabled: Boolean(u.disabled),
+        ...lib(family.libraries.get(u.id)?.data || { videos: [], playlists: [], texts: [], results: [] }),
+        // What the parent assigned, and what the child watched.
+        assignments: family.assignmentsFor(u.id).map(({ kind, targetId, schedule, title, manual, createdAt }) => ({ kind, targetId, schedule, title, manual, createdAt })),
+        activity: (await tracker.storeFor(u.id)).data,
+      });
+    }
     res.set('Content-Disposition', `attachment; filename="owntube-backup-${day}.json"`);
     res.type('application/json').send(
-      JSON.stringify({ app: 'owntube', format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), ...lib(store.data), family: children }, null, 2),
+      JSON.stringify(
+        { app: 'owntube', format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), ...lib(store.data), activity: (await tracker.storeFor(accounts.admin.id)).data, family: children },
+        null,
+        2,
+      ),
     );
-  });
+  }));
+
+  /** Puts watch tracking from an export file into one account. */
+  async function importActivity(userId, incoming, mode) {
+    const s = await tracker.storeFor(userId);
+    await s.update((d) => {
+      if (mode === 'replace') {
+        d.days = incoming.days;
+        d.videos = incoming.videos;
+      } else mergeActivity(d, incoming);
+    });
+  }
 
   /** Merges (or replaces) one library with what was read from an export file. */
   async function importInto(target, incoming, mode, label) {
@@ -728,6 +751,7 @@ export async function createApp(options = {}) {
       }
       // The top of the file goes into the library you are looking at (normally your own).
       const summary = await importInto(req.store, incoming, mode, req.actor.id);
+      await importActivity(req.actor.id, incoming.activity, mode);
       // Children in the file go to the account with the same email. Missing
       // accounts are created turned off: set a password in Admin to use them.
       const children = { matched: 0, created: 0 };
@@ -740,6 +764,15 @@ export async function createApp(options = {}) {
           children.created += 1;
         } else children.matched += 1;
         const s = await importInto(await family.libraryFor(u.id), c, mode, u.id);
+        await importActivity(u.id, c.activity, mode);
+        const child = u;
+        await family.store.update((d) => {
+          if (mode === 'replace') d.assignments = d.assignments.filter((a) => a.userId !== child.id);
+          for (const a of c.assignments) {
+            if (d.assignments.some((x) => x.userId === child.id && x.kind === a.kind && x.targetId === a.targetId)) continue;
+            d.assignments.push({ id: newId(), userId: child.id, ...a });
+          }
+        });
         for (const k of Object.keys(summary)) summary[k] += s[k] || 0;
       }
       // Uploaded files are not inside the export: report entries whose file isn't in data/uploads.
@@ -771,6 +804,137 @@ export async function createApp(options = {}) {
       const secure = (options.cookieSecure ?? process.env.COOKIE_SECURE === 'true') || req.secure ? '; Secure' : '';
       res.append('Set-Cookie', `owntube_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}`);
       res.json({ ok: true });
+    }),
+  );
+
+  // ---------- watch tracking and assignments ----------
+  // What an assignment covers: one video, or the videos of one of the Admin's playlists.
+  const assignmentItems = (a) => {
+    const byId = new Map(store.data.videos.map((v) => [v.id, v]));
+    const pick = (v, listId) => ({ id: v.id, title: v.title, thumbnail: v.thumbnail, source: v.source, listId });
+    if (a.kind === 'video') {
+      const v = byId.get(a.targetId);
+      return v ? [pick(v, Family.assignedListId(a.userId))] : [];
+    }
+    const p = store.data.playlists.find((x) => x.id === a.targetId);
+    return p ? p.videoIds.map((id) => byId.get(id)).filter(Boolean).map((v) => pick(v, p.id)) : [];
+  };
+  const assignmentTitle = (a) =>
+    a.kind === 'video' ? store.data.videos.find((v) => v.id === a.targetId)?.title : store.data.playlists.find((p) => p.id === a.targetId)?.name;
+  async function statusesFor(userId, day) {
+    const activity = (await tracker.storeFor(userId)).data;
+    return family.assignmentsFor(userId).map((a) => assignmentStatus({ ...a, title: assignmentTitle(a) || a.title }, assignmentItems(a), activity, day));
+  }
+
+  // The player reports what was watched every few seconds. Tracked for the
+  // person watching (also when the Admin is looking at a child's library).
+  app.post(
+    '/api/progress',
+    wrap(async (req, res) => {
+      const b = req.body || {};
+      const user = req.user;
+      const activity = (await tracker.storeFor(user.id)).data;
+      const day = cleanDay(b.day);
+      // Assignments with this video: was it already done in their current period?
+      const mine = user.role === 'child' ? family.assignmentsFor(user.id).filter((a) => assignmentItems(a).some((v) => v.id === b.videoId)) : [];
+      const before = mine.map((a) => percentOf(activity, b.videoId, daysBetween(periodOf(a.schedule, day).start, periodOf(a.schedule, day).end)));
+      let result;
+      try {
+        result = await tracker.record(user.id, b);
+      } catch (e) {
+        if (e instanceof TrackingError) throw new HttpError(400, e.message);
+        throw e;
+      }
+      for (const [i, a] of mine.entries()) {
+        const p = periodOf(a.schedule, day);
+        const after = percentOf(activity, b.videoId, daysBetween(p.start, p.end));
+        if (before[i] < DONE_AT && after >= DONE_AT) {
+          const title = activity.videos[b.videoId]?.title || 'a video';
+          await family.notify(user, 'done', `finished “${title}” (${a.schedule} task)`, { videoId: b.videoId, assignmentId: a.id });
+        }
+      }
+      res.json({ ok: true, completedNow: result.completedNow });
+    }),
+  );
+
+  // Heatmap of one video for the library being viewed (the Admin sees a child's).
+  app.get(
+    '/api/progress/:videoId',
+    wrap(async (req, res) => {
+      const activity = (await tracker.storeFor(req.actor.id)).data;
+      res.set('Cache-Control', 'no-store').json(heatmapOf(activity, String(req.params.videoId)));
+    }),
+  );
+
+  // A child's home page: assigned videos and playlists, to do and done.
+  app.get(
+    '/api/home',
+    wrap(async (req, res) => {
+      const day = cleanDay(req.query.day);
+      res.set('Cache-Control', 'no-store').json({ day, assignments: await statusesFor(req.actor.id, day) });
+    }),
+  );
+
+  app.get(
+    '/api/admin/assignments',
+    wrap(async (req, res) => {
+      const day = cleanDay(req.query.day);
+      const out = [];
+      for (const u of accounts.children) out.push({ user: publicUser(u), assignments: await statusesFor(u.id, day) });
+      res.set('Cache-Control', 'no-store').json({ day, children: out });
+    }),
+  );
+
+  app.post(
+    '/api/admin/assignments',
+    wrap(async (req, res) => {
+      const { userId, kind, targetId, schedule } = req.body || {};
+      const child = accounts.byId(String(userId));
+      if (!child || child.role !== 'child') throw new HttpError(400, 'Choose a child.');
+      if (!['video', 'playlist'].includes(kind)) throw new HttpError(400, 'Choose a video or a playlist.');
+      if (!SCHEDULES.includes(schedule)) throw new HttpError(400, 'Choose daily, weekly or monthly.');
+      const target = kind === 'video' ? store.data.videos.find((v) => v.id === targetId) : store.data.playlists.find((p) => p.id === targetId);
+      if (!target) throw new HttpError(404, 'That video or playlist is not in your library any more.');
+      const assignment = await family.store.update((d) => {
+        const same = d.assignments.find((a) => a.userId === child.id && a.kind === kind && a.targetId === targetId);
+        if (same) {
+          same.schedule = schedule;
+          return same;
+        }
+        const a = { id: newId(), userId: child.id, kind, targetId, title: target.title || target.name, schedule, manual: {}, createdAt: new Date().toISOString() };
+        d.assignments.push(a);
+        return a;
+      });
+      res.status(201).json({ assignment });
+    }),
+  );
+
+  app.delete(
+    '/api/admin/assignments/:id',
+    wrap(async (req, res) => {
+      await family.store.update((d) => {
+        d.assignments = d.assignments.filter((a) => a.id !== req.params.id);
+      });
+      res.json({ ok: true });
+    }),
+  );
+
+  // The parent marks an assignment (or one video of it) done, or not done, for its current period.
+  app.post(
+    '/api/admin/assignments/:id/complete',
+    wrap(async (req, res) => {
+      const day = cleanDay(req.body?.day);
+      const assignment = await family.store.update((d) => {
+        const a = d.assignments.find((x) => x.id === req.params.id);
+        if (!a) throw new HttpError(404, 'That assignment no longer exists.');
+        const key = periodOf(a.schedule, day).key + (req.body?.videoId ? `|${req.body.videoId}` : '');
+        a.manual ||= {};
+        if (req.body?.done === false) delete a.manual[key];
+        else a.manual[key] = new Date().toISOString();
+        return a;
+      });
+      const [status] = (await statusesFor(assignment.userId, day)).filter((x) => x.id === assignment.id);
+      res.json({ assignment: status });
     }),
   );
 
@@ -1168,7 +1332,7 @@ export async function createApp(options = {}) {
     });
   }
 
-  return { app, store, accounts, family, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, accounts, family, tracker, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */

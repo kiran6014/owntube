@@ -26,13 +26,14 @@ function loggedOut() {
   return new Error('Please log in again.');
 }
 
-async function request(method, url, body, { self = false, as } = {}) {
+async function request(method, url, body, { self = false, as, keepalive = false } = {}) {
   let res;
   const type = body ? { 'Content-Type': 'application/json' } : {};
   try {
     res = await fetch(url, {
       method,
       headers: self ? type : headers(type, as),
+      keepalive,
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -88,6 +89,15 @@ export const api = {
   addChild: (body) => request('POST', '/api/admin/users', body, { self: true }),
   updateUser: (id, body) => request('PATCH', `/api/admin/users/${id}`, body, { self: true }),
   markRead: (ids) => request('POST', '/api/admin/notifications/read', ids ? { ids } : {}, { self: true }),
+  // watch tracking and assignments
+  ownLibrary: () => request('GET', '/api/library', null, { self: true }),
+  progress: (body, { keepalive = false } = {}) => request('POST', '/api/progress', body, { self: true, keepalive }),
+  heatmap: (videoId) => request('GET', `/api/progress/${encodeURIComponent(videoId)}`),
+  home: (day) => request('GET', `/api/home?day=${day}`),
+  assignments: (day) => request('GET', `/api/admin/assignments?day=${day}`, null, { self: true }),
+  assign: (body) => request('POST', '/api/admin/assignments', body, { self: true }),
+  unassign: (id) => request('DELETE', `/api/admin/assignments/${id}`, null, { self: true }),
+  markDone: (id, body) => request('POST', `/api/admin/assignments/${id}/complete`, body, { self: true }),
   /** Runs a request in one child's library (used by the Admin page). */
   as: (userId) => ({
     updatePlaylist: (id, body) => request('PATCH', `/api/playlists/${id}`, body, { as: userId }),

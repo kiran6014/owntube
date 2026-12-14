@@ -591,3 +591,29 @@ table.stats thead th { color: var(--muted); font-weight: 600; font-size: 0.82rem
 .rows.readonly .row { grid-template-columns: auto 140px 1fr; }
 [data-layout='mobile'] .rows.readonly .row { grid-template-columns: 96px 1fr; grid-template-rows: auto; }
 [data-layout='mobile'] .rows.readonly .row .thumb { grid-row: auto; }
+
+/* ---------- watch tracking: heatmap under the video, tasks ---------- */
+.heat { margin: 10px 0 0; display: grid; gap: 6px; }
+.heat[hidden] { display: none; }
+.heat-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 0.9rem; }
+.heat-done { color: var(--ok); font-weight: 600; }
+.heat-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
+.heat-bar span { flex: 1 1 0; min-width: 0; background: var(--accent-2); }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent-2); cursor: pointer; font: inherit; text-decoration: underline; }
+.tasks { display: grid; gap: 18px; grid-template-columns: 1fr 1fr; align-items: start; }
+[data-layout='mobile'] .tasks { grid-template-columns: 1fr; }
+.task { display: grid; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.task.done { opacity: 0.75; }
+.task-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.task-head h3 { margin: 0; font-size: 1rem; }
+.sched { font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); text-transform: capitalize; }
+.task-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.task-items li { display: grid; grid-template-columns: 96px 1fr auto; gap: 10px; align-items: center; }
+.task-items .thumb { border-radius: 8px; }
+.task-items .item-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.meter { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 4px; }
+.meter span { display: block; height: 100%; background: var(--accent-2); }
+.meter.full span { background: var(--ok); }
+.assign-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.assign-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.assign-list li .assign-title { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

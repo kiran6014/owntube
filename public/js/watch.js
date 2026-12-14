@@ -4,6 +4,7 @@ import { api, uploadForm } from './api.js';
 import { state, videoById, playlistById, refresh } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
+import { trackWatching } from './tracking.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const REPEATS = [
@@ -53,6 +54,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
 
   const cleanups = [];
   let player = null;
+  let tracking = null;
   let destroyed = false;
 
   // ---------- preferences ----------
@@ -503,6 +505,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (t >= loop.b || t < loop.a - 1) {
       if (t < loop.a - 1) return player.seek(loop.a); // person scrubbed backwards: restart the segment
       loop.done += 1;
+      tracking?.loop();
       if (loop.repeat !== Infinity && loop.done >= loop.repeat) {
         const i = video.loops.findIndex((l) => l.id === activeLoopId);
         const following = loopThen === 'next' ? (i >= 0 ? video.loops[i + 1] : video.loops.find((l) => l.a >= loop.b - 0.5)) : null;
@@ -547,6 +550,42 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (t > 10 && (!d || t < d - 15)) prefs.set(`pos:${video.id}`, Math.floor(t));
   }, 5000);
   cleanups.push(() => clearInterval(posTimer));
+
+  // ---------- most-watched parts (heatmap) ----------
+  const heatPanel = h('div', { class: 'heat', hidden: true });
+  function showHeat(info) {
+    if (!info?.heat?.length || !info.duration) return;
+    const max = Math.max(...info.heat, 1);
+    const bins = Math.ceil(info.duration / info.bin);
+    const bar = h(
+      'div',
+      { class: 'heat-bar', role: 'img', 'aria-label': 'How often each part of this video was watched' },
+      Array.from({ length: bins }, (_, i) => {
+        const n = info.heat[i] || 0;
+        return h('span', {
+          style: `opacity:${n ? 0.25 + 0.75 * (n / max) : 0.08}`,
+          title: `${formatTime(i * info.bin)} · watched ${Math.round(n * 10) / 10}×`,
+          onclick: () => player?.controllable && player.seek(i * info.bin),
+        });
+      }),
+    );
+    const who = state.actor && state.me && state.actor.id !== state.me.id ? `${state.actor.name}: ` : '';
+    heatPanel.replaceChildren(
+      h(
+        'div',
+        { class: 'heat-head' },
+        h('b', {}, `${who}${info.percent}% watched`),
+        info.completedAt ? h('span', { class: 'heat-done' }, '✓ completed') : null,
+        info.loops ? h('span', { class: 'muted' }, `${info.loops} loop repeats`) : null,
+        info.top.length
+          ? h('span', { class: 'muted' }, 'Most replayed: ', info.top.map((p, i) => [i ? ', ' : '', h('button', { class: 'linkish', type: 'button', onclick: () => player?.controllable && player.seek(p.from) }, `${formatTime(p.from)}–${formatTime(p.to)} (${p.times}×)`)]))
+          : null,
+      ),
+      bar,
+    );
+    heatPanel.hidden = false;
+  }
+  if (video.source !== 'drive') api.heatmap(video.id).then(showHeat).catch(() => {});
 
   // ---------- notes ----------
   const timeInput = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'm:ss', 'aria-label': 'Note time', maxlength: 9 });
@@ -718,7 +757,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, title, meta, controls, driveNotice),
+      h('div', { class: 'watch-main' }, slot, title, meta, controls, driveNotice, heatPanel),
       h('div', { class: 'watch-side' }, study, notesPanel, subsPanel),
       queuePanel,
     );
@@ -754,6 +793,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     el.addEventListener('leavepictureinpicture', onLeave);
   }
   if (rate !== 1) player.setRate(rate);
+  // Watch time, completion and the heatmap (not for Drive: its player can't be read).
+  if (player.controllable) {
+    tracking = trackWatching(player, video);
+    cleanups.unshift(() => tracking.stop());
+  }
 
   // ---------- keyboard shortcuts ----------
   function onKey(e) {
