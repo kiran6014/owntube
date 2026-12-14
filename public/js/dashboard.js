@@ -95,7 +95,7 @@ function personCard(p, span) {
       : null,
     dayBars(p.perDay),
     u.role === 'child' && p.tasks.list.length
-      ? h('div', {}, h('h4', {}, 'Assigned vs done'), h('ul', { class: 'assign-list' }, p.tasks.list.map((t) => h('li', {}, h('span', { class: 'assign-title' }, t.done ? '✓ ' : '○ ', t.title || '(removed)'), h('span', { class: 'sched' }, t.schedule), h('span', { class: 'muted' }, t.done ? (t.manual ? 'done by you' : 'done') : 'to do')))))
+      ? h('div', {}, h('h4', {}, 'Assigned vs done'), h('ul', { class: 'assign-list' }, p.tasks.list.map((t) => h('li', {}, h('span', { class: 'assign-title' }, t.done ? '✓ ' : '○ ', t.title || '(removed)'), h('span', { class: 'sched' }, t.schedule), t.time ? h('span', { class: 'sched goal' }, `${t.time.minutesPerDay} min/day`) : null, h('span', { class: 'muted' }, t.done ? (t.manual ? 'done by you' : 'done') : t.time ? `${t.time.minutes} of ${t.time.goal} min` : 'to do')))))
       : null,
     h('h4', {}, 'Time per video'),
     p.videos.length
@@ -107,7 +107,6 @@ function personCard(p, span) {
         )
       : h('p', { class: 'muted' }, `Nothing watched in the last ${span} days.`),
     practiceSection(p.practice, span),
-    sitesSection(p.sites, span),
     h('h4', {}, 'Most replayed parts'),
     p.replayed.length
       ? h('ul', { class: 'assign-list' }, p.replayed.map((r) => h('li', {}, h('span', { class: 'assign-title', title: r.title }, r.title), h('span', { class: 'muted' }, `${formatTime(r.from)}–${formatTime(r.to)}`), h('b', {}, `${r.times}×`))))
@@ -120,6 +119,8 @@ function personCard(p, span) {
             : h('p', { class: 'muted' }, 'Nothing added yet.'),
         ]
       : null,
+    // Websites from the Chrome extension come last, after everything Owntube itself measured.
+    sitesSection(p.sites, span),
   );
 }
 

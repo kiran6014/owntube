@@ -204,7 +204,8 @@ function assignmentRow(a, rerender) {
     {},
     h('span', { class: 'assign-title', title: a.title }, a.done ? '✓ ' : '', a.kind === 'playlist' ? '≡ ' : '▶ ', a.title || '(removed)'),
     h('span', { class: 'sched' }, a.schedule),
-    h('span', { class: 'muted' }, a.done ? (a.manual ? 'done (by you)' : 'done') : `${pct}%`),
+    a.time ? h('span', { class: 'sched goal' }, `${a.time.minutesPerDay} min/day`) : null,
+    h('span', { class: 'muted' }, a.done ? (a.manual ? 'done (by you)' : 'done') : a.time ? `${a.time.minutes} of ${a.time.goal} min` : `${pct}%`),
     a.done && a.manual
       ? h('button', { class: 'btn small', type: 'button', onclick: () => act(() => api.markDone(a.id, { day: today(), done: false })) }, 'Undo')
       : !a.done
@@ -215,41 +216,65 @@ function assignmentRow(a, rerender) {
 }
 
 async function assignDialog(u, rerender) {
+  // Tasks come from the child's own library: their playlists and videos.
   let lib;
   try {
-    lib = await api.ownLibrary();
+    lib = await api.libraryOf(u.id);
   } catch (err) {
     return toast(err.message, 'error');
   }
-  if (!lib.videos.length) return toast('Your library is empty. Add the videos you want to assign first.', 'warn');
+  // Fun-time (earned) lists and videos are rewards, not tasks.
+  lib = { videos: lib.videos.filter((v) => !v.earned), playlists: lib.playlists.filter((p) => !p.earned) };
+  if (!lib.videos.length) return toast(`${u.name}’s library is empty. Add videos to it first (View as ${u.name}).`, 'warn');
   const what = h(
     'select',
-    { 'aria-label': 'Video or playlist' },
+    { 'aria-label': 'Playlist or video' },
     lib.playlists.length ? h('optgroup', { label: 'Playlists' }, lib.playlists.map((p) => h('option', { value: `playlist:${p.id}` }, `${p.name} (${p.videoIds.length})`))) : null,
     h('optgroup', { label: 'Videos' }, lib.videos.map((v) => h('option', { value: `video:${v.id}` }, v.title))),
   );
   const schedule = h('select', { 'aria-label': 'How often' }, h('option', { value: 'daily' }, 'Every day'), h('option', { value: 'weekly' }, 'Every week'), h('option', { value: 'monthly' }, 'Every month'));
+  const minutes = h(
+    'select',
+    { 'aria-label': 'Minutes a day' },
+    h('option', { value: '' }, 'No time goal (finish every video)'),
+    MINUTE_CHOICES.map((m) => h('option', { value: String(m) }, `${m} minutes a day`)),
+  );
+  const hint = h('p', { class: 'hint' });
+  const explain = () => {
+    const m = Number(minutes.value);
+    const per = { daily: 'that day', weekly: 'that week (Monday to Sunday)', monthly: 'that month' }[schedule.value];
+    const n = { daily: 1, weekly: 7, monthly: 30 }[schedule.value];
+    hint.textContent = m
+      ? `It shows under My tasks. It counts as done when ${u.name} has watched ${m} minutes a day of it${n > 1 ? `, about ${m * n} minutes ${per}` : ' that day'}; you can also mark it done yourself.`
+      : `It shows under My tasks. It counts as done when 95 % of each video was watched in ${per}; you can also mark it done yourself.`;
+  };
+  minutes.addEventListener('change', explain);
+  schedule.addEventListener('change', explain);
+  explain();
   const choice = await openModal((close) =>
     h(
       'form',
-      { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ target: what.value, schedule: schedule.value }); } },
+      { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ target: what.value, schedule: schedule.value, minutesPerDay: minutes.value ? Number(minutes.value) : null }); } },
       h('header', { class: 'dialog-header' }, h('h2', {}, `Assign to ${u.name}`)),
-      h('label', { class: 'field' }, h('span', {}, 'From your library'), what),
+      h('label', { class: 'field' }, h('span', {}, `From ${u.name}’s library`), what),
       h('label', { class: 'field' }, h('span', {}, 'How often'), schedule),
-      h('p', { class: 'hint' }, 'It shows under My tasks. It counts as done when 95 % of each video was watched in that day, week or month; you can also mark it done yourself.'),
+      h('label', { class: 'field' }, h('span', {}, 'Minutes a day'), minutes),
+      hint,
       h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, 'Assign')),
     ),
   );
   if (!choice) return;
   const [kind, targetId] = choice.target.split(':');
   try {
-    await api.assign({ userId: u.id, kind, targetId, schedule: choice.schedule });
+    await api.assign({ userId: u.id, kind, targetId, from: 'child', schedule: choice.schedule, minutesPerDay: choice.minutesPerDay });
     toast(`Assigned to ${u.name}.`);
   } catch (err) {
     toast(err.message, 'error');
   }
   rerender();
 }
+
+const MINUTE_CHOICES = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
 async function addChild(rerender) {
   const values = await formDialog({

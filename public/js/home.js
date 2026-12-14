@@ -8,6 +8,7 @@ import { today } from './tracking.js';
 import { funCard } from './fun.js';
 
 let ticket = 0;
+const watchLink = (v) => `#/watch/${v.id}${v.listId ? `?list=${v.listId}` : ''}`;
 const PERIOD = { daily: 'Today', weekly: 'This week', monthly: 'This month' };
 
 export async function renderHome(view) {
@@ -29,14 +30,14 @@ export async function renderHome(view) {
   if (!data.assignments.length) {
     view.replaceChildren(
       h('div', { class: 'page-header' }, h('h1', {}, name)),
-      funCard(fun),
+      funCard(fun) || '', // replaceChildren would print a bare null
       h('div', { class: 'empty' }, h('h2', {}, 'Nothing assigned'), h('p', {}, viewingChild() ? 'Assign videos or playlists on the Family page.' : 'When your parent gives you videos to watch, they show up here.')),
     );
     return;
   }
   view.replaceChildren(
-    h('div', { class: 'page-header' }, h('h1', {}, name), h('p', { class: 'sub' }, `${done.length} of ${data.assignments.length} done · a video counts as done when you’ve watched 95 % of it`)),
-    funCard(fun),
+    h('div', { class: 'page-header' }, h('h1', {}, name), h('p', { class: 'sub' }, `${done.length} of ${data.assignments.length} done · a video counts as done when you’ve watched 95 % of it${data.assignments.some((a) => a.time) ? '; a task with minutes a day is done once you’ve watched that long' : ''}`)),
+    funCard(fun) || '',
     h(
       'div',
       { class: 'tasks' },
@@ -55,6 +56,7 @@ export function taskCard(a, extra = null) {
       { class: 'task-head' },
       h('h3', {}, a.done ? '✓ ' : '', a.title || 'Removed from the library'),
       h('span', { class: 'sched' }, `${a.schedule} · ${PERIOD[a.schedule]}`),
+      a.time ? h('span', { class: 'muted', title: `${a.time.minutesPerDay} minutes a day` }, `${a.time.minutes} of ${a.time.goal} min watched${a.schedule === 'daily' ? '' : ` · ${a.time.today} min today`}`) : null,
       a.manual ? h('span', { class: 'muted' }, 'marked done by parent') : null,
       extra,
     ),
@@ -66,11 +68,11 @@ export function taskCard(a, extra = null) {
             h(
               'li',
               {},
-              thumbnail(v, { badge: false, tag: 'a', href: `#/watch/${v.id}?list=${v.listId}`, 'aria-label': `Play ${v.title}` }),
+              thumbnail(v, { badge: false, tag: 'a', href: watchLink(v), 'aria-label': `Play ${v.title}` }),
               h(
                 'div',
                 { style: 'min-width:0' },
-                h('a', { class: 'item-title', href: `#/watch/${v.id}?list=${v.listId}` }, v.title),
+                h('a', { class: 'item-title', href: watchLink(v) }, v.title),
                 h('div', { class: `meter${v.done ? ' full' : ''}`, title: `${v.percent}% watched` }, h('span', { style: `width:${v.done ? 100 : v.percent}%` })),
               ),
               h('span', { class: 'muted' }, v.done ? '✓' : `${v.percent}%`),
