@@ -108,7 +108,9 @@ data/
 ├── users/<id>/library.json ← each child's own library, in the same format
 ├── family.json         ← the feed of what the children added, and the tasks the parent assigned
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps
-├── telegram.json       ← number of the last Telegram message read (only with Telegram import)
+├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
+├── telegram-bots.json  ← bots set up on the Telegram page, with their tokens (keep this folder private)
+├── telegram/<id>.json  ← number of the last message read, per page bot
 ├── library-before-import-….json ← made when an import replaces the library
 ├── uploads/            ← your uploaded video files
 ├── thumbnails/         ← thumbnails captured from uploaded videos
@@ -241,7 +243,11 @@ Send a YouTube or Facebook video link to your own Telegram bot, from your phone 
 
 How it works: while it runs, Owntube keeps a connection open to Telegram and hears about new messages right away. The connection only goes out from your computer to Telegram, so nothing is opened to the internet and no web address or router change is needed. Owntube only reads messages from **your** Telegram account and ignores everyone else without answering.
 
-**Set it up once (about 5 minutes):**
+**Easiest: the ✈ Telegram page.** The parent opens **✈ Telegram** in the menu. It has the setup steps and one card per person (you and each child), with the bot's status (on as @name, turned off, or the problem Telegram reported), when the last link arrived, and a form: **bot token**, the person's **Telegram user ID** and the **playlist** the videos go into (**Tinbox** by default, or pick one of that person's playlists). **Test token** checks a token with Telegram without saving; **Save** starts the bot right away; **Turn off** / **Turn on** and **Remove** are there too. Each child can have their **own bot**: links sent to it go into the child's library and playlist and show in the Dashboard feed. Use a separate bot per person (Telegram lets only one program read a bot). Tokens are kept in `data/telegram-bots.json` on the server, never shown again in the browser (only the last 4 characters) and never logged.
+
+The environment variables below still work: they set up the parent's bot. A bot saved on the Telegram page replaces them.
+
+**Set it up once with environment variables (about 5 minutes):**
 
 1. **Create your bot.** In Telegram, open a chat with **@BotFather** (the official one, with a blue check mark), send `/newbot`, and choose a name (e.g. *My Owntube*) and a username ending in `bot` (e.g. `myname_owntube_bot`). BotFather answers with a **token** like `123456789:AAE…`. Treat it like a password: anyone with it can control the bot.
 2. **Find your user ID.** Open a chat with **@userinfobot** and press **Start**. It replies with your **Id**, a number like `123456789`.
@@ -311,6 +317,13 @@ Under **Study tools › Saved loops**, press **＋ Save A-B** (or `L`) to keep t
 - Click a saved loop to play it with your repeat and pause settings. `⏮`/`⏭` (or `,`/`.`) go to the previous/next saved loop.
 - **✎** renames a loop or adjusts its times (for example `1:23.4`). **✕** deletes it.
 - Choose **Then next saved loop** to work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **Then stop** pauses the video when the repeats are done.
+
+**⚡ Auto loops: one loop per sentence.** Instead of setting A and B for every sentence, press **⚡ Auto loops** and give Owntube the words with their times:
+
+- a **.srt or .vtt** subtitle file (choose the file, or a subtitle file already added to this uploaded video), or
+- a **transcript pasted as text**. On YouTube, open the description (*…more*), press **Show transcript**, select the whole transcript, copy and paste it. Lines that start with a time (`0:05`, `1:02:03`, `[00:05]`) are used. Nothing is downloaded from YouTube.
+
+Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sentences join the next one, and a stretch without punctuation is cut after about 20 seconds. Each loop is named after its sentence. Auto loops sit next to your own loops; **Replace the auto loops made before** swaps only the automatic ones. Not available for Google Drive videos (their player can't be controlled).
 
 ### Mini player and picture-in-picture
 
@@ -544,6 +557,8 @@ server.js            Express server: JSON API, uploads, media streaming
 lib/sources.js       YouTube/Drive link parsing and availability checks
 lib/facebook.js      Facebook link parsing and share-link resolving
 lib/telegram.js      Telegram import: reads your bot's messages, adds links, replies
+lib/bots.js          One Telegram bot per account, set up on the Telegram page
+lib/transcript.js    Subtitles / pasted transcripts → one A-B loop per sentence
 lib/backup.js        Export file checks and merging for import
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
 lib/accounts.js      Accounts, scrypt password hashes, sessions, login throttling
@@ -561,6 +576,7 @@ public/js/add.js     Add-video dialog, uploads, YouTube playlist import
 public/js/family.js  Family page (Admin): children, tasks, pages, sharing
 public/js/home.js    My tasks (children): To do and Done
 public/js/dashboard.js Dashboard (Admin): everyone's numbers and the feed
+public/js/telegram-page.js Telegram page (Admin): bots for the parent and each child
 public/js/tracking.js Sends what was watched to the server
 test/                Automated tests (node --test)
 ```
@@ -573,6 +589,12 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: Telegram page and automatic loops
+
+- New **✈ Telegram** page for the parent: setup steps, each bot's status (on as @name, off, or the problem), last link received, **Test token**, Save, Turn off/on, Remove. The playlist defaults to **Tinbox** and can be any playlist of that person.
+- **A bot per child**: links a child sends to their own bot go into their library and playlist, and appear in the Dashboard feed. The same bot can't be given to two people. Still outbound only (long polling); `TELEGRAM_*` environment variables keep working for the parent's bot.
+- **⚡ Auto loops**: one A-B loop per sentence from a .srt/.vtt file, a subtitle file of the video, or a pasted transcript with times (e.g. YouTube's *Show transcript*). Short lines are merged; earlier auto loops can be replaced without touching your own. No YouTube downloading.
 
 ### 2026-12-14: parent dashboard
 

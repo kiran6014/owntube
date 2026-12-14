@@ -28,7 +28,9 @@ import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
 import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { toWebVtt } from './lib/subtitles.js';
-import { telegramConfig, TelegramImporter } from './lib/telegram.js';
+import { parseCues, sentenceLoops } from './lib/transcript.js';
+import { telegramConfig } from './lib/telegram.js';
+import { BotManager, BotError } from './lib/bots.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
@@ -85,6 +87,23 @@ export async function createApp(options = {}) {
   const accounts = await new Accounts(path.join(dataDir, 'accounts.json')).load();
   const family = await new Family({ dataDir, accounts, adminStore: store }).load();
   const tracker = new Tracker(dataDir);
+  // Telegram bots: the parent's (page or environment) and one per child if set up.
+  const bots = await new BotManager({
+    dataDir,
+    envSettings: telegramSettings,
+    adminId: 'admin',
+    fetcher: options.telegramFetcher,
+    autoStart: Boolean(options.startTelegram),
+    log: options.log || console,
+    importerFor: (accountId, cfg) => async (kind, url) => {
+      const user = accounts.byId(accountId);
+      const lib = await family.libraryFor(accountId);
+      const r = kind === 'youtube' ? await addYouTubeVideo(lib, url, { dedupe: true }) : await addFacebookVideo(lib, url);
+      const pl = await addToNamedPlaylist(lib, cfg.playlist, r.video.id);
+      if (!r.existed) await family.notify(user, 'video', `added “${r.video.title}” from Telegram`, { videoId: r.video.id, source: r.video.source, url: r.video.url });
+      return { title: r.video.title, videoId: r.video.id, existed: r.existed, addedToPlaylist: pl.added };
+    },
+  }).load();
   // Needed to create the Admin from another device (shown in the terminal at start).
   const setupCode = options.setupCode || crypto.randomBytes(5).toString('hex').toUpperCase();
 
@@ -239,7 +258,7 @@ export async function createApp(options = {}) {
       lanUrls,
       pinRequired: Boolean(accessPin),
       // Never the token: only whether the import is on and where it puts videos.
-      telegram: { enabled: Boolean(telegramSettings.enabled), playlist: telegramSettings.playlist || null },
+      telegram: (({ enabled, playlist, bot }) => ({ enabled, playlist, bot }))(bots.status(req.actor.id)),
     });
   });
 
@@ -654,6 +673,43 @@ export async function createApp(options = {}) {
     }),
   );
 
+  // Automatic loops: one per sentence, from a subtitle file of this video, an
+  // uploaded .srt/.vtt, or a transcript with timestamps pasted as text.
+  app.post(
+    '/api/videos/:id/loops/auto',
+    wrap(async (req, res) => {
+      const b = req.body || {};
+      let text = typeof b.text === 'string' ? b.text.slice(0, 2_000_000) : '';
+      if (b.subtitleId) {
+        const v = findVideo(req.store.data, req.params.id);
+        const sub = (v.subtitles || []).find((x) => x.id === b.subtitleId);
+        if (!sub) throw new HttpError(404, 'That subtitle file is no longer on this video.');
+        text = await fsp.readFile(path.join(dirs.subs, path.basename(sub.storedName)), 'utf8');
+      }
+      if (!text.trim()) throw new HttpError(400, 'Paste a transcript with timestamps, or choose a .srt or .vtt file.');
+      const duration = Number(b.duration) > 0 ? Number(b.duration) : null;
+      const made = sentenceLoops(parseCues(text, duration));
+      if (!made.length) {
+        throw new HttpError(422, 'No timestamps were found. Use a .srt or .vtt file, or a transcript where lines start with a time like 0:05 or 00:01:05.');
+      }
+      const result = await req.store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        v.loops ||= [];
+        if (b.replace) v.loops = v.loops.filter((l) => !l.auto);
+        let added = 0;
+        for (const l of made) {
+          if (v.loops.length >= MAX_LOOPS) break;
+          if (v.loops.some((x) => Math.abs(x.a - l.a) < 0.2 && Math.abs(x.b - l.b) < 0.2)) continue;
+          v.loops.push({ id: newId(), ...l, auto: true, createdAt: new Date().toISOString() });
+          added += 1;
+        }
+        v.loops.sort((x, y) => x.a - y.a);
+        return { added, found: made.length, total: v.loops.length, full: v.loops.length >= MAX_LOOPS, loops: v.loops };
+      });
+      res.status(201).json(result);
+    }),
+  );
+
   app.patch(
     '/api/videos/:id/loops/:loopId',
     wrap(async (req, res) => {
@@ -994,6 +1050,61 @@ export async function createApp(options = {}) {
       });
       const [status] = (await statusesFor(assignment.userId, day)).filter((x) => x.id === assignment.id);
       res.json({ assignment: status });
+    }),
+  );
+
+  // ---------- Telegram page (Admin): one bot per account ----------
+  const botWrap = (fn) =>
+    wrap(async (req, res) => {
+      try {
+        await fn(req, res);
+      } catch (e) {
+        if (e instanceof BotError) throw new HttpError(e.status, e.message);
+        throw e;
+      }
+    });
+  const botAccount = (id) => {
+    const u = accounts.byId(String(id));
+    if (!u) throw new HttpError(404, 'That account no longer exists.');
+    return u;
+  };
+  app.get(
+    '/api/admin/telegram',
+    botWrap(async (req, res) => {
+      const out = [];
+      for (const u of [accounts.admin, ...accounts.children].filter(Boolean)) {
+        const lib = await family.libraryFor(u.id);
+        out.push({ user: publicUser(u), status: bots.status(u.id), playlists: lib.data.playlists.map((p) => p.name) });
+      }
+      res.set('Cache-Control', 'no-store').json({ accounts: out, defaultPlaylist: 'Tinbox' });
+    }),
+  );
+  app.put(
+    '/api/admin/telegram/:userId',
+    botWrap(async (req, res) => {
+      const u = botAccount(req.params.userId);
+      res.json({ status: await bots.save(u.id, req.body || {}) });
+    }),
+  );
+  app.post(
+    '/api/admin/telegram/:userId/enabled',
+    botWrap(async (req, res) => {
+      const u = botAccount(req.params.userId);
+      res.json({ status: await bots.setEnabled(u.id, req.body?.enabled !== false) });
+    }),
+  );
+  app.post(
+    '/api/admin/telegram/:userId/test',
+    botWrap(async (req, res) => {
+      const u = botAccount(req.params.userId);
+      res.json(await bots.test(u.id, req.body?.token));
+    }),
+  );
+  app.delete(
+    '/api/admin/telegram/:userId',
+    botWrap(async (req, res) => {
+      const u = botAccount(req.params.userId);
+      res.json({ status: await bots.remove(u.id) });
     }),
   );
 
@@ -1375,23 +1486,10 @@ export async function createApp(options = {}) {
   });
 
   // ---------- Telegram import ----------
-  let telegram = null;
-  if (telegramSettings.enabled) {
-    telegram = new TelegramImporter({
-      token: telegramSettings.token,
-      userId: telegramSettings.userId,
-      playlist: telegramSettings.playlist,
-      stateFile: path.join(dataDir, 'telegram.json'),
-      fetcher: options.telegramFetcher,
-      importLink: async (kind, url) => {
-        const r = kind === 'youtube' ? await addYouTubeVideo(store, url, { dedupe: true }) : await addFacebookVideo(store, url);
-        const pl = await addToNamedPlaylist(store, telegramSettings.playlist, r.video.id);
-        return { title: r.video.title, videoId: r.video.id, existed: r.existed, addedToPlaylist: pl.added };
-      },
-    });
-  }
+  bots.prepare(['admin', ...accounts.children.map((u) => u.id)]);
+  const telegram = bots.importers.get('admin') || null; // the parent's bot (tests use it)
 
-  return { app, store, accounts, family, tracker, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, accounts, family, tracker, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */
@@ -1440,7 +1538,7 @@ if (isMain) {
     console.error('ACCESS_PIN is still the example value. Choose your own PIN in the .env file, then start Owntube again.');
     process.exit(1);
   }
-  const { app, dataDir, maxUploadMb, telegram, telegramSettings, accounts, setupCode } = await createApp({ lanUrls });
+  const { app, dataDir, maxUploadMb, bots, telegramSettings, accounts, setupCode } = await createApp({ lanUrls, startTelegram: true });
   const server = app.listen(port, host, (err) => {
     if (err) return; // reported by the 'error' handler below
     console.log(docker ? 'Owntube is running in Docker.' : `Owntube is running at http://localhost:${port}`);
@@ -1463,7 +1561,7 @@ if (isMain) {
       console.log('Only do this on your own home network. Stop with Ctrl+C.');
     }
     if (telegramSettings.error) console.warn(`Telegram import is off: ${telegramSettings.error}`);
-    telegram?.start();
+    bots.startAll();
   });
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {

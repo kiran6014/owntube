@@ -639,3 +639,4 @@ table.stats thead th { color: var(--muted); font-weight: 600; font-size: 0.82rem
 .dash-table .num { text-align: right; width: 70px; font-variant-numeric: tabular-nums; }
 .dash-table .vt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dash-grid .person, .family-grid .person { align-content: start; }
+.tag.on { background: color-mix(in srgb, var(--ok) 25%, var(--surface)); color: var(--text); }

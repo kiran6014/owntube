@@ -91,6 +91,12 @@ export const api = {
   markRead: (ids) => request('POST', '/api/admin/notifications/read', ids ? { ids } : {}, { self: true }),
   // watch tracking and assignments
   dashboard: (day, days) => request('GET', `/api/admin/dashboard?day=${day}&days=${days}`, null, { self: true }),
+  telegram: () => request('GET', '/api/admin/telegram', null, { self: true }),
+  telegramSave: (id, body) => request('PUT', `/api/admin/telegram/${id}`, body, { self: true }),
+  telegramEnabled: (id, enabled) => request('POST', `/api/admin/telegram/${id}/enabled`, { enabled }, { self: true }),
+  telegramTest: (id, token) => request('POST', `/api/admin/telegram/${id}/test`, { token }, { self: true }),
+  telegramRemove: (id) => request('DELETE', `/api/admin/telegram/${id}`, null, { self: true }),
+  autoLoops: (id, body) => request('POST', `/api/videos/${id}/loops/auto`, body),
   ownLibrary: () => request('GET', '/api/library', null, { self: true }),
   progress: (body, { keepalive = false } = {}) => request('POST', '/api/progress', body, { self: true, keepalive }),
   heatmap: (videoId) => request('GET', `/api/progress/${encodeURIComponent(videoId)}`),
