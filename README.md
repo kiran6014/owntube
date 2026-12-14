@@ -1,6 +1,6 @@
 # Owntube
 
-A private video library that runs on your own computer. It works like a simple YouTube-style library, but you choose the videos and their order. It's built for language study: speed control, A-B sentence looping, timestamped notes and subtitles.
+A private video library for a family that runs on your own computer or server. It works like a simple YouTube-style library, but you choose the videos and their order. It's built for study: speed control, A-B sentence looping, timestamped notes, subtitles, reading and dictation. A parent (Admin) account manages the children's accounts.
 
 - **Four sources, each with the right player**
   - **YouTube links** play in YouTube's official embedded player (privacy-enhanced `youtube-nocookie.com` mode). Videos are never downloaded or copied.
@@ -19,12 +19,13 @@ A private video library that runs on your own computer. It works like a simple Y
   - subtitles on/off
   - timestamped notes per video (click a time to jump back)
   - the app remembers where you stopped each video
-- **French reading** (📖 in the menu): paste a text, read one from a web page, or import an article from Wikipédia, Vikidia or Wikisource in one click. Tag it A1–B2, tap any word for its meaning, take a short quiz after reading, and practise spelling with a **dictation** that is graded for words, accents and spelling, with scores per level.
+- **Accounts for the family**: everyone logs in with an email and password. One **Admin** (the parent) adds accounts for the children, chooses which pages each child sees, sees what they add, manages their playlists and decides which playlists the brothers and sisters may see. Children add links only (no file uploads). See *Accounts: parent and children*.
+- **Reading** (📖 in the menu): paste a text, read one from a web page, or import an article from Wikipédia, Vikidia or Wikisource in one click. Tag it A1–B2, tap any word for its meaning, take a short quiz after reading, and practise spelling with a **dictation** that is graded for words, accents and spelling, with scores per level.
 - **Rename videos** any time (✎ beside the title on the watch page, in playlists, or in the library menu).
 - **Mini player and picture-in-picture**: the video keeps playing in a corner when you scroll down to the study tools or notes.
 - **Export and import** of your library, playlists, notes and saved loops as one file.
 - **Phone, iPad and desktop layouts**, chosen automatically or forced with the **Layout** switch on the home page. Optional access from your phone or iPad over your home Wi-Fi, protected with a PIN.
-- **Private by default**: it listens on `127.0.0.1` only. There are no accounts, no sharing and no analytics.
+- **Private by default**: it listens on `127.0.0.1` only, and everyone has to log in. There's no public sharing and no analytics.
 
 ## Requirements
 
@@ -42,7 +43,7 @@ npm start
 
 `npm ci` installs exactly the versions listed in `package-lock.json` and never changes that file. (`npm install` also works, but it can rewrite `package-lock.json`, which then blocks `git pull`. See *Updating* below.)
 
-Then open **http://localhost:3000**. Stop the app with `Ctrl+C` in the terminal. Your library is still there the next time you run `npm start`.
+Then open **http://localhost:3000**. The first time, Owntube asks you to create the **Admin** account (your name, email and a password of at least 8 characters); after that, everyone logs in. Stop the app with `Ctrl+C` in the terminal. Your library is still there the next time you run `npm start`.
 
 ### Windows (PowerShell)
 
@@ -82,7 +83,9 @@ npm.cmd start
 | --------------- | ----------- | ------------ |
 | `PORT`          | `3000`      | Port to listen on. |
 | `HOST`          | `127.0.0.1` | Only this computer can reach the app. `npm run start:lan` uses `0.0.0.0` instead, so phones and tablets on your network can open it (see *Phone and iPad*). |
-| `ACCESS_PIN`    | (none)      | When set, other devices must enter this PIN once before they can open Owntube. This computer never needs it. Always set one when using `start:lan`. |
+| `ACCESS_PIN`    | (none)      | Optional extra lock before the login page: other devices must enter this PIN once. This computer never needs it. |
+| `TRUST_PROXY`   | `loopback`  | Which reverse proxy to trust for `X-Forwarded-*` headers (Express *trust proxy* setting). The default trusts a proxy on the same machine, such as Caddy or nginx. |
+| `COOKIE_SECURE` | (auto)      | `true` always marks the login cookie *Secure* (HTTPS only). Without it, the cookie is Secure whenever the page was opened over HTTPS. |
 | `DATA_DIR`      | `./data`    | Where the library and uploaded files are stored. |
 | `MAX_UPLOAD_MB` | `4096`      | Largest video file you can upload, in MB. |
 | `OWNTUBE_URLS`  | (none)      | Addresses to show under *Settings › Phone & iPad*, comma-separated (useful in Docker or with Tailscale). |
@@ -99,8 +102,11 @@ Everything lives in the `data/` folder inside the project (or in `DATA_DIR`). It
 
 ```
 data/
-├── library.json        ← videos, playlists, notes, skipped list, reading texts and scores (plain JSON)
+├── accounts.json       ← accounts (passwords only as scrypt hashes) and login sessions (only as hashes)
+├── library.json        ← the Admin's videos, playlists, notes, skipped list, reading texts and scores (plain JSON)
 ├── library.json.bak    ← the previous version, kept automatically
+├── users/<id>/library.json ← each child's own library, in the same format
+├── family.json         ← the feed of what the children added
 ├── telegram.json       ← number of the last Telegram message read (only with Telegram import)
 ├── library-before-import-….json ← made when an import replaces the library
 ├── uploads/            ← your uploaded video files
@@ -109,6 +115,45 @@ data/
 ```
 
 To **back up** or **move** your library, copy the whole `data/` folder. Large video files are never put in browser storage. The browser only keeps small preferences: speed, subtitle on/off, autoplay, loop settings and where you stopped each video.
+
+## Accounts: parent and children
+
+**First start.** Open Owntube and create the **Admin** account: that's the parent. Everything that was already in your library becomes the Admin's library, so nothing is lost when you update.
+
+- On the computer that runs Owntube, the setup page needs only your name, email and password.
+- From another device (your phone, or a server you reach over the internet), the setup page also asks for a **setup code**. It is printed in the terminal when Owntube starts (with Docker: `docker compose logs owntube`). This stops a stranger from creating the Admin before you do.
+
+**Adding children.** Open **👪 Family** in the menu and press **＋ Add a child**: a name, the email the child logs in with, and a password. On the Family page, for each child you can:
+
+- **Open their library** to see and manage their videos and playlists exactly as they see them (a yellow box says whose library you're in; **← Back to mine** returns). You can add, rename, reorder and delete there.
+- Choose **which pages they see**: Library, Playlists, Reading, Settings. The Admin always sees every page. A turned-off page is hidden in the child's menu and closed on the server too.
+- Tick a playlist as **shared** so the brothers and sisters can see it (read-only, under *Shared with you*). Your own playlists have a **Children can see it** switch on the playlist page. When a child adds a note or a loop to a shared video, it goes into their own copy; the original is never changed.
+- **Edit** the name and email, set a **New password** (children can't reset it themselves), or **Turn off** the account (logs the child out at once; their library is kept).
+
+**What children can do.** Children have their own library, playlists, notes, saved loops and reading texts. They add videos by **pasting links** (YouTube, Google Drive, Facebook, YouTube playlists); they can't upload files, subtitle files or use export/import.
+
+**What the children added.** Each video, playlist or reading text a child adds appears in the feed at the top of the Family page, with **Open** and **Remove**. A red number next to **👪 Family** counts the ones you haven't seen. The feed is shown only in Owntube (no messages are sent anywhere).
+
+**Your password.** Everyone can change their own password under **⚙ Settings › Your account**; this logs out their other devices. Logins stay valid for 30 days of not being used. Too many wrong passwords in a row make the login wait a few minutes.
+
+### On your own server (VPS) with HTTPS
+
+Owntube can run on a rented server so the family can use it from anywhere. Put it behind a web server that handles HTTPS, such as [Caddy](https://caddyserver.com/) (gets a certificate automatically):
+
+```
+# /etc/caddy/Caddyfile
+owntube.example.com {
+    reverse_proxy 127.0.0.1:3010
+}
+```
+
+Start Owntube on the server with `PORT=3010 npm start` (it listens on 127.0.0.1 only, so it's reachable only through Caddy), open `https://owntube.example.com`, and create the Admin with the setup code from the terminal. Behind the proxy:
+
+- the login cookie is marked **Secure** (HTTPS only), **HttpOnly** and **SameSite=Lax** automatically, because Caddy tells Owntube the page is HTTPS (set `COOKIE_SECURE=true` to force it);
+- requests through the proxy never count as "this computer", so the setup code and `ACCESS_PIN` still apply;
+- with nginx, pass the original host and protocol: `proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme;`, and allow big uploads with `client_max_body_size 4g;`.
+
+`ACCESS_PIN` is optional on top of the login.
 
 ## Adding videos
 
@@ -143,7 +188,7 @@ When adding, Owntube checks whether the file is public and warns you if it isn't
 
 Choose a file from your computer. Accepted types are **.mp4, .m4v, .webm, .ogv/.ogg and .mov**, up to `MAX_UPLOAD_MB`. **MP4 with H.264 video and AAC audio** plays in every browser. Some `.mov` files (HEVC/H.265) only play in Safari. If a file won't play, convert it, for example with [HandBrake](https://handbrake.fr/) using the "Fast 1080p30" preset. The thumbnail and duration are read in your browser while uploading, so no extra software is needed.
 
-**Subtitles for uploaded videos:** on the video's page, add one or more `.srt` or `.vtt` files (for example French and English). The **CC Subtitles** button (or `S`) turns them on and off, and a menu lets you choose between several tracks.
+**Subtitles for uploaded videos:** on the video's page, add one or more `.srt` or `.vtt` files (for example one per language). The **CC Subtitles** button (or `S`) turns them on and off, and a menu lets you choose between several tracks.
 
 ### Facebook
 
@@ -191,7 +236,7 @@ How it works: while it runs, Owntube keeps a connection open to Telegram and hea
 - A video that is already in Tinbox isn't added twice. One that is in your library but not in Tinbox is added to Tinbox.
 - Links you send while Owntube is off are picked up the next time it starts, as long as that is within **24 hours** (Telegram keeps waiting messages for 24 hours).
 - If the internet drops, Owntube keeps trying, waiting a bit longer each time (up to 5 minutes).
-- To use another playlist, set `TELEGRAM_PLAYLIST`, e.g. `$env:TELEGRAM_PLAYLIST="French inbox"`.
+- To use another playlist, set `TELEGRAM_PLAYLIST`, e.g. `$env:TELEGRAM_PLAYLIST="My inbox"`.
 - **Settings & backup › Telegram import** shows whether it's on.
 
 **Make the settings permanent on Windows** (optional): run once in PowerShell
@@ -268,9 +313,9 @@ Facebook reels open in a **tall 9:16 frame** that is as high as your screen allo
 
 Facebook's embedded player always starts muted. Owntube asks it to turn the sound on as soon as the video starts. Browsers only allow that after you've clicked somewhere on the page, which you normally have (you clicked the video). If the browser still keeps it muted (for example after reloading the page, or on an iPhone), a **🔇 Tap for sound** button appears on the video: one tap turns the sound on.
 
-## French reading and dictation
+## Reading and dictation
 
-Open **📖 French reading** in the menu.
+Open **📖 Reading** in the menu.
 
 ### Adding a text
 
@@ -305,7 +350,7 @@ Press **✍ Dictation** on a text. The text stays hidden while you write.
 
 **Score**: each right word is 1 point, a word that is right except for its accents is ½ point, and each extra word takes off ½ point, out of the number of words in the sentences. Punctuation is not graded; capital letters only if you tick **Grade capital letters**. If some boxes are empty you choose whether they count as missing.
 
-**Your scores** on the French reading page shows, for each level, how many dictations and quizzes you did, the average of the last 10 and your best, plus how many accent and spelling mistakes you made recently.
+**Your scores** on the Reading page shows, for each level, how many dictations and quizzes you did, the average of the last 10 and your best, plus how many accent and spelling mistakes you made recently.
 
 ### Voices
 
@@ -365,7 +410,7 @@ Instead of keeping your Windows PC on, Owntube can run all the time on a small, 
 | **NAS with Docker** (Synology "Container Manager", QNAP "Container Station", Unraid, TrueNAS) | You already have one, or want lots of storage for uploads | Uses the included `docker-compose.yml`. |
 | **Mini PC** (Intel N100 class, ~6–15 W) | More power, runs other things too | Install Docker, or Node.js and `npm start` like on Windows. |
 
-Owntube stays **private**: no accounts, no public pages. Other devices enter your `ACCESS_PIN` once. **Don't open a port on your router** to reach it from outside; use **Tailscale** (below).
+Owntube stays **private**: everyone logs in, there are no public pages, and other devices can also be asked for your `ACCESS_PIN` once. **Don't open a port on your router** to reach it from outside; use **Tailscale** (below).
 
 ### With Docker (NAS, Raspberry Pi, mini PC)
 
@@ -402,10 +447,14 @@ Optional: put those addresses in `OWNTUBE_URLS` in `.env` so they show under **S
 
 Open **⚙ Settings & backup**.
 
-- **Export data** downloads `owntube-backup-YYYY-MM-DD.json` with your videos, playlists, notes, saved loops, French reading texts (with their kept words) and quiz/dictation scores.
+Only the Admin can export and import.
+
+- **Export data** downloads `owntube-backup-YYYY-MM-DD.json` with your videos, playlists, notes, saved loops, reading texts (with their kept words) and quiz/dictation scores, plus the same for **each child's account** (name, email, pages and library). Passwords are never in the file.
 - **Import** reads such a file:
   - **Merge** (recommended) adds the videos, playlists, notes, loops, texts and scores you don't have yet. Nothing is deleted or overwritten. The same YouTube, Drive or Facebook video is recognised and not added twice.
-  - **Replace** makes your library exactly like the file. A copy of the old library is saved first as `data/library-before-import-<date>.json`.
+  - **Replace** makes your library exactly like the file. A copy of the old library is saved first as `data/library-before-import-<account>-<date>.json`.
+  - Each child in the file goes into the account with the **same email**. A child without an account here gets one, **turned off** and without a usable password: on the Family page, set a **New password** and **Turn on**.
+  - Older export files (from before accounts) go into the Admin's library.
 - **Uploaded video files are not inside the export file** (they can be many gigabytes). To move them to another computer, also copy the `data/uploads`, `data/thumbnails` and `data/subtitles` folders into the new `data/` folder. After an import, Owntube tells you how many uploaded videos have no file yet.
 - Import files are checked: entries that aren't valid Owntube data are skipped. An import file can be at most 25 MB.
 
@@ -439,7 +488,7 @@ Copying the whole `data/` folder is still the simplest complete backup.
 - A running A-B loop stops looping while you're on another page; the video simply keeps playing.
 - iPhone Safari only allows one video to play at a time and may pause the mini player when the page changes a lot; tap play again.
 
-**French reading**
+**Reading**
 
 - Word meanings, Wikipédia/Vikidia/Wikisource imports and *From a web page* need an internet connection. They were tested with saved sample pages only: the development sandbox can't reach those sites. If a site changes its pages, copy and paste the text instead.
 - Wiktionary meanings are in English and come from the French entries; some inflected forms only say "plural of …" or "past participle of …". Use the dictionary links for more.
@@ -449,7 +498,8 @@ Copying the whole `data/` folder is still the simplest complete backup.
 
 **General**
 
-- This is a single-person app without a login. Keep it private (`npm start`), or use phone mode only on your home Wi-Fi with an `ACCESS_PIN`.
+- There's one Admin. If you forget the Admin password, stop Owntube and delete `data/accounts.json`: the next start asks for a new Admin (libraries are kept; children's accounts must be added again with the same emails, then their libraries come back after an export/import, or by moving `data/users/<old id>` to the new id).
+- There's no "forgot password" email: Owntube doesn't send emails. The Admin sets new passwords for children.
 - Telegram import goes through Telegram's servers: Telegram sees the links you send to your bot (as with any Telegram message). Nothing else from your library is sent to Telegram.
 - "Where you stopped" is remembered per browser. Notes, playlists and the library are stored on the server in `data/library.json`.
 
@@ -469,6 +519,9 @@ lib/facebook.js      Facebook link parsing and share-link resolving
 lib/telegram.js      Telegram import: reads your bot's messages, adds links, replies
 lib/backup.js        Export file checks and merging for import
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
+lib/accounts.js      Accounts, scrypt password hashes, sessions, login throttling
+lib/auth.js          Setup and login pages, session cookie, who may do what
+lib/family.js        Each account's library, shared playlists, the parent's feed
 lib/subtitles.js     .srt → .vtt conversion
 public/index.html    Page shell and "Add video" dialog
 public/css/style.css Responsive layout (desktop sidebar, mobile chips)
@@ -477,6 +530,7 @@ public/js/watch.js   Player page: queue, study tools, saved loops, mini player, 
 public/js/player.js  YouTube / Drive / Facebook / file player wrappers, playlist reader
 public/js/layout.js  Auto / Desktop / iPad / Mobile layout switch
 public/js/add.js     Add-video dialog, uploads, YouTube playlist import
+public/js/family.js  Family page (Admin): children, pages, sharing, feed
 test/                Automated tests (node --test)
 ```
 
@@ -488,6 +542,19 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-14: accounts for the family
+
+- **Login with email and password** for everyone. Passwords are stored as salted **scrypt** hashes; logins use a random session token in an HttpOnly, SameSite=Lax cookie (Secure over HTTPS), stored on the server only as a hash, valid 30 days. Repeated wrong passwords are slowed down. Changes coming from other websites are refused.
+- **First run creates the Admin** (the parent). Your existing library becomes the Admin's, so nothing changes in it. Creating the Admin from another device needs the setup code shown in the terminal.
+- **Children's accounts** (new **👪 Family** page): add, edit, set a new password, turn off. Each child has their own library, playlists, notes, loops and reading texts in `data/users/<id>/`. Children add **links only** (no uploads, subtitle files or backups).
+- **Pages per child**: the Admin chooses which pages (Library, Playlists, Reading, Settings) each child sees; the Admin sees all. Turned-off pages are closed on the server too.
+- **The parent sees what children add**: a feed on the Family page (videos, playlists, reading texts) with Open and Remove, and an unread count in the menu. Not sent by Telegram.
+- **The Admin manages children's libraries** ("Open Maya's library") and chooses per playlist whether **brothers and sisters can see it**. The Admin's own playlists can be shown to the children too. Shared playlists are read-only; notes and loops on them go into the child's own copy.
+- **Change your password** under Settings.
+- **Export/import** (Admin only) now hold the whole family (export format 3, no passwords); older files still import into the Admin's library.
+- **Own server with HTTPS**: works behind Caddy or nginx (`TRUST_PROXY`, `COOKIE_SECURE`); requests through a proxy are never treated as "this computer". This also fixes `ACCESS_PIN` being skipped behind a proxy on the same machine.
+- **Renamed "French reading" to "Reading"** everywhere it is shown, as Owntube is now for any subject. Reading, quiz and dictation work as before. The language field in *Add video* no longer starts with "French".
 
 ### 2026-12-12: French reading, dictation and renaming videos
 

@@ -1,7 +1,9 @@
-// Owntube: a private, local video library.
-// Runs only on this computer by default (127.0.0.1). No accounts, no analytics,
-// no sharing. YouTube and Google Drive videos are embedded with their own
-// players; uploaded files are kept on disk in DATA_DIR/uploads.
+// Owntube: a private video library for a family.
+// Runs only on this computer by default (127.0.0.1). Everyone logs in with an
+// email and password: one Admin (the parent) and the children's accounts.
+// No analytics, no public sharing. YouTube, Google Drive and Facebook videos
+// are embedded with their own players; uploaded files are kept on disk in
+// DATA_DIR/uploads.
 
 import express from 'express';
 import multer from 'multer';
@@ -10,7 +12,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Store, newId } from './lib/store.js';
+import { Store, newId, currentRev } from './lib/store.js';
 import {
   parseYouTubeUrl,
   parseDriveUrl,
@@ -27,6 +29,9 @@ import { readExport, mergeLibrary, EXPORT_FORMAT, cleanText, cleanResult, cleanW
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { telegramConfig, TelegramImporter } from './lib/telegram.js';
+import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
+import { Family } from './lib/family.js';
+import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -73,10 +78,19 @@ export async function createApp(options = {}) {
     subs: path.join(dataDir, 'subtitles'),
   };
   for (const d of Object.values(dirs)) await fsp.mkdir(d, { recursive: true });
+  // The Admin's library is data/library.json: the library from before accounts
+  // existed simply becomes the Admin's. Children's libraries live in data/users/.
   const store = await new Store(path.join(dataDir, 'library.json')).load();
+  const accounts = await new Accounts(path.join(dataDir, 'accounts.json')).load();
+  const family = await new Family({ dataDir, accounts, adminStore: store }).load();
+  // Needed to create the Admin from another device (shown in the terminal at start).
+  const setupCode = options.setupCode || crypto.randomBytes(5).toString('hex').toUpperCase();
 
   const app = express();
   app.disable('x-powered-by');
+  // Behind a reverse proxy on the same machine (Caddy, nginx), trust its
+  // X-Forwarded-* headers so HTTPS is recognised and cookies get "Secure".
+  app.set('trust proxy', options.trustProxy ?? process.env.TRUST_PROXY ?? 'loopback');
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     // YouTube's embedded player needs the page origin as referrer.
@@ -90,7 +104,7 @@ export async function createApp(options = {}) {
   if (accessPin) {
     const token = crypto.createHash('sha256').update(`owntube-pin:${accessPin}`).digest('hex');
     const attempts = new Map();
-    const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    const isLocal = isLocalRequest;
     const hasToken = (req) => {
       const m = (req.headers.cookie || '').match(/(?:^|;\s*)owntube_pin=([a-f0-9]{64})/);
       return Boolean(m) && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(token));
@@ -116,6 +130,15 @@ export async function createApp(options = {}) {
       res.status(401).type('html').send(pinPage());
     });
   }
+
+  // ---------- accounts: setup, login, and who may do what ----------
+  installAuth(app, {
+    accounts,
+    family,
+    setupCode,
+    cookieSecure: options.cookieSecure ?? process.env.COOKIE_SECURE === 'true',
+    log: options.log || console,
+  });
 
   // The import route takes bigger bodies than the rest of the API.
   const jsonSmall = express.json({ limit: '1mb' });
@@ -149,8 +172,10 @@ export async function createApp(options = {}) {
     if (!p) throw new HttpError(404, 'That playlist no longer exists.');
     return p;
   };
+  // Uploaded files can be in more than one library (shared or assigned videos):
+  // a file is only deleted when no library uses it any more.
   const removeFile = async (dir, name) => {
-    if (!name) return;
+    if (!name || family.fileInUse(path.basename(name))) return;
     try {
       await fsp.unlink(path.join(dir, path.basename(name)));
     } catch {
@@ -159,12 +184,55 @@ export async function createApp(options = {}) {
   };
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+  // ---------- who may do what ----------
+  // Children add links only: no file uploads, no subtitles files, no backups.
+  app.post('/api/videos/upload', noChildUploads);
+  app.post('/api/videos/:id/subtitles', noChildUploads);
+  app.use(['/api/export', '/api/import', '/api/admin'], adminOnly);
+  app.use(['/api/reading', '/api/texts', '/api/results', '/api/dictionary'], pageAllowed('reading'));
+
+  // A child working with a video from a playlist someone shared with them
+  // (notes, loops, renaming) gets their own copy of that video first, so their
+  // notes and loops are theirs and the original stays untouched.
+  app.use(
+    '/api/videos/:id',
+    wrap(async (req, res, next) => {
+      if (req.method === 'GET' || req.method === 'DELETE' || req.actor.role === 'admin') return next();
+      const id = req.params.id;
+      if (req.store.data.videos.some((v) => v.id === id)) return next();
+      const shared = family.sharedVideo(req.actor.id, id);
+      if (shared) await req.store.update((data) => adoptShared(req, data, id));
+      next();
+    }),
+  );
+  function adoptShared(req, data, id) {
+    const have = data.videos.find((v) => v.id === id);
+    if (have) return have;
+    const shared = req.actor.role === 'admin' ? null : family.sharedVideo(req.actor.id, id);
+    if (!shared) throw new HttpError(404, 'That video is no longer in your library.');
+    const copy = { ...structuredClone(shared), notes: [], loops: [], addedAt: new Date().toISOString() };
+    data.videos.push(copy);
+    return copy;
+  }
+
   // ---------- library ----------
   app.get('/api/library', (req, res) => {
-    const { texts, results, ...library } = store.data; // reading data has its own route
+    const { texts, results, ...library } = req.store.data; // reading data has its own route
+    const own = new Set(library.videos.map((v) => v.id));
+    const ownLists = new Set(library.playlists.map((p) => p.id));
     res.json({
       ...library,
-      rev: store.rev,
+      // Playlists other family members shared with this account (read-only).
+      shared: family
+        .sharedFor(req.actor.id)
+        .filter((x) => !ownLists.has(x.playlist.id))
+        .map((x) => ({ owner: x.owner, playlist: x.playlist, videos: x.videos.filter((v) => !own.has(v.id)) })),
+      rev: currentRev(),
+      me: publicUser(req.user),
+      actor: publicUser(req.actor),
+      children: req.user.role === 'admin' ? accounts.children.map(publicUser) : [],
+      unread: req.user.role === 'admin' ? family.store.data.notifications.filter((n) => !n.read).length : 0,
+      pageNames: PAGES,
       maxUploadMb,
       lanUrls,
       pinRequired: Boolean(accessPin),
@@ -175,13 +243,13 @@ export async function createApp(options = {}) {
 
   // A tiny check the page uses to notice changes made elsewhere (Telegram, another device).
   app.get('/api/library/rev', (req, res) => {
-    res.set('Cache-Control', 'no-store').json({ rev: store.rev });
+    res.set('Cache-Control', 'no-store').json({ rev: currentRev() });
   });
 
   // ---------- adding YouTube and Facebook videos ----------
   // Shared by the web page and the Telegram import. Each returns
   // { video, existed, warning } or throws an HttpError with a readable message.
-  async function addYouTubeVideo(url, { title: givenTitle, language, dedupe = false } = {}) {
+  async function addYouTubeVideo(store, url, { title: givenTitle, language, dedupe = false } = {}) {
     const parsed = parseYouTubeUrl(url);
     if (!parsed) {
       throw new HttpError(
@@ -229,7 +297,7 @@ export async function createApp(options = {}) {
     });
   }
 
-  async function addFacebookVideo(url, { title, language } = {}) {
+  async function addFacebookVideo(store, url, { title, language } = {}) {
     let parsed = parseFacebookUrl(url);
     if (!parsed) {
       throw new HttpError(400, 'That is not a Facebook link. Paste the link of a public Facebook video or reel.');
@@ -276,7 +344,7 @@ export async function createApp(options = {}) {
   }
 
   /** Finds a playlist by name (ignoring case) or creates it, then appends the video if it isn't there yet. */
-  function addToNamedPlaylist(name, videoId) {
+  function addToNamedPlaylist(store, name, videoId) {
     return store.update((data) => {
       const wanted = cleanTitle(name);
       let p = data.playlists.find((x) => x.name.trim().toLowerCase() === wanted.toLowerCase());
@@ -295,7 +363,8 @@ export async function createApp(options = {}) {
   app.post(
     '/api/videos/youtube',
     wrap(async (req, res) => {
-      const { video, warning } = await addYouTubeVideo(req.body?.url, req.body || {});
+      const { video, warning } = await addYouTubeVideo(req.store, req.body?.url, req.body || {});
+      await family.notify(req.user, 'video', `added the YouTube video “${video.title}”`, { videoId: video.id, source: 'youtube', url: video.url });
       res.status(201).json({ video, warning });
     }),
   );
@@ -319,7 +388,7 @@ export async function createApp(options = {}) {
         if (check.ok) title = title || cleanTitle(check.title || '');
         else warning = check.warning;
       }
-      const video = await store.update((data) => {
+      const video = await req.store.update((data) => {
         const v = {
           id: newId(),
           source: 'drive',
@@ -336,6 +405,7 @@ export async function createApp(options = {}) {
         data.videos.unshift(v);
         return v;
       });
+      await family.notify(req.user, 'video', `added the Google Drive video “${video.title}”`, { videoId: video.id, source: 'drive', url: video.url });
       res.status(201).json({ video, warning });
     }),
   );
@@ -343,7 +413,8 @@ export async function createApp(options = {}) {
   app.post(
     '/api/videos/facebook',
     wrap(async (req, res) => {
-      const { video, existed, warning } = await addFacebookVideo(req.body?.url, req.body || {});
+      const { video, existed, warning } = await addFacebookVideo(req.store, req.body?.url, req.body || {});
+      if (!existed) await family.notify(req.user, 'video', `added the Facebook video “${video.title}”`, { videoId: video.id, source: 'facebook', url: video.url });
       res.status(existed ? 200 : 201).json({ video, warning });
     }),
   );
@@ -408,7 +479,7 @@ export async function createApp(options = {}) {
           await removeFile(dirs.thumbs, thumbFile.filename);
           thumbName = null;
         }
-        const video = await store.update((data) => {
+        const video = await req.store.update((data) => {
           const v = {
             id: newId(),
             source: 'upload',
@@ -441,7 +512,7 @@ export async function createApp(options = {}) {
   app.patch(
     '/api/videos/:id',
     wrap(async (req, res) => {
-      const video = await store.update((data) => {
+      const video = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         if (req.body.title !== undefined) {
           const t = cleanTitle(req.body.title);
@@ -458,7 +529,7 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/videos/:id',
     wrap(async (req, res) => {
-      const removed = await store.update((data) => {
+      const removed = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         data.videos = data.videos.filter((x) => x.id !== v.id);
         for (const p of data.playlists) p.videoIds = p.videoIds.filter((id) => id !== v.id);
@@ -478,7 +549,7 @@ export async function createApp(options = {}) {
       const text = typeof req.body.text === 'string' ? req.body.text.trim().slice(0, MAX_NOTE) : '';
       if (!text) throw new HttpError(400, 'Write something before saving the note.');
       const t = Number(req.body.time);
-      const note = await store.update((data) => {
+      const note = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         const n = { id: newId(), time: Number.isFinite(t) && t >= 0 ? Math.round(t * 10) / 10 : null, text, createdAt: new Date().toISOString() };
         v.notes.push(n);
@@ -492,7 +563,7 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/videos/:id/notes/:noteId',
     wrap(async (req, res) => {
-      await store.update((data) => {
+      await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         v.notes = v.notes.filter((n) => n.id !== req.params.noteId);
       });
@@ -519,7 +590,7 @@ export async function createApp(options = {}) {
           throw new HttpError(422, e.message);
         }
         const storedName = `${newId()}.vtt`;
-        const sub = await store.update(async (data) => {
+        const sub = await req.store.update(async (data) => {
           const v = findVideo(data, req.params.id);
           if (v.source !== 'upload') {
             throw new HttpError(400, 'Subtitle files can only be added to uploaded videos. For YouTube, use the CC button in the player.');
@@ -544,7 +615,7 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/videos/:id/subtitles/:subId',
     wrap(async (req, res) => {
-      const removed = await store.update((data) => {
+      const removed = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         const s = v.subtitles.find((x) => x.id === req.params.subId);
         v.subtitles = v.subtitles.filter((x) => x.id !== req.params.subId);
@@ -568,7 +639,7 @@ export async function createApp(options = {}) {
   app.post(
     '/api/videos/:id/loops',
     wrap(async (req, res) => {
-      const loop = await store.update((data) => {
+      const loop = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         v.loops ||= [];
         if (v.loops.length >= MAX_LOOPS) throw new HttpError(400, `A video can have at most ${MAX_LOOPS} saved loops.`);
@@ -584,7 +655,7 @@ export async function createApp(options = {}) {
   app.patch(
     '/api/videos/:id/loops/:loopId',
     wrap(async (req, res) => {
-      const loop = await store.update((data) => {
+      const loop = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         const l = (v.loops || []).find((x) => x.id === req.params.loopId);
         if (!l) throw new HttpError(404, 'That saved loop no longer exists.');
@@ -599,7 +670,7 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/videos/:id/loops/:loopId',
     wrap(async (req, res) => {
-      await store.update((data) => {
+      await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         v.loops = (v.loops || []).filter((x) => x.id !== req.params.loopId);
       });
@@ -607,26 +678,42 @@ export async function createApp(options = {}) {
     }),
   );
 
-  // ---------- export / import ----------
+  // ---------- export / import (Admin only) ----------
+  // One file with the whole family: the Admin's library at the top (so older
+  // versions of Owntube can still read it) and each child's library in
+  // "family". Passwords are never exported.
   app.get('/api/export', (req, res) => {
     const day = new Date().toISOString().slice(0, 10);
+    const lib = (d) => ({ videos: d.videos, playlists: d.playlists, texts: d.texts, results: d.results });
+    const children = accounts.children.map((u) => ({
+      name: u.name,
+      email: u.email,
+      pages: u.pages,
+      disabled: Boolean(u.disabled),
+      ...lib(family.libraries.get(u.id)?.data || { videos: [], playlists: [], texts: [], results: [] }),
+    }));
     res.set('Content-Disposition', `attachment; filename="owntube-backup-${day}.json"`);
     res.type('application/json').send(
-      JSON.stringify(
-        {
-          app: 'owntube',
-          format: EXPORT_FORMAT,
-          exportedAt: new Date().toISOString(),
-          videos: store.data.videos,
-          playlists: store.data.playlists,
-          texts: store.data.texts,
-          results: store.data.results,
-        },
-        null,
-        2,
-      ),
+      JSON.stringify({ app: 'owntube', format: EXPORT_FORMAT, exportedAt: new Date().toISOString(), ...lib(store.data), family: children }, null, 2),
     );
   });
+
+  /** Merges (or replaces) one library with what was read from an export file. */
+  async function importInto(target, incoming, mode, label) {
+    return target.update(async (data) => {
+      if (mode === 'replace') {
+        // Keep a dated copy of the library being replaced.
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        await fsp.writeFile(path.join(dataDir, `library-before-import-${label}-${stamp}.json`), JSON.stringify(data, null, 2));
+        data.videos = incoming.videos;
+        data.playlists = incoming.playlists;
+        data.texts = incoming.texts;
+        data.results = incoming.results;
+        return { videosAdded: incoming.videos.length, playlistsAdded: incoming.playlists.length, notesAdded: 0, loopsAdded: 0, textsAdded: incoming.texts.length, resultsAdded: incoming.results.length };
+      }
+      return mergeLibrary(data, incoming);
+    });
+  }
 
   app.post(
     '/api/import',
@@ -639,34 +726,108 @@ export async function createApp(options = {}) {
       } catch (e) {
         throw new HttpError(400, e.message);
       }
-      const summary = await store.update(async (data) => {
-        if (mode === 'replace') {
-          // Keep a dated copy of the library being replaced.
-          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-          await fsp.writeFile(path.join(dataDir, `library-before-import-${stamp}.json`), JSON.stringify(data, null, 2));
-          data.videos = incoming.videos;
-          data.playlists = incoming.playlists;
-          data.texts = incoming.texts;
-          data.results = incoming.results;
-          return { videosAdded: incoming.videos.length, playlistsAdded: incoming.playlists.length, notesAdded: 0, loopsAdded: 0, textsAdded: incoming.texts.length, resultsAdded: incoming.results.length };
-        }
-        return mergeLibrary(data, incoming);
-      });
+      // The top of the file goes into the library you are looking at (normally your own).
+      const summary = await importInto(req.store, incoming, mode, req.actor.id);
+      // Children in the file go to the account with the same email. Missing
+      // accounts are created turned off: set a password in Admin to use them.
+      const children = { matched: 0, created: 0 };
+      for (const c of incoming.family) {
+        let u = accounts.byEmail(c.email);
+        if (u?.role === 'admin') continue;
+        if (!u) {
+          u = await accounts.createChild({ name: c.name, email: c.email, password: crypto.randomBytes(24).toString('base64url'), pages: c.pages });
+          await accounts.updateUser(u.id, { disabled: true });
+          children.created += 1;
+        } else children.matched += 1;
+        const s = await importInto(await family.libraryFor(u.id), c, mode, u.id);
+        for (const k of Object.keys(summary)) summary[k] += s[k] || 0;
+      }
       // Uploaded files are not inside the export: report entries whose file isn't in data/uploads.
       let missingFiles = 0;
-      for (const v of store.data.videos) {
-        if (v.source !== 'upload') continue;
-        try {
-          await fsp.access(path.join(dirs.uploads, path.basename(v.file.storedName)));
-        } catch {
-          missingFiles += 1;
+      for (const { store: lib } of await family.all()) {
+        for (const v of lib.data.videos) {
+          if (v.source !== 'upload') continue;
+          try {
+            await fsp.access(path.join(dirs.uploads, path.basename(v.file.storedName)));
+          } catch {
+            missingFiles += 1;
+          }
         }
       }
-      res.json({ mode, ...summary, skipped: incoming.rejected, missingFiles });
+      res.json({ mode, ...summary, skipped: incoming.rejected, missingFiles, children });
     }),
   );
 
-  // ---------- French reading texts, quizzes and dictation ----------
+  // ---------- accounts: your own password ----------
+  app.post(
+    '/api/me/password',
+    wrap(async (req, res) => {
+      const { current, password } = req.body || {};
+      const ok = await accounts.authenticate(req.user.email, current).catch(() => null);
+      if (!ok) throw new HttpError(400, 'Your current password is not right.');
+      await accounts.updateUser(req.user.id, { password });
+      // Changing the password logs out everywhere, so log this browser back in.
+      const token = await accounts.createSession(req.user.id);
+      const secure = (options.cookieSecure ?? process.env.COOKIE_SECURE === 'true') || req.secure ? '; Secure' : '';
+      res.append('Set-Cookie', `owntube_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}`);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---------- Admin portal: children's accounts, pages, notifications ----------
+  const summaryOf = (u) => {
+    const lib = u.role === 'admin' ? store : family.libraries.get(u.id);
+    const d = lib?.data || { videos: [], playlists: [], texts: [] };
+    return {
+      ...publicUser(u),
+      videos: d.videos.length,
+      texts: d.texts.length,
+      playlists: d.playlists.map((p) => ({ id: p.id, name: p.name, count: p.videoIds.length, shared: Boolean(p.shared) })),
+    };
+  };
+
+  app.get('/api/admin/family', (req, res) => {
+    const { notifications } = family.store.data;
+    res.set('Cache-Control', 'no-store').json({
+      users: [accounts.admin, ...accounts.children].filter(Boolean).map(summaryOf),
+      pageNames: PAGES,
+      notifications: notifications.slice(0, 200),
+      unread: notifications.filter((n) => !n.read).length,
+    });
+  });
+
+  app.post(
+    '/api/admin/users',
+    wrap(async (req, res) => {
+      const u = await accounts.createChild(req.body || {});
+      await family.libraryFor(u.id);
+      res.status(201).json({ user: summaryOf(u) });
+    }),
+  );
+
+  app.patch(
+    '/api/admin/users/:id',
+    wrap(async (req, res) => {
+      const b = req.body || {};
+      const changes = {};
+      for (const k of ['name', 'email', 'pages', 'disabled', 'password']) if (b[k] !== undefined) changes[k] = b[k];
+      const u = await accounts.updateUser(req.params.id, changes);
+      res.json({ user: summaryOf(u) });
+    }),
+  );
+
+  app.post(
+    '/api/admin/notifications/read',
+    wrap(async (req, res) => {
+      const ids = Array.isArray(req.body?.ids) ? new Set(req.body.ids) : null;
+      await family.store.update((d) => {
+        for (const n of d.notifications) if (!ids || ids.has(n.id)) n.read = true;
+      });
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---------- reading texts, quizzes and dictation ----------
   const readingOpts = { fetcher: fetcher || undefined, lookup: options.lookup };
   const readingWrap = (fn) =>
     wrap(async (req, res, next) => {
@@ -685,7 +846,7 @@ export async function createApp(options = {}) {
   const wordCache = new Map();
 
   app.get('/api/reading', (req, res) => {
-    res.set('Cache-Control', 'no-store').json({ texts: store.data.texts, results: store.data.results, wikis: Object.fromEntries(Object.entries(WIKIS).map(([k, w]) => [k, w.name])) });
+    res.set('Cache-Control', 'no-store').json({ texts: req.store.data.texts, results: req.store.data.results, wikis: Object.fromEntries(Object.entries(WIKIS).map(([k, w]) => [k, w.name])) });
   });
 
   app.post(
@@ -730,10 +891,11 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const clean = cleanText({ ...req.body, id: undefined, createdAt: undefined, dictationPos: 0 });
       if (!clean) throw new HttpError(400, 'Paste or fetch some text first.');
-      const text = await store.update((data) => {
+      const text = await req.store.update((data) => {
         data.texts.unshift(clean);
         return clean;
       });
+      await family.notify(req.user, 'text', `added the reading text “${text.title}”`, { textId: text.id });
       res.status(201).json({ text });
     }),
   );
@@ -741,7 +903,7 @@ export async function createApp(options = {}) {
   app.patch(
     '/api/texts/:id',
     wrap(async (req, res) => {
-      const text = await store.update((data) => {
+      const text = await req.store.update((data) => {
         const t = findText(data, req.params.id);
         const merged = cleanText({ ...t, ...req.body, id: t.id, createdAt: t.createdAt });
         if (!merged) throw new HttpError(400, 'The text cannot be empty.');
@@ -756,7 +918,7 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/texts/:id',
     wrap(async (req, res) => {
-      await store.update((data) => {
+      await req.store.update((data) => {
         findText(data, req.params.id);
         data.texts = data.texts.filter((t) => t.id !== req.params.id);
         // Scores stay (they count towards your level totals) but lose the link.
@@ -771,7 +933,7 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const clean = cleanResult({ ...req.body, id: undefined, date: undefined });
       if (!clean) throw new HttpError(400, 'That result could not be saved.');
-      const result = await store.update((data) => {
+      const result = await req.store.update((data) => {
         const t = clean.textId ? data.texts.find((x) => x.id === clean.textId) : null;
         if (t && !clean.level) clean.level = t.level;
         data.results.push(clean);
@@ -788,11 +950,12 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const name = cleanTitle(req.body?.name);
       if (!name) throw new HttpError(400, 'Give the playlist a name.');
-      const playlist = await store.update((data) => {
+      const playlist = await req.store.update((data) => {
         const p = { id: newId(), name, videoIds: [], skipped: [], createdAt: new Date().toISOString() };
         data.playlists.push(p);
         return p;
       });
+      await family.notify(req.user, 'playlist', `created the playlist “${playlist.name}”`, { playlistId: playlist.id });
       res.status(201).json({ playlist });
     }),
   );
@@ -800,12 +963,16 @@ export async function createApp(options = {}) {
   app.patch(
     '/api/playlists/:id',
     wrap(async (req, res) => {
-      const playlist = await store.update((data) => {
+      const playlist = await req.store.update((data) => {
         const p = findPlaylist(data, req.params.id);
         if (req.body.name !== undefined) {
           const name = cleanTitle(req.body.name);
           if (!name) throw new HttpError(400, 'The playlist name cannot be empty.');
           p.name = name;
+        }
+        if (req.body.shared !== undefined) {
+          if (req.user.role !== 'admin') throw new HttpError(403, 'Only the parent (Admin) can choose who sees a playlist.');
+          p.shared = Boolean(req.body.shared);
         }
         if (req.body.videoIds !== undefined) {
           const ids = req.body.videoIds;
@@ -827,11 +994,11 @@ export async function createApp(options = {}) {
     '/api/playlists/:id/videos',
     wrap(async (req, res) => {
       const ids = Array.isArray(req.body?.videoIds) ? req.body.videoIds : [req.body?.videoId];
-      const result = await store.update((data) => {
+      const result = await req.store.update((data) => {
         const p = findPlaylist(data, req.params.id);
         let added = 0;
         for (const id of ids) {
-          findVideo(data, id);
+          adoptShared(req, data, id);
           if (!p.videoIds.includes(id)) {
             p.videoIds.push(id);
             added += 1;
@@ -846,7 +1013,7 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/playlists/:id/videos/:videoId',
     wrap(async (req, res) => {
-      const playlist = await store.update((data) => {
+      const playlist = await req.store.update((data) => {
         const p = findPlaylist(data, req.params.id);
         p.videoIds = p.videoIds.filter((id) => id !== req.params.videoId);
         // Remember the skip, so a later "Check YouTube for new videos" doesn't add it back.
@@ -861,7 +1028,7 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/playlists/:id',
     wrap(async (req, res) => {
-      await store.update((data) => {
+      await req.store.update((data) => {
         findPlaylist(data, req.params.id);
         data.playlists = data.playlists.filter((p) => p.id !== req.params.id);
       });
@@ -919,7 +1086,7 @@ export async function createApp(options = {}) {
       );
       const skip = (Array.isArray(req.body.skip) ? req.body.skip : []).filter((x) => /^[A-Za-z0-9_-]{11}$/.test(x));
       const language = cleanLang(req.body.language);
-      const result = await store.update((data) => {
+      const result = await req.store.update((data) => {
         let p;
         if (playlistId) {
           p = findPlaylist(data, playlistId);
@@ -966,6 +1133,7 @@ export async function createApp(options = {}) {
         data.videos.unshift(...newVideos);
         return { playlist: p, added, created: newVideos.length };
       });
+      if (result.added) await family.notify(req.user, 'playlist', `imported ${result.added} video(s) from YouTube into “${result.playlist.name}”`, { playlistId: result.playlist.id });
       res.json(result);
     }),
   );
@@ -977,6 +1145,7 @@ export async function createApp(options = {}) {
     if (err.status === 404 && req.path.startsWith('/media/')) {
       return res.status(404).send('File not found. It may have been deleted from the data folder.');
     }
+    if (err instanceof AccountError) return res.status(err.status).json({ error: err.message });
     const status = err.status || err.statusCode || 500;
     if (status >= 500) console.error(err);
     res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server. Check the terminal for details.' : err.message });
@@ -992,14 +1161,14 @@ export async function createApp(options = {}) {
       stateFile: path.join(dataDir, 'telegram.json'),
       fetcher: options.telegramFetcher,
       importLink: async (kind, url) => {
-        const r = kind === 'youtube' ? await addYouTubeVideo(url, { dedupe: true }) : await addFacebookVideo(url);
-        const pl = await addToNamedPlaylist(telegramSettings.playlist, r.video.id);
+        const r = kind === 'youtube' ? await addYouTubeVideo(store, url, { dedupe: true }) : await addFacebookVideo(store, url);
+        const pl = await addToNamedPlaylist(store, telegramSettings.playlist, r.video.id);
         return { title: r.video.title, videoId: r.video.id, existed: r.existed, addedToPlaylist: pl.added };
       },
     });
   }
 
-  return { app, store, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, accounts, family, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */
@@ -1048,11 +1217,16 @@ if (isMain) {
     console.error('ACCESS_PIN is still the example value. Choose your own PIN in the .env file, then start Owntube again.');
     process.exit(1);
   }
-  const { app, dataDir, maxUploadMb, telegram, telegramSettings } = await createApp({ lanUrls });
+  const { app, dataDir, maxUploadMb, telegram, telegramSettings, accounts, setupCode } = await createApp({ lanUrls });
   const server = app.listen(port, host, (err) => {
     if (err) return; // reported by the 'error' handler below
     console.log(docker ? 'Owntube is running in Docker.' : `Owntube is running at http://localhost:${port}`);
     console.log(`Data folder: ${dataDir}  (upload limit ${maxUploadMb} MB)`);
+    if (!accounts.hasAdmin()) {
+      console.log('');
+      console.log('First run: open Owntube in your browser and create the Admin (parent) account.');
+      console.log(`If you set it up from another device (phone, or a server you reach over the internet), enter this setup code: ${setupCode}`);
+    }
     if (shared) {
       console.log('');
       console.log('Phone / iPad access is ON. On a device connected to the same Wi-Fi, open:');

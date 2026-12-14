@@ -1,11 +1,12 @@
 // Owntube front end: routing, sidebar, library grid, playlist editor and settings.
 import { layoutSwitch } from './layout.js';
-import { api } from './api.js';
-import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges } from './state.js';
+import { api, setViewingAs } from './api.js';
+import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, isAdmin, isChild, viewingChild, canSee } from './state.js';
 import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
 import { initAddDialog, openAddDialog, importPlaylistDialog } from './add.js';
 import { renderWatch } from './watch.js';
 import { renderReading, leaveReading, readingRouteOf } from './reading.js';
+import { renderFamily } from './family.js';
 
 const main = document.getElementById('view');
 // The watch page lives in its own box so it can keep playing (as a mini player)
@@ -26,6 +27,7 @@ function parseRoute() {
   if (parts[0] === 'playlist' && parts[1]) return { name: 'playlist', id: parts[1] };
   if (parts[0] === 'watch' && parts[1]) return { name: 'watch', id: parts[1], list: params.get('list') };
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'admin') return { name: 'admin' };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
@@ -86,7 +88,11 @@ function render({ keepScroll = false } = {}) {
     if (watching.keepsPlaying()) watching.background();
     else closeWatch();
   }
-  if (route.name === 'playlist') renderPlaylist(route.id);
+  const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading' }[route.name];
+  if (route.name === 'admin' && !isAdmin()) renderOff('This page is only for the parent.');
+  else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
+  else if (route.name === 'admin') renderFamily(view);
+  else if (route.name === 'playlist') renderPlaylist(route.id);
   else if (route.name === 'settings') renderSettings();
   else if (route.name === 'reading') {
     readingShown = location.hash;
@@ -94,6 +100,17 @@ function render({ keepScroll = false } = {}) {
   }
   else renderLibrary();
   if (keepScroll) window.scrollTo(0, scroll);
+}
+
+/** Shown instead of a page the parent turned off. Links to the pages that are on. */
+function renderOff(message) {
+  const links = [
+    canSee('library') ? h('a', { class: 'btn', href: '#/library' }, 'Library') : null,
+    canSee('reading') ? h('a', { class: 'btn', href: '#/reading' }, 'Reading') : null,
+  ].filter(Boolean);
+  const firstList = canSee('playlists') && (state.playlists[0] || state.sharedPlaylists[0]);
+  if (firstList) links.push(h('a', { class: 'btn', href: `#/playlist/${firstList.id}` }, 'Playlists'));
+  view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, 'Not available'), h('p', {}, message), links.length ? h('div', { class: 'controls', style: 'justify-content:center' }, links) : null));
 }
 
 window.addEventListener('hashchange', () => {
@@ -108,6 +125,37 @@ function renderSidebar(route) {
   document.querySelector('[data-nav="library"]').classList.toggle('active', route.name === 'library');
   document.querySelector('[data-nav="settings"]').classList.toggle('active', route.name === 'settings');
   document.querySelector('[data-nav="reading"]').classList.toggle('active', route.name === 'reading');
+  const adminLink = document.querySelector('[data-nav="admin"]');
+  adminLink.hidden = !isAdmin();
+  adminLink.classList.toggle('active', route.name === 'admin');
+  const unread = document.getElementById('admin-unread');
+  unread.hidden = !state.unread;
+  unread.textContent = state.unread ? String(state.unread) : '';
+  for (const el of document.querySelectorAll('[data-page]')) el.hidden = !canSee(el.dataset.page);
+  document.getElementById('settings-label').textContent = isAdmin() ? 'Settings & backup' : 'Settings';
+  document.getElementById('account-name').textContent = state.me ? `${state.me.name}${isAdmin() ? ' (parent)' : ''}` : '';
+  document.getElementById('add-video-btn').hidden = Boolean(state.me) && !canSee('library') && !canSee('playlists');
+  const banner = document.getElementById('viewing-banner');
+  banner.hidden = !viewingChild();
+  if (viewingChild()) {
+    banner.replaceChildren(
+      h('span', {}, 'Viewing ', h('b', {}, `${state.actor.name}’s`), ' library'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => viewAs('') }, '← Back to mine'),
+    );
+  }
+  const sharedNav = document.getElementById('shared-nav');
+  sharedNav.replaceChildren(
+    ...(state.sharedPlaylists.length ? [h('div', { class: 'nav-heading' }, h('span', {}, 'Shared with you'))] : []),
+    ...state.sharedPlaylists.map((p) =>
+      h(
+        'a',
+        { class: `nav-item${(route.name === 'playlist' && route.id === p.id) || route.list === p.id ? ' active' : ''}`, href: `#/playlist/${p.id}`, title: `${p.name} (from ${p.owner.name})` },
+        h('span', { 'aria-hidden': 'true' }, '⇄'),
+        h('span', { style: 'overflow:hidden;text-overflow:ellipsis' }, p.name),
+        h('span', { class: 'nav-shared-owner' }, p.owner.name),
+      ),
+    ),
+  );
   const nav = document.getElementById('playlist-nav');
   nav.replaceChildren(
     ...state.playlists.map((p) =>
@@ -123,8 +171,19 @@ function renderSidebar(route) {
   if (!state.playlists.length) nav.append(h('p', { class: 'nav-empty' }, 'No playlists yet.'));
 }
 
+/** The Admin opens a child's library (or '' for their own). */
+export async function viewAs(userId) {
+  setViewingAs(userId);
+  try {
+    await refresh();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+  location.hash = '#/library';
+}
+
 async function newPlaylist(videoIds = []) {
-  const values = await formDialog({ title: 'New playlist', fields: [{ name: 'name', label: 'Name', placeholder: 'e.g. French – listening practice', required: true }], submit: 'Create' });
+  const values = await formDialog({ title: 'New playlist', fields: [{ name: 'name', label: 'Name', placeholder: 'e.g. Listening practice', required: true }], submit: 'Create' });
   if (!values?.name?.trim()) return null;
   try {
     const { playlist } = await api.createPlaylist(values.name.trim());
@@ -158,7 +217,7 @@ function renderLibrary() {
   const header = h(
     'div',
     { class: 'page-header' },
-    h('h1', {}, 'Library'),
+    h('h1', {}, viewingChild() ? `${state.actor.name}’s library` : 'Library'),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by source' }, chip('all', 'All'), chip('youtube', 'YouTube'), chip('drive', 'Google Drive'), chip('facebook', 'Facebook'), chip('upload', 'Uploaded')),
     langs.length
       ? h(
@@ -178,12 +237,13 @@ function renderLibrary() {
       h(
         'div',
         { class: 'empty' },
-        h('h2', {}, 'Your library is empty'),
-        h('p', {}, 'Paste a YouTube, Google Drive or Facebook link, import a YouTube playlist, or upload a video from your computer.'),
+        h('h2', {}, viewingChild() ? `${state.actor.name}’s library is empty` : 'Your library is empty'),
+        h('p', {}, isChild() ? 'Paste a YouTube, Google Drive or Facebook link, or import a YouTube playlist.' : 'Paste a YouTube, Google Drive or Facebook link, import a YouTube playlist, or upload a video from your computer.'),
         h('div', { class: 'controls', style: 'justify-content:center' },
           h('button', { class: 'btn primary', type: 'button', onclick: () => openAddDialog() }, '＋ Add a link'),
-          h('button', { class: 'btn', type: 'button', onclick: () => openAddDialog({ tab: 'upload' }) }, '⬆ Upload a file'),
+          isChild() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openAddDialog({ tab: 'upload' }) }, '⬆ Upload a file'),
         ),
+        state.sharedPlaylists.length ? h('p', { class: 'shared-note' }, 'Playlists shared with you are listed under “Shared with you”.') : null,
       ),
     );
     return;
@@ -326,6 +386,7 @@ function renderPlaylist(id) {
     return;
   }
   const videos = p.videoIds.map(videoById).filter(Boolean);
+  if (p.readonly) return renderSharedPlaylist(p, videos);
 
   const nameInput = h('input', {
     class: 'playlist-name',
@@ -352,6 +413,7 @@ function renderPlaylist(id) {
     h('button', { class: 'btn', type: 'button', onclick: () => pickVideosDialog(p) }, '＋ Add from library'),
     h('button', { class: 'btn', type: 'button', onclick: () => openAddDialog({ playlistId: p.id }) }, '＋ New video'),
     h('button', { class: 'btn danger', type: 'button', onclick: () => deletePlaylist(p) }, 'Delete playlist'),
+    isAdmin() ? shareSwitch(p) : null,
     h('p', { class: 'sub' }, `${videos.length} video${videos.length === 1 ? '' : 's'} · drag ⠿ to reorder`),
   );
 
@@ -424,6 +486,53 @@ function renderPlaylist(id) {
       },
     });
   }
+}
+
+/** Admin only: may the (other) children see this playlist? */
+function shareSwitch(p) {
+  const box = h('input', {
+    type: 'checkbox',
+    checked: Boolean(p.shared),
+    onchange: async (e) => {
+      try {
+        await api.updatePlaylist(p.id, { shared: e.target.checked });
+        toast(e.target.checked ? 'Shared: the children can see this playlist.' : 'This playlist is private again.');
+        await refresh();
+      } catch (err) {
+        e.target.checked = !e.target.checked;
+        toast(err.message, 'error');
+      }
+    },
+  });
+  return h('label', { class: 'switch', title: 'Shared playlists are read-only for the others' }, box, h('span', {}, viewingChild() ? `Brothers and sisters of ${state.actor.name} can see it` : 'Children can see it'));
+}
+
+/** A playlist someone else shared: play it, nothing to edit. */
+function renderSharedPlaylist(p, videos) {
+  view.replaceChildren(
+    h(
+      'div',
+      { class: 'page-header' },
+      h('h1', {}, p.name),
+      h('a', { class: `btn primary${videos.length ? '' : ' disabled'}`, href: videos.length ? `#/watch/${videos[0].id}?list=${p.id}` : null, 'aria-disabled': videos.length ? null : 'true' }, '▶ Play all'),
+      h('p', { class: 'sub' }, `Shared by ${p.owner.name} · ${videos.length} video${videos.length === 1 ? '' : 's'} · notes and loops you add are saved in your own library`),
+    ),
+    videos.length
+      ? h(
+          'ol',
+          { class: 'rows readonly' },
+          videos.map((v, i) =>
+            h(
+              'li',
+              { class: 'row' },
+              h('span', { class: 'index' }, String(i + 1)),
+              thumbnail(v, { badge: false, tag: 'a', href: `#/watch/${v.id}?list=${p.id}`, 'aria-label': `Play ${v.title}` }),
+              h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, v.title), h('div', { class: 'card-meta' }, sourceBadge(v.source), v.language ? h('span', { class: 'lang' }, v.language) : null)),
+            ),
+          ),
+        )
+      : h('div', { class: 'empty' }, h('h2', {}, 'This playlist is empty')),
+  );
 }
 
 async function removeFromPlaylist(p, v) {
@@ -529,8 +638,9 @@ function renderSettings() {
       const r = await api.importData(data, mode);
       const parts =
         mode === 'replace'
-          ? [`Library replaced: ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.textsAdded || 0} reading texts.`]
+          ? [`Libraries replaced: ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.textsAdded || 0} reading texts.`]
           : [`Added ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.notesAdded} notes, ${r.loopsAdded} saved loops, ${r.textsAdded || 0} reading texts and ${r.resultsAdded || 0} scores. Nothing was deleted.`];
+      if (r.children?.created) parts.push(`${r.children.created} child account(s) were created, turned off: set a password for each on the Family page and turn them on.`);
       if (r.skipped) parts.push(`${r.skipped} entries in the file were not valid and were skipped.`);
       if (r.missingFiles) parts.push(`${r.missingFiles} uploaded video(s) have no file in data/uploads yet: copy the uploads folder from the old computer to play them.`);
       lastImport = parts.join(' ');
@@ -546,17 +656,33 @@ function renderSettings() {
 
   const uploads = state.videos.filter((v) => v.source === 'upload');
   const lan = state.lanUrls || [];
+  const layoutPanel = h('section', { class: 'panel' }, h('h2', {}, 'Page layout'), h('p', { class: 'muted' }, 'Auto chooses from your screen size. Pick Desktop, iPad or Mobile to force that layout in this browser.'), layoutSwitch());
+  if (!isAdmin() || viewingChild()) {
+    view.replaceChildren(
+      h('div', { class: 'page-header' }, h('h1', {}, 'Settings')),
+      h(
+        'div',
+        { class: 'settings' },
+        layoutPanel,
+        viewingChild()
+          ? h('section', { class: 'panel' }, h('h2', {}, 'Backup'), h('p', {}, 'Export and import are on your own Settings page. One export file holds the whole family.'), h('button', { class: 'btn', type: 'button', onclick: () => viewAs('').then(() => (location.hash = '#/settings')) }, '← Back to my settings'))
+          : passwordPanel(),
+      ),
+    );
+    return;
+  }
   view.replaceChildren(
     h('div', { class: 'page-header' }, h('h1', {}, 'Settings & backup')),
     h(
       'div',
       { class: 'settings' },
-      h('section', { class: 'panel' }, h('h2', {}, 'Page layout'), h('p', { class: 'muted' }, 'Auto chooses from your screen size. Pick Desktop, iPad or Mobile to force that layout in this browser.'), layoutSwitch()),
+      layoutPanel,
+      passwordPanel(),
       h(
         'section',
         { class: 'panel' },
         h('h2', {}, 'Export'),
-        h('p', {}, `Download one file with your ${state.videos.length} videos, ${state.playlists.length} playlists, notes, saved loops, French reading texts and scores.`),
+        h('p', {}, `Download one file with your ${state.videos.length} videos, ${state.playlists.length} playlists, notes, saved loops, reading texts and scores, and the same for each child’s account (${state.children?.length || 0}). Passwords are not included.`),
         h('p', { class: 'muted' }, uploads.length ? `Your ${uploads.length} uploaded video file(s) are not inside this file. To move them too, copy the folder data/uploads (and data/thumbnails, data/subtitles).` : 'Uploaded video files are not inside this file; copy data/uploads for those.'),
         h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/export', download: '' }, '⬇ Export data')),
       ),
@@ -605,6 +731,40 @@ function renderSettings() {
               h('p', { class: 'muted' }, 'Set TELEGRAM_BOT_TOKEN and TELEGRAM_USER_ID before starting Owntube. The README, “Telegram import”, has the steps.'),
             ],
       ),
+    ),
+  );
+}
+
+/** Change your own password. */
+function passwordPanel() {
+  const current = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const next = h('input', { type: 'password', autocomplete: 'new-password', minlength: 8, required: true });
+  const again = h('input', { type: 'password', autocomplete: 'new-password', minlength: 8, required: true });
+  return h(
+    'section',
+    { class: 'panel' },
+    h('h2', {}, 'Your account'),
+    h('p', {}, `Logged in as ${state.me?.name} (${state.me?.email}).`),
+    h(
+      'form',
+      {
+        class: 'import-form',
+        onsubmit: async (e) => {
+          e.preventDefault();
+          if (next.value !== again.value) return toast('The two new passwords are not the same.', 'error');
+          try {
+            await api.changePassword(current.value, next.value);
+            e.target.reset();
+            toast('Password changed. Other devices need to log in again.');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        },
+      },
+      h('label', { class: 'field' }, h('span', {}, 'Current password'), current),
+      h('label', { class: 'field' }, h('span', {}, 'New password (at least 8 characters)'), next),
+      h('label', { class: 'field' }, h('span', {}, 'New password again'), again),
+      h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'submit' }, 'Change password')),
     ),
   );
 }

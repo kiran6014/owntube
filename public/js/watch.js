@@ -624,7 +624,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
 
   // ---------- subtitles manager (uploads) ----------
   let subsPanel = null;
-  if (video.source === 'upload') {
+  if (video.source === 'upload' && state.me?.role !== 'child') { // children can't upload files
     const fileInput = h('input', { type: 'file', accept: '.srt,.vtt', 'aria-label': 'Subtitle file' });
     const list = h(
       'ul',
@@ -659,7 +659,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     subsPanel = h(
       'section',
       { class: 'panel', 'aria-label': 'Subtitle files' },
-      h('h2', {}, 'Subtitle files ', h('span', { class: 'muted' }, '· .srt or .vtt, e.g. French and English')),
+      h('h2', {}, 'Subtitle files ', h('span', { class: 'muted' }, '· .srt or .vtt, one per language')),
       video.subtitles.length ? list : h('p', { class: 'muted' }, 'No subtitles yet. Add a .srt or .vtt file that matches this video.'),
       h(
         'form',

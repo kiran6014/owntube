@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
+import { loginAsAdmin } from './helpers.js';
 import { htmlToText, readUrl, wikiFromUrl } from '../lib/reading.js';
 import { gradeDictation, gradeSentence, splitSentences, makeQuiz, guessLevel } from '../public/js/grade.js';
 import { readExport, mergeLibrary } from '../lib/backup.js';
@@ -72,6 +73,7 @@ before(async () => {
     server = app.listen(0, '127.0.0.1', resolve);
   });
   base = `http://127.0.0.1:${server.address().port}`;
+  await loginAsAdmin(base);
 });
 after(async () => {
   server.close();
@@ -178,7 +180,7 @@ test('texts: add, edit, keep words, save scores, delete; library stays light', a
 
   // export includes the reading data; import into an empty library brings it back
   const exp = await call('GET', '/api/export');
-  assert.equal(exp.body.format, 2);
+  assert.equal(exp.body.format, 3);
   assert.equal(exp.body.texts.length, 2);
   const incoming = readExport(exp.body);
   const empty = { videos: [], playlists: [], texts: [], results: [] };
