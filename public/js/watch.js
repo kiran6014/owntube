@@ -299,9 +299,58 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       h('button', { class: 'btn small', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
       h('button', { class: 'btn small', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
       h('button', { class: 'btn small primary', type: 'button', title: 'Save the current A-B as a loop (L)', onclick: () => saveLoop() }, '＋ Save A-B'),
+      video.source === 'drive' ? null : h('button', { class: 'btn small', type: 'button', title: 'One loop per sentence, from subtitles or a transcript', onclick: () => autoLoopsDialog() }, '⚡ Auto loops'),
     ),
     loopsList,
   );
+  /** One loop per sentence from a subtitle file or a pasted transcript with times. */
+  async function autoLoopsDialog() {
+    const text = h('textarea', { rows: 8, spellcheck: 'false', placeholder: '0:01\nBonjour à tous.\n0:04\nAujourd’hui on parle de…\n\n(or paste the contents of a .srt / .vtt file)' });
+    const file = h('input', { type: 'file', accept: '.srt,.vtt,.txt,text/vtt,text/plain', 'aria-label': 'Subtitle or transcript file' });
+    file.addEventListener('change', async () => {
+      const f = file.files[0];
+      if (!f) return;
+      if (f.size > 2 * 1024 * 1024) return toast('That file is too big for subtitles (over 2 MB).', 'error');
+      text.value = await f.text();
+    });
+    const subs = video.subtitles || [];
+    const pick = subs.length
+      ? h('select', { 'aria-label': 'Use a subtitle file of this video' }, h('option', { value: '' }, 'Pasted text or chosen file'), subs.map((x) => h('option', { value: x.id }, `Subtitles: ${x.label}`)))
+      : null;
+    const replace = h('input', { type: 'checkbox', checked: video.loops.some((l) => l.auto) });
+    const choice = await openModal((close) =>
+      h(
+        'form',
+        { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ text: text.value, subtitleId: pick?.value || '', replace: replace.checked }); } },
+        h('header', { class: 'dialog-header' }, h('h2', {}, 'Auto loops: one per sentence'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
+        pick ? h('label', { class: 'field' }, h('span', {}, 'From'), pick) : null,
+        h('label', { class: 'field' }, h('span', {}, 'A .srt or .vtt file, or a transcript as text'), file),
+        text,
+        h(
+          'details',
+          { class: 'help' },
+          h('summary', {}, 'Where to get a transcript'),
+          h('ol', {},
+            h('li', {}, 'YouTube: under the video, open the description (…more), press ', h('b', {}, 'Show transcript'), ', select the whole transcript with the mouse, copy, and paste it here. The lines with times (0:05) are used; nothing is downloaded from YouTube.'),
+            h('li', {}, 'Your own videos: use the .srt or .vtt subtitle file (or one you added to this video).'),
+            h('li', {}, 'Short lines are joined until the sentence ends (. ? !), so each loop is one sentence.'),
+          ),
+        ),
+        h('label', { class: 'switch' }, replace, h('span', {}, 'Replace the auto loops made before (your own loops stay)')),
+        h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, 'Make loops')),
+      ),
+    );
+    if (!choice) return;
+    try {
+      const r = await api.autoLoops(video.id, { ...choice, duration: player?.getDuration?.() || null });
+      video.loops = r.loops;
+      renderLoops();
+      toast(`${r.added} loop(s) made from ${r.found} sentence(s).${r.full ? ' The video has reached the limit of saved loops.' : ''}`);
+      refresh().catch(() => {});
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
   function renderLoops() {
     loopsList.replaceChildren(
       ...video.loops.map((l, i) =>
