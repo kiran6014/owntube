@@ -245,6 +245,7 @@ Owntube can run on a rented server so the family can use it from anywhere, at an
 - `deploy/caddy/`: a shared [Caddy](https://caddyserver.com/) reverse proxy (its own Docker Compose stack) that gets and renews HTTPS certificates. Each app is one small file in `sites/`.
 - `docker-compose.vps.yml`: Owntube's server settings, switched on with `COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml` in `.env`. Owntube then opens no port on the server; only Caddy reaches it, over a private Docker network called `web`.
 - `deploy/backup/backup-app.sh`: a nightly dated copy of an app's data folder, keeping the last 14 days (unchanged files are stored once).
+- `deploy/auto/owntube-deploy.sh` and `.github/workflows/deploy.yml`: automatic deploy after each merge into `main` (backup, update, restart, health check, rollback if it fails). Setup is step 17 of the guide.
 
 Behind the proxy:
 
@@ -664,6 +665,13 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-15: automatic deploy to the server after a merge
+
+- **GitHub Actions** (`.github/workflows/deploy.yml`): every pull request runs the tests. A push to `main` (a merge) runs the tests and then deploys to the server over SSH, with a deploy-only key and a pinned host key, both kept as GitHub secrets (`VPS_HOST`, `VPS_HOST_KEY`, `VPS_DEPLOY_KEY`). Without the secrets the deploy step is skipped. **Run workflow** on the Actions page deploys by hand.
+- **`deploy/auto/owntube-deploy.sh`**, installed on the server as `/usr/local/bin/owntube-deploy`: backs up `data/`, `git pull --ff-only`, `docker compose up -d --build`, checks `/healthz` through Caddy, and goes back to the previous commit if the check fails. One deploy at a time; log in `~/owntube-deploy.log`.
+- **`GET /healthz`** answers `ok` without the PIN or a login (nothing else is shown).
+- Setup, step by step: [docs/deploy-vps.md](docs/deploy-vps.md), step 17.
 
 ### 2026-12-15: assign from the child's library, minutes a day, tidier Dashboard
 
