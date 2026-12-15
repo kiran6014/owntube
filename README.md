@@ -238,22 +238,21 @@ Policies are documented, not automated: setting them depends on your computer.
 
 ### On your own server (VPS) with HTTPS
 
-Owntube can run on a rented server so the family can use it from anywhere. Put it behind a web server that handles HTTPS, such as [Caddy](https://caddyserver.com/) (gets a certificate automatically):
+Owntube can run on a rented server so the family can use it from anywhere, at an address such as `https://owntube.example.com`. **[docs/deploy-vps.md](docs/deploy-vps.md)** walks through it step by step for Ubuntu 24.04 and a Windows laptop: SSH key login, firewall, Docker, HTTPS with Caddy, moving your library, Telegram, the Chrome extension, daily backups, updates, and adding more apps to the same server later. The pieces it uses are in the repository:
 
-```
-# /etc/caddy/Caddyfile
-owntube.example.com {
-    reverse_proxy 127.0.0.1:3010
-}
-```
+- `deploy/caddy/`: a shared [Caddy](https://caddyserver.com/) reverse proxy (its own Docker Compose stack) that gets and renews HTTPS certificates. Each app is one small file in `sites/`.
+- `docker-compose.vps.yml`: Owntube's server settings, switched on with `COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml` in `.env`. Owntube then opens no port on the server; only Caddy reaches it, over a private Docker network called `web`.
+- `deploy/backup/backup-app.sh`: a nightly dated copy of an app's data folder, keeping the last 14 days (unchanged files are stored once).
 
-Start Owntube on the server with `PORT=3010 npm start` (it listens on 127.0.0.1 only, so it's reachable only through Caddy), open `https://owntube.example.com`, and create the Admin with the setup code from the terminal. Behind the proxy:
+Behind the proxy:
 
-- the login cookie is marked **Secure** (HTTPS only), **HttpOnly** and **SameSite=Lax** automatically, because Caddy tells Owntube the page is HTTPS (set `COOKIE_SECURE=true` to force it);
-- requests through the proxy never count as "this computer", so the setup code and `ACCESS_PIN` still apply;
+- the login and PIN cookies are marked **Secure** (HTTPS only), **HttpOnly** and **SameSite** (set `COOKIE_SECURE=true` to force it even if HTTPS isn't detected);
+- requests through the proxy never count as "this computer", so the setup code and `ACCESS_PIN` still apply, and wrong PIN tries are counted per visitor (not for everyone behind the proxy);
+- `TRUST_PROXY` must match where the proxy runs: `loopback` (default) for Caddy or nginx on the same machine without Docker, `uniquelocal` for a proxy in another container (set by `docker-compose.vps.yml`);
+- without Docker, start Owntube with `PORT=3010 npm start` (it listens on 127.0.0.1 only) and use `reverse_proxy 127.0.0.1:3010` in the Caddyfile;
 - with nginx, pass the original host and protocol: `proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme;`, and allow big uploads with `client_max_body_size 4g;`.
 
-`ACCESS_PIN` is optional on top of the login.
+`ACCESS_PIN` is optional on top of the login (required when using Docker).
 
 ## Adding videos
 
@@ -536,6 +535,8 @@ The repository includes a `Dockerfile` and `docker-compose.yml`. Your library an
 4. Start it: `docker compose up -d --build` (on Synology you can instead create a *Project* in Container Manager pointing at this folder).
 5. Open `http://<device address>:3010` on any device at home (for a Pi often `http://raspberrypi.local:3010`) and enter the PIN.
 
+For a rented server reachable from anywhere with HTTPS, follow [docs/deploy-vps.md](docs/deploy-vps.md) instead of the steps above.
+
 Update later with `git pull` and `docker compose up -d --build`. Stop with `docker compose down`. Back up by copying the `data` folder (or **Export data** in Settings).
 
 To move your existing library from Windows: copy your PC's `owntube\data` folder into the device's data folder before the first start, or use **Export** on the PC and **Import** on the new one (then copy `data/uploads` for uploaded videos).
@@ -661,6 +662,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-15: step-by-step guide for your own server (VPS)
+
+- New **[docs/deploy-vps.md](docs/deploy-vps.md)**: Owntube on an Ubuntu 24.04 VPS with its own subdomain, written for a Windows laptop. Covers DNS at GoDaddy, SSH key login with a non-root user, ufw (22, 80, 443 only), Docker, HTTPS with Caddy, moving the laptop's `data` folder, Telegram, pointing the Chrome extension at the new address, daily backups with rotation, updates, restarts after reboot, troubleshooting, and **adding more apps** to the same server.
+- New `deploy/caddy/`: a shared Caddy reverse proxy in its own Compose stack on a Docker network `web`, with one file per app in `sites/`.
+- New `docker-compose.vps.yml`: on a server, Owntube publishes no port (Docker would bypass the firewall), joins `web`, trusts the proxy container and always uses Secure cookies.
+- New `deploy/backup/backup-app.sh`: dated daily snapshots of any app's data folder, keeping the last 14; unchanged files are hard links, so videos aren't stored 14 times.
+- Fixes behind a reverse proxy: the PIN cookie is now **Secure** over HTTPS, and wrong PIN tries are counted per visitor instead of per proxy, so a stranger's wrong guesses can't lock the family out.
 
 ### 2026-12-14: Chrome extension for time per website
 

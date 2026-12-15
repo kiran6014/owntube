@@ -1,0 +1,35 @@
+# Shared HTTPS front door for every app on the server (Owntube and any later
+# ones). Caddy gets and renews the certificates by itself.
+# Lives in its own folder on the server (/srv/caddy), not inside an app.
+# Guide: docs/deploy-vps.md
+#
+# One-time:   docker network create web
+# Start:      docker compose up -d
+# After editing a file in sites/:
+#             docker compose exec -w /etc/caddy caddy caddy reload
+services:
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - caddy_data:/data       # certificates: keep this volume
+      - caddy_config:/config
+    networks:
+      - web
+
+# Every app joins this network, so Caddy reaches it by container name and the
+# app needs no open port of its own.
+networks:
+  web:
+    external: true
+
+volumes:
+  caddy_data:
+  caddy_config:

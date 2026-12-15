@@ -1,0 +1,10 @@
+# Each app gets one small file in sites/, named <app>.caddy.
+# Example: sites/owntube.caddy
+#
+#   owntube.example.com {
+#       reverse_proxy owntube:3000
+#   }
+#
+# After adding or changing a file:
+#   docker compose exec -w /etc/caddy caddy caddy reload
+import sites/*.caddy

@@ -1,0 +1,6 @@
+# Copy to sites/<app>.caddy (the .caddy ending matters) and change both lines:
+# the app's address, and the app's container name and the port it listens on
+# INSIDE its container.
+app.example.com {
+	reverse_proxy app-container-name:8080
+}
