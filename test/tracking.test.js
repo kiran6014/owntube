@@ -184,3 +184,81 @@ test('the dashboard shows everyone: time per day and video, tasks, replays, save
   assert.ok(d.notifications.length >= 1);
   assert.equal(d.people[0].today, 0);
 });
+
+test('tasks from the child’s own library, with a minutes-a-day goal', async () => {
+  const who = { name: 'Leo', email: 'leo@example.com', password: 'leo-pass-1' };
+  const leo = (await call(admin, 'POST', '/api/admin/users', who)).body.user;
+  const leoCookie = await login(base, who);
+  const as = { 'X-Owntube-As': leo.id };
+  // Leo's own playlist (the Admin adds it while viewing Leo's library).
+  const v = (await call(admin, 'POST', '/api/videos/youtube', { url: 'https://youtu.be/ccccccccccc', title: 'Leo song' }, as)).body.video;
+  const list = (await call(admin, 'POST', '/api/playlists', { name: 'Leo list' }, as)).body.playlist;
+  await call(admin, 'POST', `/api/playlists/${list.id}/videos`, { videoIds: [v.id] }, as);
+  // The dialog reads Leo's library, not the Admin's.
+  const seen = (await call(admin, 'GET', '/api/library', null, as)).body;
+  assert.deepEqual(seen.playlists.map((p) => p.name), ['Leo list']);
+
+  // Not in the Admin's library: refused unless it is from Leo's.
+  assert.equal((await call(admin, 'POST', '/api/admin/assignments', { userId: leo.id, kind: 'playlist', targetId: list.id, schedule: 'daily' })).status, 404);
+  for (const bad of [3, 121, 7.5, 'x']) {
+    const r = await call(admin, 'POST', '/api/admin/assignments', { userId: leo.id, kind: 'playlist', targetId: list.id, from: 'child', schedule: 'daily', minutesPerDay: bad });
+    assert.equal(r.status, 400, `minutesPerDay ${bad}`);
+  }
+  const made = await call(admin, 'POST', '/api/admin/assignments', { userId: leo.id, kind: 'playlist', targetId: list.id, from: 'child', schedule: 'daily', minutesPerDay: 5 });
+  assert.equal(made.status, 201);
+
+  // Leo's own list is not shown again as an assigned shared list.
+  const lib = (await call(leoCookie, 'GET', '/api/library')).body;
+  assert.equal(lib.shared.length, 0);
+
+  let home = (await call(leoCookie, 'GET', `/api/home?day=${day}`)).body;
+  assert.equal(home.assignments.length, 1);
+  let task = home.assignments[0];
+  assert.equal(task.title, 'Leo list');
+  assert.equal(task.from, 'child');
+  assert.equal(task.items[0].listId, list.id);
+  assert.deepEqual(task.time, { minutesPerDay: 5, goal: 5, minutes: 0, today: 0, met: false });
+
+  // 4 minutes is not enough even if the video was watched to the end.
+  const report = (seconds, segments) => call(leoCookie, 'POST', '/api/progress', { videoId: v.id, day, duration: 60, segments, seconds });
+  for (let i = 0; i < 2; i++) await report(120, [[0, 60]]);
+  home = (await call(leoCookie, 'GET', `/api/home?day=${day}`)).body;
+  task = home.assignments[0];
+  assert.equal(task.time.minutes, 4);
+  assert.equal(task.done, false, 'a time goal is about minutes, not finishing the video');
+  await report(60, [[0, 60]]);
+  task = (await call(leoCookie, 'GET', `/api/home?day=${day}`)).body.assignments[0];
+  assert.equal(task.time.minutes, 5);
+  assert.equal(task.done, true);
+  const feed = (await call(admin, 'GET', '/api/admin/family')).body.notifications;
+  assert.ok(feed.some((n) => /watched 5 min a day of “Leo list” \(daily task\)/.test(n.text)));
+
+  // The dashboard shows the goal, and video titles from the library when the player sent none.
+  const dash = (await call(admin, 'GET', `/api/admin/dashboard?day=${day}`)).body.people.find((p) => p.user.id === leo.id);
+  assert.equal(dash.tasks.list[0].time.minutesPerDay, 5);
+  assert.equal(dash.videos[0].title, 'Leo song');
+
+  // Changing the schedule to weekly and the goal: the same task, a weekly goal.
+  const again = await call(admin, 'POST', '/api/admin/assignments', { userId: leo.id, kind: 'playlist', targetId: list.id, from: 'child', schedule: 'weekly', minutesPerDay: 10 });
+  assert.equal(again.body.assignment?.id || again.body.id, made.body.assignment?.id || made.body.id);
+  task = (await call(leoCookie, 'GET', `/api/home?day=${day}`)).body.assignments[0];
+  assert.equal(task.time.goal, 70);
+  assert.equal(task.done, false);
+  // No goal: back to "finish every video".
+  await call(admin, 'POST', '/api/admin/assignments', { userId: leo.id, kind: 'playlist', targetId: list.id, from: 'child', schedule: 'weekly' });
+  task = (await call(leoCookie, 'GET', `/api/home?day=${day}`)).body.assignments[0];
+  assert.equal(task.time, null);
+  assert.equal(task.done, true);
+
+  // The export keeps where the task points.
+  await call(admin, 'POST', '/api/admin/assignments', { userId: leo.id, kind: 'video', targetId: v.id, from: 'child', schedule: 'daily', minutesPerDay: 20 });
+  const exp = (await call(admin, 'GET', '/api/export')).body;
+  const leoOut = exp.family.find((c) => c.email === who.email);
+  assert.deepEqual(
+    leoOut.assignments.map(({ kind, from, schedule, minutesPerDay }) => ({ kind, from, schedule, minutesPerDay })),
+    [
+      { kind: 'playlist', from: 'child', schedule: 'weekly', minutesPerDay: undefined },
+      { kind: 'video', from: 'child', schedule: 'daily', minutesPerDay: 20 },
+    ],
+  );
+});

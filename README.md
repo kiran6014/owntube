@@ -146,7 +146,9 @@ To **back up** or **move** your library, copy the whole `data/` folder. Large vi
 
 ### Tasks and watch tracking
 
-**Assigning.** On the Family page, press **＋ Assign** on a child's card and pick a video or a playlist from **your** library, and how often: **every day**, **every week** (Monday to Sunday) or **every month**. The child doesn't need it in their library: it appears for them under **Shared with you** (single videos in *Assigned to you*) and on their **✅ My tasks** page, which is the first page children see.
+**Assigning.** On the Family page, press **＋ Assign** on a child's card and pick one of **the child's own** playlists or videos (add them first with **View as**), and how often: **every day**, **every week** (Monday to Sunday) or **every month**. It appears on their **✅ My tasks** page, which is the first page children see. Fun-time (earned) playlists are left out of the list. Tasks made before 2026-12-15 point into your own library and keep working as before (the child sees those under **Shared with you**).
+
+**Minutes a day.** The Assign dialog can also set a time goal: **5 to 120 minutes a day**. A task with a goal is done when the child has watched that many minutes of its videos for each day of the period (a weekly task of 20 min a day needs 140 minutes that week), instead of finishing every video. This is separate from the fun-time minutes a finished task earns.
 
 **To do and Done.** *My tasks* splits the tasks into **To do** and **Done** for the current day, week or month, with a progress bar per video. A video is **done when 95 % of it was watched** in that period (watching it in several sittings counts; skipping ahead doesn't). Next day, week or month the task starts again. A playlist task is done when every video in it is done.
 
@@ -662,6 +664,13 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-15: assign from the child's library, minutes a day, tidier Dashboard
+
+- **Assign dialog lists the child's own library** (it showed the parent's playlists before). New tasks are stored with `from: "child"`; older tasks keep pointing into the parent's library. The API still defaults to the parent's library when `from` is left out.
+- **Minutes a day** (5–120) for an assigned playlist or video. The task is done when that many minutes a day were watched in the period; *My tasks*, the Family page and the Dashboard show *x of y min*, and the parent's feed says when the goal is reached. Export/import keep it.
+- **Dashboard layout**: cards share the width on wide screens instead of leaving an empty column, and stat tiles, task rows and tables no longer overflow or crop on narrow desktop windows or phones. **🌐 Websites** (Chrome extension) moved to the end of each child's card. Time per video shows the library title when the player sent none.
+- Fixes: *My tasks* printed "null" when fun time wasn't set up; two requests at once on a new activity file could fail.
 
 ### 2026-12-15: step-by-step guide for your own server (VPS)
 

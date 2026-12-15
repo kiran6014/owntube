@@ -33,7 +33,7 @@ import { telegramConfig } from './lib/telegram.js';
 import { BotManager, BotError } from './lib/bots.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
-import { Tracker, TrackingError, SCHEDULES, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
+import { Tracker, TrackingError, SCHEDULES, MIN_MINUTES_PER_DAY, MAX_MINUTES_PER_DAY, cleanMinutesPerDay, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
 import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, MAX_SITES } from './lib/practice.js';
 import { FunTime, FunError, settle, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK } from './lib/fun.js';
 import { ExtensionLinks, ExtensionError, readReport, addSiteTime, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
@@ -849,7 +849,7 @@ export async function createApp(options = {}) {
         disabled: Boolean(u.disabled),
         ...lib(family.libraries.get(u.id)?.data || { videos: [], playlists: [], texts: [], results: [] }),
         // What the parent assigned, and what the child watched.
-        assignments: family.assignmentsFor(u.id).map(({ kind, targetId, schedule, title, manual, createdAt }) => ({ kind, targetId, schedule, title, manual, createdAt })),
+        assignments: family.assignmentsFor(u.id).map(({ kind, targetId, from, schedule, minutesPerDay, title, manual, createdAt }) => ({ kind, targetId, from: from || 'admin', schedule, minutesPerDay, title, manual, createdAt })),
         activity: (await tracker.storeFor(u.id)).data,
       });
     }
@@ -939,7 +939,7 @@ export async function createApp(options = {}) {
         await family.store.update((d) => {
           if (mode === 'replace') d.assignments = d.assignments.filter((a) => a.userId !== child.id);
           for (const a of c.assignments) {
-            if (d.assignments.some((x) => x.userId === child.id && x.kind === a.kind && x.targetId === a.targetId)) continue;
+            if (d.assignments.some((x) => x.userId === child.id && x.kind === a.kind && x.targetId === a.targetId && (x.from || 'admin') === (a.from || 'admin'))) continue;
             d.assignments.push({ id: newId(), userId: child.id, ...a });
           }
         });
@@ -987,19 +987,25 @@ export async function createApp(options = {}) {
   );
 
   // ---------- watch tracking and assignments ----------
-  // What an assignment covers: one video, or the videos of one of the Admin's playlists.
+  // What an assignment covers: one video, or the videos of one playlist. New
+  // tasks come from the child's own library (from: 'child'); older ones, made
+  // before that, point into the Admin's library.
+  const assignmentLibrary = (a) => (a.from === 'child' ? family.libraries.get(a.userId)?.data : store.data) || { videos: [], playlists: [] };
   const assignmentItems = (a) => {
-    const byId = new Map(store.data.videos.map((v) => [v.id, v]));
+    const lib = assignmentLibrary(a);
+    const byId = new Map(lib.videos.map((v) => [v.id, v]));
     const pick = (v, listId) => ({ id: v.id, title: v.title, thumbnail: v.thumbnail, source: v.source, listId });
     if (a.kind === 'video') {
       const v = byId.get(a.targetId);
-      return v ? [pick(v, Family.assignedListId(a.userId))] : [];
+      return v ? [pick(v, a.from === 'child' ? '' : Family.assignedListId(a.userId))] : [];
     }
-    const p = store.data.playlists.find((x) => x.id === a.targetId);
+    const p = lib.playlists.find((x) => x.id === a.targetId);
     return p ? p.videoIds.map((id) => byId.get(id)).filter(Boolean).map((v) => pick(v, p.id)) : [];
   };
-  const assignmentTitle = (a) =>
-    a.kind === 'video' ? store.data.videos.find((v) => v.id === a.targetId)?.title : store.data.playlists.find((p) => p.id === a.targetId)?.name;
+  const assignmentTitle = (a) => {
+    const lib = assignmentLibrary(a);
+    return a.kind === 'video' ? lib.videos.find((v) => v.id === a.targetId)?.title : lib.playlists.find((p) => p.id === a.targetId)?.name;
+  };
   async function statusesFor(userId, day) {
     const activity = (await tracker.storeFor(userId)).data;
     return family.assignmentsFor(userId).map((a) => assignmentStatus({ ...a, title: assignmentTitle(a) || a.title }, assignmentItems(a), activity, day));
@@ -1017,6 +1023,9 @@ export async function createApp(options = {}) {
       // Assignments with this video: was it already done in their current period?
       const mine = user.role === 'child' ? family.assignmentsFor(user.id).filter((a) => assignmentItems(a).some((v) => v.id === b.videoId)) : [];
       const before = mine.map((a) => percentOf(activity, b.videoId, daysBetween(periodOf(a.schedule, day).start, periodOf(a.schedule, day).end)));
+      // Tasks with a minutes-a-day goal: was the goal already met?
+      const timed = mine.filter((a) => a.minutesPerDay);
+      const metBefore = timed.map((a) => assignmentStatus(a, assignmentItems(a), activity, day).done);
       let result;
       try {
         result = await tracker.record(user.id, b);
@@ -1024,7 +1033,13 @@ export async function createApp(options = {}) {
         if (e instanceof TrackingError) throw new HttpError(400, e.message);
         throw e;
       }
+      for (const [i, a] of timed.entries()) {
+        if (metBefore[i] || !assignmentStatus(a, assignmentItems(a), activity, day).done) continue;
+        const title = assignmentTitle(a) || a.title || 'a playlist';
+        await family.notify(user, 'done', `watched ${a.minutesPerDay} min a day of “${title}” (${a.schedule} task)`, { videoId: b.videoId, assignmentId: a.id });
+      }
       for (const [i, a] of mine.entries()) {
+        if (a.minutesPerDay) continue;
         const p = periodOf(a.schedule, day);
         const after = percentOf(activity, b.videoId, daysBetween(p.start, p.end));
         if (before[i] < DONE_AT && after >= DONE_AT) {
@@ -1069,6 +1084,10 @@ export async function createApp(options = {}) {
         const activityStore = await tracker.storeFor(u.id);
         if (closeStale(activityStore.data)) await activityStore.update(() => {});
         const activity = activityStore.data;
+        const lib = u.role === 'admin' ? store : family.libraries.get(u.id);
+        // The player reports a title; older reports may lack one, so fall back to the library's.
+        const titles = new Map((lib?.data.videos || []).map((v) => [v.id, v.title]));
+        const titleOf = (id) => activity.videos[id]?.title || titles.get(id) || 'Video';
         const sum = (list) => Math.round(list.reduce((n, d) => n + (activity.days[d]?.seconds || 0), 0));
         // Time per video in the chosen days.
         const perVideo = new Map();
@@ -1081,16 +1100,15 @@ export async function createApp(options = {}) {
           .slice(0, 10)
           .map(([id, sec]) => {
             const h = heatmapOf(activity, id);
-            return { id, title: activity.videos[id]?.title || 'Video', seconds: Math.round(sec), percent: h.percent, completed: Boolean(h.completedAt), loops: h.loops };
+            return { id, title: titleOf(id), seconds: Math.round(sec), percent: h.percent, completed: Boolean(h.completedAt), loops: h.loops };
           });
         // Most-replayed stretches over all videos watched in those days.
         const replayed = [];
         for (const id of perVideo.keys()) {
-          for (const p of heatmapOf(activity, id).top) replayed.push({ videoId: id, title: activity.videos[id]?.title || 'Video', ...p });
+          for (const p of heatmapOf(activity, id).top) replayed.push({ videoId: id, title: titleOf(id), ...p });
         }
         replayed.sort((a, b) => b.times - a.times);
         const tasks = u.role === 'child' ? await statusesFor(u.id, day) : [];
-        const lib = u.role === 'admin' ? store : family.libraries.get(u.id);
         people.push({
           user: publicUser(u),
           today: sum([day]),
@@ -1100,7 +1118,7 @@ export async function createApp(options = {}) {
           videos,
           replayed: replayed.slice(0, 5),
           completedVideos: Object.values(activity.videos).filter((v) => v.completedAt).length,
-          tasks: { total: tasks.length, done: tasks.filter((t) => t.done).length, list: tasks.map((t) => ({ id: t.id, title: t.title, schedule: t.schedule, done: t.done, manual: t.manual })) },
+          tasks: { total: tasks.length, done: tasks.filter((t) => t.done).length, list: tasks.map((t) => ({ id: t.id, title: t.title, schedule: t.schedule, done: t.done, manual: t.manual, time: t.time })) },
           saves: lib ? lib.data.videos.length : 0,
           recent: notifications.filter((n) => n.userId === u.id).slice(0, 8),
           practice: practiceSummary(activity, { day, days, week }),
@@ -1136,15 +1154,23 @@ export async function createApp(options = {}) {
       if (!child || child.role !== 'child') throw new HttpError(400, 'Choose a child.');
       if (!['video', 'playlist'].includes(kind)) throw new HttpError(400, 'Choose a video or a playlist.');
       if (!SCHEDULES.includes(schedule)) throw new HttpError(400, 'Choose daily, weekly or monthly.');
-      const target = kind === 'video' ? store.data.videos.find((v) => v.id === targetId) : store.data.playlists.find((p) => p.id === targetId);
-      if (!target) throw new HttpError(404, 'That video or playlist is not in your library any more.');
+      const minutesPerDay = cleanMinutesPerDay(req.body?.minutesPerDay);
+      if (minutesPerDay === undefined) throw new HttpError(400, `Minutes a day must be a whole number from ${MIN_MINUTES_PER_DAY} to ${MAX_MINUTES_PER_DAY}.`);
+      // The dashboard assigns from the child's own library (from: 'child');
+      // without it the target is in the Admin's library, as before.
+      const from = req.body?.from === 'child' ? 'child' : 'admin';
+      const lib = from === 'child' ? (await family.libraryFor(child.id)).data : store.data;
+      const target = kind === 'video' ? lib.videos.find((v) => v.id === targetId) : lib.playlists.find((p) => p.id === targetId);
+      if (!target) throw new HttpError(404, from === 'child' ? `That video or playlist is not in ${child.name}’s library any more.` : 'That video or playlist is not in your library any more.');
       const assignment = await family.store.update((d) => {
-        const same = d.assignments.find((a) => a.userId === child.id && a.kind === kind && a.targetId === targetId);
+        const same = d.assignments.find((a) => a.userId === child.id && a.kind === kind && a.targetId === targetId && (a.from || 'admin') === from);
         if (same) {
           same.schedule = schedule;
+          if (minutesPerDay) same.minutesPerDay = minutesPerDay;
+          else delete same.minutesPerDay;
           return same;
         }
-        const a = { id: newId(), userId: child.id, kind, targetId, title: target.title || target.name, schedule, manual: {}, createdAt: new Date().toISOString() };
+        const a = { id: newId(), userId: child.id, kind, targetId, from, title: target.title || target.name, schedule, ...(minutesPerDay ? { minutesPerDay } : {}), manual: {}, createdAt: new Date().toISOString() };
         d.assignments.push(a);
         return a;
       });

@@ -98,6 +98,8 @@ export const api = {
   telegramRemove: (id) => request('DELETE', `/api/admin/telegram/${id}`, null, { self: true }),
   autoLoops: (id, body) => request('POST', `/api/videos/${id}/loops/auto`, body),
   ownLibrary: () => request('GET', '/api/library', null, { self: true }),
+  /** One child's own library (the Admin only). */
+  libraryOf: (userId) => request('GET', '/api/library', null, { as: userId }),
   progress: (body, { keepalive = false } = {}) => request('POST', '/api/progress', body, { self: true, keepalive }),
   heatmap: (videoId) => request('GET', `/api/progress/${encodeURIComponent(videoId)}`),
   home: (day) => request('GET', `/api/home?day=${day}`),
