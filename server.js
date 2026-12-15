@@ -198,7 +198,8 @@ export async function createApp(options = {}) {
       return Boolean(m) && crypto.timingSafeEqual(Buffer.from(m[1]), Buffer.from(token));
     };
     app.post('/pin', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
-      const ip = req.socket.remoteAddress;
+      // req.ip is the visitor's address, also behind Caddy (trust proxy).
+      const ip = req.ip;
       const now = Date.now();
       const recent = (attempts.get(ip) || []).filter((t) => now - t < 60_000);
       if (recent.length >= 10) return res.status(429).type('html').send(pinPage('Too many tries. Wait a minute and try again.'));
@@ -208,7 +209,8 @@ export async function createApp(options = {}) {
       const ok = given.length === accessPin.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(accessPin));
       if (!ok) return res.status(401).type('html').send(pinPage('That PIN is not right.'));
       attempts.delete(ip);
-      res.set('Set-Cookie', `owntube_pin=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`);
+      const secure = (options.cookieSecure ?? process.env.COOKIE_SECURE === 'true') || req.secure ? '; Secure' : '';
+      res.set('Set-Cookie', `owntube_pin=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}`);
       res.redirect(303, '/');
     });
     app.use((req, res, next) => {

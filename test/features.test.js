@@ -213,3 +213,35 @@ test('PIN protects the app for other devices only', async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('PIN behind an HTTPS proxy: Secure cookie, wrong tries counted per visitor', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-pinproxy-'));
+  // Like Caddy in another container on the server's Docker network.
+  const { app } = await createApp({ dataDir: dir, accessPin: '4821', verifyLinks: false, trustProxy: 'uniquelocal' });
+  const outer = (await import('express')).default();
+  outer.use((req, r, next) => {
+    Object.defineProperty(req.socket, 'remoteAddress', { value: '172.18.0.2', configurable: true });
+    next();
+  });
+  outer.use(app);
+  const s = await new Promise((resolve) => {
+    const srv = outer.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+  const url = `http://127.0.0.1:${s.address().port}`;
+  const from = (ip) => ({ 'x-forwarded-for': ip, 'x-forwarded-proto': 'https' });
+  try {
+    for (let i = 0; i < 10; i++) {
+      const r = await fetch(`${url}/pin`, { method: 'POST', headers: from('203.0.113.9'), body: new URLSearchParams({ pin: '0000' }) });
+      assert.equal(r.status, 401);
+    }
+    const blocked = await fetch(`${url}/pin`, { method: 'POST', headers: from('203.0.113.9'), body: new URLSearchParams({ pin: '4821' }) });
+    assert.equal(blocked.status, 429);
+    // Someone else's wrong tries don't lock the family out.
+    const right = await fetch(`${url}/pin`, { method: 'POST', headers: from('198.51.100.7'), body: new URLSearchParams({ pin: '4821' }), redirect: 'manual' });
+    assert.equal(right.status, 303);
+    assert.match(right.headers.get('set-cookie'), /; Secure/);
+  } finally {
+    s.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

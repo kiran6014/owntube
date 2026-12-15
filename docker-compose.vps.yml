@@ -1,0 +1,18 @@
+# Extra settings for a server behind the shared Caddy (docs/deploy-vps.md).
+# Turned on by this line in .env, so `docker compose ...` picks it up by itself:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml
+services:
+  owntube:
+    # No port on the server itself: only Caddy (on the "web" network) reaches
+    # Owntube, at owntube:3000. Docker would otherwise open it past the firewall.
+    ports: !reset []
+    environment:
+      # Caddy is another container, so trust proxies on private addresses.
+      TRUST_PROXY: uniquelocal
+      COOKIE_SECURE: "true"
+    networks:
+      - web
+
+networks:
+  web:
+    external: true
