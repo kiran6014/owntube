@@ -349,6 +349,8 @@ Check disk space with `df -h /`.
 
 ## 15. Updating
 
+Once step 17 is set up, **Owntube updates itself** each time a pull request is merged into `main`. The commands below are the manual way, which still works (or run `owntube-deploy`, which also backs up and checks the site).
+
 **Owntube**, when there's a new version on GitHub (🌐 Server):
 
 ```bash
@@ -387,6 +389,124 @@ sudo reboot
 Wait a minute, `ssh vps` again, and run `docker ps`: `caddy` and `owntube` show *Up*.
 
 `docker compose down` (or `stop`) keeps an app stopped, also after reboots, until you `docker compose up -d` it again.
+
+## 17. Automatic updates after a merge (GitHub Actions)
+
+After this step, merging a pull request into `main` on GitHub is all it takes. GitHub runs the tests, and if they pass it logs in to the server and runs one script, `owntube-deploy`, which:
+
+1. backs up `data/` (like the nightly backup, step 14),
+2. gets the new version (`git pull --ff-only`),
+3. rebuilds and restarts Owntube (`docker compose up -d --build`),
+4. checks that **https://owntube.kkk6014.xyz/healthz** answers through Caddy,
+5. if it doesn't within about 90 seconds: goes back to the version that ran before, restarts that, and marks the run as failed on GitHub (you get an email).
+
+**How it stays safe.** GitHub gets its own key, separate from your laptop key. On the server that key is locked to the one script: whatever someone asks with it, the server runs `owntube-deploy` and nothing else (no shell, no file copying, no tunnels). GitHub also knows your server's exact fingerprint, so it never talks to a look-alike. The IP address, the fingerprint and the key are stored as **GitHub secrets**, never in the repository (which is public). Your `.env` and `data/` are never touched.
+
+It takes about 15 minutes. Three kinds of windows this time:
+
+- 💻 **Laptop (PowerShell)** and 🌐 **Server (SSH)**, as before.
+- 🖱️ **Browser**: github.com, signed in as you.
+
+### 17.1 Install the deploy script
+
+🌐 **Server (SSH)**:
+
+```bash
+cd /srv/apps/owntube
+git pull
+sudo install -m 755 deploy/auto/owntube-deploy.sh /usr/local/bin/owntube-deploy
+owntube-deploy
+```
+
+The last line runs one deploy by hand, to check that everything it needs is in place. It ends with *Deployed … https://owntube.kkk6014.xyz is up.* (If it says the site did not answer, look at **If something goes wrong** below; the deploy itself puts the old version back.)
+
+### 17.2 Make a key for GitHub
+
+💻 **Laptop (PowerShell)**:
+
+```powershell
+ssh-keygen -t ed25519 -C "github-deploy" -f $env:USERPROFILE\.ssh\owntube_deploy
+```
+
+When it asks for a passphrase, **just press `Enter`, twice** (no passphrase): GitHub can't type one. That's fine here, because this key can only start a deploy (step 17.3).
+
+This makes `owntube_deploy` (private, goes to GitHub only) and `owntube_deploy.pub` (public, goes on the server) in `C:\Users\<you>\.ssh\`.
+
+### 17.3 Put the key on the server, locked to the deploy script
+
+💻 **Laptop (PowerShell)**, send the public key over:
+
+```powershell
+scp $env:USERPROFILE\.ssh\owntube_deploy.pub vps:/tmp/owntube_deploy.pub
+```
+
+🌐 **Server (SSH)**, add it with the lock in front:
+
+```bash
+echo "restrict,command=\"/usr/local/bin/owntube-deploy\" $(cat /tmp/owntube_deploy.pub)" >> ~/.ssh/authorized_keys
+rm /tmp/owntube_deploy.pub
+tail -n 1 ~/.ssh/authorized_keys
+```
+
+The line printed starts with `restrict,command="/usr/local/bin/owntube-deploy" ssh-ed25519` and ends with `github-deploy`. Your laptop key (the line above it) is not changed.
+
+**Test the key** from 💻 **Laptop (PowerShell)**:
+
+```powershell
+ssh -i $env:USERPROFILE\.ssh\owntube_deploy -o IdentitiesOnly=yes vps
+```
+
+It runs a deploy and logs out by itself (*Deployed …*, then *Connection to … closed*). You don't get a prompt on the server: that's the lock working.
+
+### 17.4 Give GitHub the three secrets
+
+🖱️ **Browser**: open **https://github.com/kiran6014/owntube/settings/secrets/actions** (or the repository › **Settings** › **Secrets and variables** › **Actions**). For each secret below press **New repository secret**, type the **Name** exactly as shown, paste the **Secret**, and press **Add secret**.
+
+1. **Name** `VPS_HOST`, **Secret**: your `SERVER_IP` (just the four numbers).
+
+2. **Name** `VPS_HOST_KEY`, the server's fingerprint. First copy it, 💻 **Laptop (PowerShell)**:
+
+   ```powershell
+   ssh vps "cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub" | Set-Clipboard
+   ```
+
+   Then paste it (`Ctrl+V`) as the **Secret**. It's one line starting with `ssh-ed25519 AAAA`. (It comes through your own trusted `ssh vps` login, so it's the real one.)
+
+3. **Name** `VPS_DEPLOY_KEY`, the private key from 17.2. Copy it, 💻 **Laptop (PowerShell)**:
+
+   ```powershell
+   Get-Content $env:USERPROFILE\.ssh\owntube_deploy -Raw | Set-Clipboard
+   ```
+
+   Then paste it as the **Secret**. It starts with `-----BEGIN OPENSSH PRIVATE KEY-----` and ends with `-----END OPENSSH PRIVATE KEY-----`; paste all of it.
+
+GitHub never shows a secret again after you save it, not even to you. To change one, press its pencil and paste the new value.
+
+### 17.5 Try it
+
+🖱️ **Browser**: the repository › **Actions** › **Test and deploy** (left) › **Run workflow** › branch `main` › **Run workflow**. After a minute or two both jobs, *test* and *deploy*, show a green check. Click *deploy* › *Deploy to the server* to read the same lines as in 17.1.
+
+From now on this runs by itself after each merge into `main`. Pull requests run only the tests (the deploy job is skipped for them).
+
+### If a deploy fails
+
+- **GitHub emails you** and the run shows a red ✗ under **Actions**. Open it: the *Deploy to the server* step shows what happened.
+- *Rolled back: … The new version was NOT deployed.* Owntube is running the previous version, with your data. Fix the problem in a new pull request; merging it deploys again.
+- *Files in /srv/apps/owntube were changed by hand*: someone edited a file from GitHub on the server. 🌐 `cd /srv/apps/owntube && git status` shows which; `git checkout -- <file>` puts it back (only if you don't need the change).
+- *Host key verification failed*: the `VPS_HOST_KEY` secret doesn't match (wrong copy, or the server was reinstalled). Copy it again (17.4, item 2). If you did **not** reinstall the server and it changed, stop and find out why before trusting it.
+- *Permission denied (publickey)*: the `VPS_DEPLOY_KEY` secret or the authorized_keys line (17.3) doesn't match.
+- The server keeps its own record of every deploy: 🌐 `tail -n 50 ~/owntube-deploy.log`.
+
+The backup taken before each deploy is the normal daily snapshot in `/srv/backups/owntube/` (step 14), so restoring works the same way.
+
+### Turning it off, or a lost key
+
+- **Pause deploys**: 🖱️ delete the `VPS_DEPLOY_KEY` secret. The tests still run; the deploy step says it isn't set up.
+- **Shut the key out** (for example if you think it leaked): 🌐 `nano ~/.ssh/authorized_keys`, delete the line that ends with `github-deploy`, save. Then make a new key (17.2–17.4) if you want deploys back.
+
+**Who can deploy**: anyone who can merge into `main`. On this repository that's only you; keep it that way (don't add collaborators with write access unless you trust them with the server).
+
+**When `deploy/auto/owntube-deploy.sh` changes** (the Changelog in the README says so), copy the new version into place once: 🌐 `sudo install -m 755 /srv/apps/owntube/deploy/auto/owntube-deploy.sh /usr/local/bin/owntube-deploy`. A merge never changes the installed script by itself.
 
 ## Adding another app
 
@@ -444,6 +564,7 @@ With 4 GB of memory there's room for several small apps: Owntube uses about 100�
 | Uploads fail with *permission denied* | `PUID` / `PGID` in `.env` must match `id`, and `data/` must belong to `deploy`: `sudo chown -R deploy:deploy /srv/apps/owntube/data`, then `docker compose up -d`. |
 | Telegram: *409 Conflict* in the logs | Another copy (your laptop) uses the same bot. Stop it (step 11). |
 | `ssh vps` says *Permission denied (publickey)* | You're on a different computer or the key file changed. Use readyserver.sg's web console to log in and add the new public key to `/home/deploy/.ssh/authorized_keys`. |
+| An automatic deploy failed (red ✗ under **Actions**) | See step 17, *If a deploy fails*. |
 | `docker: permission denied` | Log out and in again after step 7 (`exit`, then `ssh vps`). |
 
 Everything else about Owntube (environment variables, where data is stored, accounts) is in the [README](../README.md).

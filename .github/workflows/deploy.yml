@@ -1,0 +1,80 @@
+# Tests every pull request. After a merge to main, also deploys to the server:
+# SSH with a deploy-only key that may run nothing but /usr/local/bin/owntube-deploy
+# (deploy/auto/owntube-deploy.sh). Setup: docs/deploy-vps.md, step 17.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   VPS_HOST        the server's IP address
+#   VPS_HOST_KEY    the server's SSH host key, "ssh-ed25519 AAAA..." (no blind trust)
+#   VPS_DEPLOY_KEY  the private deploy key (the whole file)
+# Until all three exist, the deploy step is skipped and only the tests run.
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One deploy at a time; a newer merge waits for the running one.
+    concurrency:
+      group: deploy-vps
+      cancel-in-progress: false
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+      VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+    steps:
+      - name: Check the deploy secrets
+        id: secrets
+        run: |
+          if [ -n "$VPS_HOST" ] && [ -n "$VPS_HOST_KEY" ] && [ -n "$VPS_DEPLOY_KEY" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Automatic deploy is not set up yet (secrets VPS_HOST, VPS_HOST_KEY, VPS_DEPLOY_KEY). See docs/deploy-vps.md, step 17."
+          fi
+
+      - name: Deploy to the server
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          # Windows copies may carry CR line ends; drop them.
+          printf '%s\n' "$VPS_DEPLOY_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          host_key=$(printf '%s' "$VPS_HOST_KEY" | tr -d '\r' | awk '{print $1" "$2}')
+          host=$(printf '%s' "$VPS_HOST" | tr -d '\r[:space:]')
+          printf '%s %s\n' "$host" "$host_key" > ~/.ssh/known_hosts
+          # Only the pinned host key is accepted. The server runs its forced
+          # deploy command whatever we ask, so we ask for nothing.
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o ServerAliveInterval=30 \
+            "deploy@$host"
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

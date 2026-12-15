@@ -245,3 +245,28 @@ test('PIN behind an HTTPS proxy: Secure cookie, wrong tries counted per visitor'
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('/healthz answers without the PIN or a login', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-health-'));
+  const { app } = await createApp({ dataDir: dir, accessPin: '4821', verifyLinks: false, trustProxy: 'uniquelocal' });
+  const outer = (await import('express')).default();
+  // A visitor from outside, through Caddy, so the PIN would normally apply.
+  outer.use((req, r, next) => {
+    Object.defineProperty(req.socket, 'remoteAddress', { value: '172.18.0.2', configurable: true });
+    next();
+  });
+  outer.use(app);
+  const s = await new Promise((resolve) => {
+    const srv = outer.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+  const url = `http://127.0.0.1:${s.address().port}`;
+  const headers = { 'x-forwarded-for': '203.0.113.9', 'x-forwarded-proto': 'https' };
+  try {
+    const h = await fetch(`${url}/healthz`, { headers });
+    assert.equal(h.status, 200);
+    assert.equal(await h.text(), 'ok');
+    assert.equal((await fetch(`${url}/api/library`, { headers })).status, 401);
+  } finally {
+    s.close();
+  }
+});

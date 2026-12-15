@@ -125,6 +125,12 @@ export async function createApp(options = {}) {
     res.set('X-Frame-Options', 'DENY');
     next();
   });
+  // Health check for automatic deploys (deploy/auto/owntube-deploy.sh): answers
+  // before the PIN and login, and tells nothing but "up".
+  app.get('/healthz', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.type('text').send('ok');
+  });
   // ---------- Chrome extension reports (token, not login) ----------
   // The extension (extension/ folder) posts time per website with the child's
   // token. These routes come before the PIN and login checks: the token is the
