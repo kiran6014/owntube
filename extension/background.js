@@ -5,7 +5,13 @@
 // (day + domain + seconds), and every 5 minutes sends the tally to Owntube.
 // Nothing is recorded until the first-run notice was acknowledged and the
 // parent connected the extension to Owntube.
-import { getConfig, domainOf, localDay, IDLE_SECONDS, REPORT_MINUTES } from './shared.js';
+//
+// Practice time limits: while a practice session runs in Owntube, it asks
+// Owntube how much time is left (GET /ext/practice), shows a reminder at 5, 2
+// and 1 minutes left, and when the time is up closes the site's tabs and tells
+// Owntube (POST /ext/practice/<id>/closed). Same conditions: only after the
+// notice was acknowledged and the extension is connected.
+import { getConfig, domainOf, localDay, onHost, IDLE_SECONDS, REPORT_MINUTES } from './shared.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const MAX_STEP_SECONDS = 90; // a gap longer than this (asleep, worker stopped) isn't counted
@@ -91,6 +97,86 @@ function report() {
   });
 }
 
+// ---------- practice time limits ----------
+const PRACTICE_RECHECK_S = 60; // while a session runs, ask again at least this often
+let practiceTimer = null;
+
+function notify(id, title, message) {
+  chrome.notifications.create(id, { type: 'basic', iconUrl: 'icons/icon128.png', title, message, priority: 2 }, () => void chrome.runtime.lastError);
+}
+
+/** Asks again after `seconds`: a timer for short waits (the worker stays awake), an alarm for longer ones. */
+function practiceAgainIn(seconds) {
+  clearTimeout(practiceTimer);
+  const s = Math.max(3, Math.round(seconds));
+  if (s < 30) practiceTimer = setTimeout(checkPractice, s * 1000);
+  chrome.alarms.create('practice', { when: Date.now() + Math.max(s, 30) * 1000 });
+}
+
+/** Closes every tab of the site and returns how many were closed. */
+async function closeSiteTabs(host) {
+  const tabs = (await chrome.tabs.query({})).filter((t) => t.url && onHost(t.url, host));
+  if (tabs.length) await chrome.tabs.remove(tabs.map((t) => t.id)).catch(() => {});
+  return tabs.length;
+}
+
+let lastPracticeCheck = 0;
+async function checkPractice() {
+  lastPracticeCheck = Date.now();
+  const { tracking, cfg } = await ready();
+  if (!tracking) return;
+  let session;
+  try {
+    const res = await fetch(`${cfg.serverUrl}/ext/practice`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    if (!res.ok) return;
+    ({ session } = await res.json());
+  } catch {
+    return; // offline: try at the next tick
+  }
+  const { practiceSeen = {} } = await chrome.storage.local.get('practiceSeen');
+  if (!session) {
+    chrome.action.setBadgeText({ text: '' });
+    return;
+  }
+  if (!practiceSeen[session.id]) {
+    // Reminders the session started past (a 5-minute session) aren't shown.
+    practiceSeen[session.id] = { reminded: session.reminders.filter((m) => m * 60 >= session.limitSeconds - 2) };
+  }
+  const seen = practiceSeen[session.id];
+  if (session.open) {
+    const left = session.remaining;
+    // Reminders at 5, 2 and 1 minutes left: once each, only the latest if several are due.
+    const due = session.reminders.filter((m) => left <= m * 60 + 2 && !seen.reminded.includes(m));
+    if (due.length) {
+      seen.reminded.push(...due);
+      const m = Math.min(...due);
+      notify(`practice-${session.id}-${m}`, `⏰ ${m} minute${m === 1 ? '' : 's'} left on ${session.name}`, `When today’s time is up, ${session.name} will close.`);
+    }
+    chrome.action.setBadgeBackgroundColor({ color: '#ffb020' });
+    chrome.action.setBadgeText({ text: left <= 300 ? `${Math.max(1, Math.ceil(left / 60))}m` : '' });
+    // Ask again at the next reminder or the end, whichever comes first (and at least every minute).
+    const marks = [...session.reminders.map((m) => left - m * 60 - 1), left + 2].filter((x) => x > 0);
+    practiceAgainIn(Math.min(PRACTICE_RECHECK_S, ...marks, session.counting ? Infinity : PRACTICE_RECHECK_S));
+  } else if (session.closeTabs && !seen.closed) {
+    const tabs = await closeSiteTabs(session.host);
+    seen.closed = true;
+    chrome.action.setBadgeText({ text: '' });
+    notify(`practice-${session.id}-end`, `Time is up on ${session.name}`, tabs ? `Today’s practice time is used up, so ${session.name} was closed.` : `Today’s practice time on ${session.name} is used up.`);
+    try {
+      await fetch(`${cfg.serverUrl}/ext/practice/${session.id}/closed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token}` },
+        body: JSON.stringify({ tabs }),
+      });
+    } catch {
+      seen.closed = false; // tell Owntube next time (the tabs are already closed)
+    }
+  }
+  // Keep only the latest few sessions.
+  const keep = Object.fromEntries(Object.entries(practiceSeen).slice(-20));
+  await chrome.storage.local.set({ practiceSeen: keep });
+}
+
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   chrome.alarms.create('tick', { periodInMinutes: 1 });
   chrome.alarms.create('report', { periodInMinutes: REPORT_MINUTES });
@@ -105,12 +191,18 @@ chrome.runtime.onStartup.addListener(async () => {
   checkpoint();
 });
 chrome.alarms.onAlarm.addListener(async (a) => {
+  if (a.name === 'practice') return checkPractice();
   await checkpoint();
   if (a.name === 'report') await report();
+  if (a.name === 'tick') await checkPractice();
 });
 chrome.tabs.onActivated.addListener(() => checkpoint());
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (change.url && tab.active) checkpoint();
+  if (change.url && tab.active) {
+    checkpoint();
+    // A practice site may just have been opened from Owntube: start the reminders without waiting a minute.
+    if (Date.now() - lastPracticeCheck > 15_000) checkPractice();
+  }
 });
 chrome.windows.onFocusChanged.addListener(() => checkpoint());
 chrome.idle.onStateChanged.addListener(() => checkpoint());

@@ -108,7 +108,7 @@ export const api = {
   unassign: (id) => request('DELETE', `/api/admin/assignments/${id}`, null, { self: true }),
   markDone: (id, body) => request('POST', `/api/admin/assignments/${id}/complete`, body, { self: true }),
   // practice web pages (always your own)
-  practice: () => request('GET', '/api/practice', null, { self: true }),
+  practice: (day) => request('GET', `/api/practice${day ? `?day=${encodeURIComponent(day)}` : ''}`, null, { self: true }),
   practiceStart: (siteId, day) => request('POST', '/api/practice/sessions', { siteId, day }, { self: true }),
   practiceReport: (id, body, { keepalive = false } = {}) => request('POST', `/api/practice/sessions/${id}`, body, { self: true, keepalive }),
   practiceAdd: (body) => request('POST', '/api/admin/practice', body, { self: true }),

@@ -193,14 +193,23 @@ Some playlists can be **earned**: a child watches them only after the day's work
 
 ### Practice sites (Khan Academy, Duolingo, any web page)
 
-**Adding a site.** Open **🎯 Practice** and press **＋ Add a site**: the web address, a name, and which children see it. Ticking a child also switches their Practice page on. Two settings per site: **pause after no activity** (default 3 minutes) and a **time limit per session** (default 60 minutes). **✎ Edit** and **Remove** are on each card; removing a site keeps the time already practised.
+**Adding a site.** Open **🎯 Practice** and press **＋ Add a site**: the web address, a name, and which children see it. Ticking a child also switches their Practice page on. Settings per site: **minutes a day** (default 15), **sessions a day** (default 1) and **pause after no activity** (default 3 minutes). **✎ Edit** and **Remove** are on each card; removing a site keeps the time already practised.
+
+**Daily time and sessions.** Each site has its own minutes a day: a session never gets more than what is left of today's minutes, and the server stops crediting time at the limit whatever the page or the extension does. With one session a day (the default), the site is **done for today** once its session ends, by **✓ Done**, the time limit, no activity or the tab closing. A session only counts once it has **a minute** of practice, so opening a site by mistake doesn't use it up. The child's card says how much is left, *✓ Done for today* or *🔒 Locked*, and the server refuses to start a site that is done or locked. Everything opens again the next day.
+
+**Order between sites (optional, off by default).** In a site's dialog, next to each child, **Opens after** can name another site, for example Duolingo *After Khan Academy*. That site then stays **🔒 locked** for that child until the first site is **finished for today** (its minutes or its sessions are used up), and the child's card says *Opens after you finish Khan Academy today*. The order is per child: another child can have no order, or a different one. An order that goes in a circle (A after B, B after A) is refused. Removing a site frees the sites that waited for it.
+
+**Reminders and closing the site.** At **5, 2 and 1 minutes left** the child is reminded: in the Owntube tab's title, as a message in Owntube, and as a browser notification if the child pressed **Allow reminders** on the Practice page. When the time is up, the session ends.
+
+- With the **Chrome extension** (below) connected and its notice read, the extension shows its own reminders as Chrome notifications (with the minutes left on its toolbar icon) and **closes the site's tabs** when the time is up, then tells Owntube: the session says *tab closed by the extension* and the parent's feed gets a line.
+- **Without the extension** (not installed, not connected, another browser, an iPad), Owntube can't close another tab. The Practice page says so in plain words, and the time still **stops counting** at the limit on the server.
 
 **How the time is kept.** Sites like Khan Academy and Duolingo don't allow being shown inside another page, so **▶ Start** opens the site in a **new tab** and the Owntube tab keeps the clock. A bar at the bottom of Owntube shows the site, the time and whether it's counting:
 
 - it **counts while Owntube is hidden**, which is when the child is on the practice tab;
 - it **pauses when the child comes back to Owntube**;
 - with the **activity check** switched on (button on the Practice page, Chrome and Edge only), it also **pauses when the mouse and keyboard haven't been used** for the site's no-activity minutes;
-- **✓ Done** ends the session. A session also ends at the site's **time limit**, after **15 minutes paused**, or when the Owntube tab is closed (the server closes it 3 minutes after the last report). Reloading Owntube picks the running session back up.
+- **✓ Done** ends the session. A session also ends when **today's time** for the site is used up, after **15 minutes paused**, or when the Owntube tab is closed (the server closes it 3 minutes after the last report). Reloading Owntube picks the running session back up. The bar also shows the time left today.
 
 The page reports to the server every 20 seconds, and the server never credits more than the time that really passed, so a page that was asleep or stopped can't add time. Each session is saved under the child with the site, start time and minutes. It shows on the **📊 Dashboard** under **🎯 Practice sites** (today, this week, the period, time per site, and the latest sessions with how each ended), and in the parent's feed when a session of a minute or more ends.
 
@@ -209,6 +218,8 @@ The page reports to the server every 20 seconds, and the server never credits mo
 ### Chrome extension: time per website
 
 The `extension/` folder holds **Owntube Activity**, a small Chrome extension (Manifest V3) for a child's Chrome. It records **which websites** the child uses and **for how long**, and sends that to the Dashboard.
+
+**Practice time limits.** While a practice session runs in Owntube, the extension asks Owntube for the time left (`GET /ext/practice`, with the token), about once a minute and right at each reminder. It shows a Chrome notification at 5, 2 and 1 minutes left, and when the time is up it **closes every tab of that practice site** (the site's domain and its subdomains) and reports it (`POST /ext/practice/<session>/closed`). It doesn't block the site afterwards: opening it again outside Owntube simply isn't counted as practice. This needs the `notifications` permission (version 1.1.0); Chrome may ask to re-enable an unpacked extension after the update. Like the time per website, it only works after the child read the notice, which now says this too.
 
 **What it records, and what it doesn't.** Only the website's domain (for example `khanacademy.org`) and seconds per day, counted while a Chrome window is in front and the mouse or keyboard was used in the last 2 minutes. It never records page addresses beyond the domain, page titles, what is typed, or page content. Incognito windows are not counted. The server also refuses anything that isn't a domain and a number of seconds.
 
@@ -611,6 +622,13 @@ Copying the whole `data/` folder is still the simplest complete backup.
 - Voices come from your browser, so they differ between Edge, Chrome, Safari and the iPad. A browser with no French voice can't read the dictation; the page tells you how to add one. iPad and iPhone only start speaking after a tap (every play button is one).
 - The level guess only looks at sentence and word length. Set the level yourself when you know it.
 
+**Practice sites**
+
+- "Finished for today" means the site's minutes or sessions are used up. With one session a day, pressing **Done** after a minute already finishes it (and opens a site that waits for it); the Dashboard shows how long the session really was.
+- Closing the site's tab needs the Chrome extension on that Chrome. It closes tabs of the site's domain only, and doesn't stop the child opening the site again outside Owntube (that time isn't counted as practice).
+- Reminders from the extension come from Chrome's notifications. If Windows notifications or *Do not disturb* are off for Chrome, only the toolbar badge shows the minutes left.
+- "Today" is the child's calendar day as their browser reports it; the server accepts at most two days off its own date.
+
 **General**
 
 - There's one Admin. If you forget the Admin password, stop Owntube and delete `data/accounts.json`: the next start asks for a new Admin (libraries are kept; children's accounts must be added again with the same emails, then their libraries come back after an export/import, or by moving `data/users/<old id>` to the new id).
@@ -665,6 +683,13 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-18: daily practice time, order between sites, closing the tab
+
+- **Minutes a day and sessions a day per practice site** (defaults 15 minutes and one session). Enforced on the server: a session gets at most what is left of today's minutes, and a site that is done for today can't start again until tomorrow. A session counts once it has a minute of practice. Sites still on the old 60-minute default move to 15 minutes; a limit you chose yourself stays.
+- **Optional order per child** ("Opens after"): a site stays locked until another site is finished for today, e.g. Duolingo after Khan Academy. Shown as *🔒 Locked* to the child, refused by the server, circles refused. Export/import keep it.
+- **Reminders at 5, 2 and 1 minutes left** in Owntube (tab title, message, browser notification when allowed).
+- **Chrome extension 1.1.0** shows the reminders as Chrome notifications and **closes the practice site's tabs** when the time is up, then tells Owntube (`GET /ext/practice`, `POST /ext/practice/<id>/closed`); the parent's feed says so. New `notifications` permission; the notice the child reads says what it does. Without the extension the Practice page says the tab won't close, and the time still stops counting.
 
 ### 2026-12-15: automatic deploy to the server after a merge
 
