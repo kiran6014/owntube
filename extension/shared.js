@@ -3,7 +3,7 @@
 // in the toolbar popup and on the settings page.
 export const DISCLOSURE = [
   'This extension records which websites you visit in Chrome and how long you spend on each one, and sends that to your parent’s Owntube dashboard.',
-  'It records only the website’s name (for example khanacademy.org) and the minutes spent there, counted while a Chrome window is in front and you are using the computer.',
+  'It records only the website’s name (for example khanacademy.org), the minutes spent there and when each visit started and ended, counted while a Chrome window is in front and you are using the computer.',
   'It does not record the pages you open on a website, page titles, what you type, passwords, or what is on the page.',
   'Practice sites with a time limit (set by your parent in Owntube): it shows a reminder when 5, 2 and 1 minutes are left, and closes that site’s tabs when today’s time is up. Your parent is told when it closed them.',
   'Your parent can see this information. If the extension is turned off or removed, your parent’s dashboard shows that it stopped.',

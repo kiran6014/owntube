@@ -36,7 +36,7 @@ import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, MIN_MINUTES_PER_DAY, MAX_MINUTES_PER_DAY, cleanMinutesPerDay, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
 import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, siteStatus, sessionForExtension, noteTabsClosed, upgradeSite, MAX_SITES } from './lib/practice.js';
 import { FunTime, FunError, settle, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK } from './lib/fun.js';
-import { ExtensionLinks, ExtensionError, readReport, addSiteTime, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
+import { ExtensionLinks, ExtensionError, readReport, addSiteTime, addVisits, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -165,7 +165,14 @@ export async function createApp(options = {}) {
       const report = readReport(req.body);
       if (await extension.noteReport(child.id, report)) {
         const s = await tracker.storeFor(child.id);
-        await s.update((d) => addSiteTime(d, report.entries));
+        await s.update((d) => {
+          addSiteTime(d, report.entries);
+          addVisits(d, report.visits);
+        });
+      } else if (report.visits.length) {
+        // A retried batch: its time was counted, but visits are safe to apply again.
+        const s = await tracker.storeFor(child.id);
+        await s.update((d) => addVisits(d, report.visits));
       }
       // Where Chrome should go if the extension is removed (tells the parent).
       res.json({ ok: true, child: child.name, reportEveryMin: REPORT_EVERY_MIN, received: report.entries.length, bye: `/ext/bye/${extension.link(child.id).byeId}` });
@@ -937,6 +944,7 @@ export async function createApp(options = {}) {
         d.videos = incoming.videos;
         d.practice = incoming.practice || [];
         d.sites = incoming.sites || {};
+        d.visits = incoming.visits || [];
       } else mergeActivity(d, incoming);
     });
   }
@@ -1194,7 +1202,7 @@ export async function createApp(options = {}) {
           recent: notifications.filter((n) => n.userId === u.id).slice(0, 8),
           practice: practiceSummary(activity, { day, days, week }),
           fun: u.role === 'child' ? await funStatus(u.id, day) : null,
-          sites: u.role === 'child' ? { ...sitesSummary(activity, { day, days, week }), extension: extension.status(u.id, { lastSeenAt: lastSeen.get(u.id) || null }) } : null,
+          sites: u.role === 'child' ? { ...sitesSummary(activity, { day, days, week, since: new Date(Date.now() - (span + 1) * 864e5).toISOString() }), extension: extension.status(u.id, { lastSeenAt: lastSeen.get(u.id) || null }) } : null,
         });
       }
       res.set('Cache-Control', 'no-store').json({

@@ -642,6 +642,11 @@ table.stats thead th { color: var(--muted); font-weight: 600; font-size: 0.82rem
 .dash-table th { color: var(--muted); font-weight: 600; }
 .dash-table .num { text-align: right; width: 70px; font-variant-numeric: tabular-nums; }
 .dash-table .vt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-visits { display: grid; gap: 6px; justify-items: start; }
+.dash-visits .dash-table { width: 100%; }
+.visits-head { margin: 6px 0 0; font-size: 0.9rem; }
+.visits-table .visit-time { width: 88px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.visits-table tr.visit-day th { padding-top: 10px; color: var(--text); font-weight: 600; }
 .dash-grid .person, .family-grid .person { align-content: start; }
 .tag.on { background: color-mix(in srgb, var(--ok) 25%, var(--surface)); color: var(--text); }
 
@@ -690,3 +695,7 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .fun-admin .share-list small { font-weight: 400; }
 .ext-alert { color: var(--accent-2); font-weight: 600; }
 .token-box { width: 100%; font-family: ui-monospace, monospace; }
+@media (max-width: 480px) {
+  .visits-table .visit-time { width: 68px; }
+  .visits-table .num { width: 52px; }
+}

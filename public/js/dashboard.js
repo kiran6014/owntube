@@ -166,5 +166,84 @@ function sitesSection(si, span) {
         )
       : h('p', { class: 'muted' }, `No websites recorded in the last ${span} days.`),
     si.more ? h('p', { class: 'muted', style: 'margin:0' }, `and ${si.more} more`) : null,
+    visitsTable(si, span),
+  );
+}
+
+const VISITS_SHOWN = 40;
+
+/** Each visit with its date and from–to times, in this browser's (the parent's) time zone. */
+function visitsTable(si, span) {
+  // The period in local days: from the start of the first day to now.
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (span - 1));
+  const list = (si.visits || []).filter((v) => new Date(v.to) >= start);
+  const zone = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      return '';
+    }
+  })();
+  const head = h('h5', { class: 'visits-head' }, 'Visits: from – to', h('span', { class: 'muted' }, zone ? ` · your time (${zone})` : ' · your time'));
+  if (!list.length) {
+    return h(
+      'div',
+      { class: 'dash-visits' },
+      head,
+      h('p', { class: 'muted', style: 'margin:0' }, si.visitsSince ? `No visits in the last ${span} days.` : 'Visit times are recorded from extension version 1.2.0 on. Reload the extension on the child’s computer to update it.'),
+    );
+  }
+  const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const time = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const dayLabel = (d) => d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const rows = (items) => {
+    const out = [];
+    let lastDay = '';
+    for (const v of items) {
+      const from = new Date(v.from);
+      const to = new Date(v.to);
+      const k = dayKey(from);
+      if (k !== lastDay) {
+        out.push(h('tr', { class: 'visit-day' }, h('th', { colspan: 4 }, dayLabel(from))));
+        lastDay = k;
+      }
+      const sameDay = dayKey(to) === k;
+      out.push(
+        h(
+          'tr',
+          {},
+          h('td', { class: 'visit-time' }, h('time', { datetime: v.from, title: from.toLocaleString() }, time(from))),
+          h('td', { class: 'visit-time' }, h('time', { datetime: v.to, title: to.toLocaleString() }, sameDay ? time(to) : `${dayLabel(to)} ${time(to)}`)),
+          h('td', { class: 'vt', title: v.domain }, v.domain),
+          h('td', { class: 'num' }, minutes(Math.max(0, (to - from) / 1000))),
+        ),
+      );
+    }
+    return out;
+  };
+  const tbody = h('tbody', {}, rows(list.slice(0, VISITS_SHOWN)));
+  const rest = list.length - VISITS_SHOWN;
+  return h(
+    'div',
+    { class: 'dash-visits' },
+    head,
+    h('table', { class: 'dash-table visits-table' }, h('thead', {}, h('tr', {}, h('th', { class: 'visit-time' }, 'From'), h('th', { class: 'visit-time' }, 'To'), h('th', {}, 'Website'), h('th', { class: 'num' }, 'Time'))), tbody),
+    rest > 0
+      ? h(
+          'button',
+          {
+            class: 'btn small',
+            type: 'button',
+            onclick: (e) => {
+              tbody.replaceChildren(...rows(list));
+              e.currentTarget.remove();
+            },
+          },
+          `Show all ${list.length} visits`,
+        )
+      : null,
+    si.moreVisits ? h('p', { class: 'muted', style: 'margin:0' }, `Only the latest ${si.visits.length} visits are listed.`) : null,
   );
 }

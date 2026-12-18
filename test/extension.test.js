@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createApp } from '../server.js';
 import { login } from './helpers.js';
 import { serverDay } from '../lib/tracking.js';
-import { cleanDomain, readReport, addSiteTime, ExtensionError } from '../lib/extension.js';
+import { cleanDomain, readReport, addSiteTime, readVisits, addVisits, recentVisits, ExtensionError } from '../lib/extension.js';
 
 let server;
 let base;
@@ -119,4 +119,57 @@ test('the parent makes a token; the extension reports with it; the dashboard sho
   assert.equal((await report(second, { entries: [] })).status, 200);
   await call(admin, 'DELETE', `/api/admin/extension/${kid.id}`);
   assert.equal((await report(second, { entries: [] })).status, 401);
+});
+
+test('visits: start and end of each stretch, a visit going on only moves its end', () => {
+  const now = Date.parse('2026-12-18T20:00:00Z');
+  const t = (min) => now - min * 60_000;
+  const read = readVisits(
+    [
+      { id: 'visit000001', domain: 'https://www.khanacademy.org/math', from: t(30), to: t(20) },
+      { id: 'visit000002', domain: 'youtube.com', from: new Date(t(20)).toISOString(), to: new Date(t(19)).toISOString() },
+      { id: 'bad', domain: 'x.org', from: t(5), to: t(4) }, // id too short
+      { id: 'visit000003', domain: 'x.org', from: t(4), to: t(5) }, // ends before it starts
+      { id: 'visit000004', domain: 'x.org', from: t(-60), to: t(-61) }, // in the future
+      { id: 'visit000005', domain: 'not a domain', from: t(5), to: t(4) },
+    ],
+    now,
+  );
+  assert.deepEqual(read.map((v) => [v.id, v.domain]), [['visit000001', 'khanacademy.org'], ['visit000002', 'youtube.com']]);
+  assert.equal(read[0].from, '2026-12-18T19:30:00.000Z');
+  assert.equal(read[0].to, '2026-12-18T19:40:00.000Z');
+  const a = {};
+  addVisits(a, read, now);
+  // The Khan visit went on: sent again with a later end.
+  addVisits(a, [{ ...read[0], to: new Date(t(10)).toISOString() }, { id: 'visit000006', domain: 'duolingo.com', from: new Date(t(9)).toISOString(), to: new Date(t(2)).toISOString() }], now);
+  assert.equal(a.visits.length, 3);
+  assert.equal(a.visits[0].to, '2026-12-18T19:50:00.000Z');
+  // Old visits are dropped.
+  addVisits(a, [{ id: 'visit000007', domain: 'old.org', from: '2026-01-01T00:00:00.000Z', to: '2026-01-01T00:10:00.000Z' }], now);
+  assert.equal(a.visits.length, 3);
+  const r = recentVisits(a, new Date(t(15)).toISOString());
+  assert.deepEqual(r.visits.map((v) => v.domain), ['duolingo.com', 'khanacademy.org'], 'newest first, ended after `since`');
+});
+
+test('the extension reports visits; the dashboard lists them with from and to', async () => {
+  const { token } = (await call(admin, 'POST', `/api/admin/extension/${kid.id}/token`, {})).body;
+  const from = new Date(Date.now() - 20 * 60_000).toISOString();
+  const to = new Date(Date.now() - 5 * 60_000).toISOString();
+  const later = new Date(Date.now() - 60_000).toISOString();
+  const first = { batch: 'visits00001', version: '1.2.0', entries: [{ day, domain: 'duolingo.com', seconds: 900 }], visits: [{ id: 'visitAAAAAA1', domain: 'duolingo.com', from, to }] };
+  assert.equal((await report(token, first)).status, 200);
+  assert.equal((await report(token, first)).status, 200, 'a retry');
+  assert.equal((await report(token, { batch: 'visits00002', entries: [], visits: [{ id: 'visitAAAAAA1', domain: 'duolingo.com', from, to: later }] })).status, 200);
+  const sites = (await call(admin, 'GET', `/api/admin/dashboard?day=${day}&days=7`)).body.people.find((p) => p.user.id === kid.id).sites;
+  const duo = sites.visits.filter((v) => v.domain === 'duolingo.com');
+  assert.equal(duo.length, 1, 'one entry per visit');
+  assert.equal(duo[0].from, from);
+  assert.equal(duo[0].to, later);
+  // Export and import keep them.
+  const exp = (await call(admin, 'GET', '/api/export')).body;
+  assert.equal(exp.family[0].activity.visits.length, 1);
+  const r = await call(admin, 'POST', '/api/import?mode=merge', exp);
+  assert.equal(r.status, 200);
+  const again = (await call(admin, 'GET', `/api/admin/dashboard?day=${day}&days=7`)).body.people.find((p) => p.user.id === kid.id).sites;
+  assert.equal(again.visits.length, 1, 'not doubled by a merge');
 });

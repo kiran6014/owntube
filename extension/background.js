@@ -3,6 +3,9 @@
 // Every minute (and whenever the tab, window focus or idle state changes) it
 // notes which website's tab is in front, adds the seconds to a local tally
 // (day + domain + seconds), and every 5 minutes sends the tally to Owntube.
+// It also keeps visits: one stretch on one website with its start and end
+// time ({ id, domain, from, to }); a visit still going on is sent again with
+// a later end.
 // Nothing is recorded until the first-run notice was acknowledged and the
 // parent connected the extension to Owntube.
 //
@@ -15,6 +18,8 @@ import { getConfig, domainOf, localDay, onHost, IDLE_SECONDS, REPORT_MINUTES } f
 
 const VERSION = chrome.runtime.getManifest().version;
 const MAX_STEP_SECONDS = 90; // a gap longer than this (asleep, worker stopped) isn't counted
+const VISIT_GAP_MS = 90_000; // back on the same website within this time = the same visit
+const MAX_PENDING_VISITS = 500;
 
 chrome.idle.setDetectionInterval(IDLE_SECONDS);
 
@@ -45,11 +50,19 @@ function serial(fn) {
 function checkpoint() {
   return serial(async () => {
     const now = Date.now();
-    const { current, pending = {}, today = {} } = await chrome.storage.local.get(['current', 'pending', 'today']);
+    const { current, pending = {}, today = {}, visit = null, visitsPending = {} } = await chrome.storage.local.get(['current', 'pending', 'today', 'visit', 'visitsPending']);
     const { tracking } = await ready();
+    let openVisit = visit;
     if (current && tracking) {
       const seconds = Math.min(Math.max(0, (now - current.since) / 1000), MAX_STEP_SECONDS);
       if (seconds >= 1) {
+        // The visit: the same website right after the last counted stretch continues it.
+        const stepEnd = current.since + seconds * 1000;
+        if (openVisit && openVisit.domain === current.domain && current.since - openVisit.to <= VISIT_GAP_MS) openVisit.to = stepEnd;
+        else openVisit = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 20), domain: current.domain, from: current.since, to: stepEnd };
+        visitsPending[openVisit.id] = { ...openVisit };
+        const ids = Object.keys(visitsPending);
+        if (ids.length > MAX_PENDING_VISITS) for (const id of ids.slice(0, ids.length - MAX_PENDING_VISITS)) delete visitsPending[id];
         const day = localDay(current.since);
         const key = `${day}|${current.domain}`;
         pending[key] = Math.round(((pending[key] || 0) + seconds) * 10) / 10;
@@ -62,7 +75,7 @@ function checkpoint() {
       }
     }
     const domain = tracking ? await frontDomain() : null;
-    await chrome.storage.local.set({ current: domain ? { domain, since: now } : null, pending, today });
+    await chrome.storage.local.set({ current: domain ? { domain, since: now } : null, pending, today, visit: openVisit, visitsPending });
   });
 }
 
@@ -71,20 +84,21 @@ function report() {
   return serial(async () => {
     const { acknowledged, cfg } = await ready();
     if (!cfg.serverUrl || !cfg.token) return;
-    let { sending, pending = {} } = await chrome.storage.local.get(['sending', 'pending']);
+    let { sending, pending = {}, visitsPending = {} } = await chrome.storage.local.get(['sending', 'pending', 'visitsPending']);
     if (!sending) {
       const entries = Object.entries(pending).map(([k, seconds]) => {
         const [day, domain] = k.split('|');
         return { day, domain, seconds };
       });
-      sending = { batch: crypto.randomUUID().replace(/-/g, ''), entries };
-      await chrome.storage.local.set({ sending, pending: {} });
+      const visits = Object.values(visitsPending);
+      sending = { batch: crypto.randomUUID().replace(/-/g, ''), entries, visits };
+      await chrome.storage.local.set({ sending, pending: {}, visitsPending: {} });
     }
     try {
       const res = await fetch(`${cfg.serverUrl}/ext/report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token}` },
-        body: JSON.stringify({ batch: sending.batch, version: VERSION, acknowledged, entries: sending.entries }),
+        body: JSON.stringify({ batch: sending.batch, version: VERSION, acknowledged, entries: sending.entries, visits: sending.visits || [] }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Owntube answered ${res.status}.`);
