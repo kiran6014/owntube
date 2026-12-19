@@ -34,7 +34,7 @@ import { BotManager, BotError } from './lib/bots.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, MIN_MINUTES_PER_DAY, MAX_MINUTES_PER_DAY, cleanMinutesPerDay, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
-import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, MAX_SITES } from './lib/practice.js';
+import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, siteStatus, sessionForExtension, noteTabsClosed, upgradeSite, MAX_SITES } from './lib/practice.js';
 import { FunTime, FunError, settle, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK } from './lib/fun.js';
 import { ExtensionLinks, ExtensionError, readReport, addSiteTime, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
@@ -140,7 +140,7 @@ export async function createApp(options = {}) {
     if (origin.startsWith('chrome-extension://')) {
       res.set('Access-Control-Allow-Origin', origin);
       res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-      res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       res.set('Access-Control-Max-Age', '600');
     }
     res.set('Cache-Control', 'no-store');
@@ -171,6 +171,46 @@ export async function createApp(options = {}) {
       res.json({ ok: true, child: child.name, reportEveryMin: REPORT_EVERY_MIN, received: report.entries.length, bye: `/ext/bye/${extension.link(child.id).byeId}` });
     } catch (e) {
       if (e instanceof ExtensionError) return res.status(e.status).json({ error: e.message });
+      next(e);
+    }
+  });
+  // Practice time limits: the extension asks about the running practice session
+  // (reminders at 5, 2 and 1 minutes left) and closes the site's tabs when the
+  // time is up, then says so here.
+  const extChild = (req, res) => {
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const id = extension.childForToken(token);
+    const child = id ? accounts.byId(id) : null;
+    if (!child || child.role !== 'child') {
+      res.status(401).json({ error: 'This token is not valid. Make a new one on the Owntube Family page.' });
+      return null;
+    }
+    return child;
+  };
+  app.get('/ext/practice', async (req, res, next) => {
+    try {
+      const child = extChild(req, res);
+      if (!child) return;
+      const s = await tracker.storeFor(child.id);
+      if (closeStale(s.data)) await s.update(() => {});
+      res.json({ session: sessionForExtension(s.data) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post('/ext/practice/:id/closed', express.json({ limit: '10kb' }), async (req, res, next) => {
+    try {
+      const child = extChild(req, res);
+      if (!child) return;
+      const s = await tracker.storeFor(child.id);
+      const { session, first } = await s.update((d) => noteTabsClosed(d, String(req.params.id), req.body?.tabs));
+      if (first) {
+        const n = session.tabsClosed;
+        await family.notify(child, 'practice', `reached today’s time on ${session.name}; the Chrome extension closed ${n === 1 ? 'its tab' : `${n} tabs`}`, { siteId: session.siteId });
+      }
+      res.json({ ok: true });
+    } catch (e) {
+      if (e instanceof PracticeError) return res.status(e.status).json({ error: e.message });
       next(e);
     }
   });
@@ -870,12 +910,16 @@ export async function createApp(options = {}) {
           activity: (await tracker.storeFor(accounts.admin.id)).data,
           family: children,
           // Practice web pages, with the children who see them (by email).
-          practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes }) => ({
+          practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes, sessionsPerDay, after }) => ({
             name,
             url,
             childEmails: ids.map((id) => accounts.byId(id)?.email).filter(Boolean),
             idleMinutes,
             maxMinutes,
+            sessionsPerDay,
+            after: Object.entries(after || {})
+              .map(([kid, siteId]) => ({ childEmail: accounts.byId(kid)?.email, url: family.store.data.practice.find((x) => x.id === siteId)?.url }))
+              .filter((a) => a.childEmail && a.url),
           })),
         },
         null,
@@ -954,10 +998,31 @@ export async function createApp(options = {}) {
       // Practice web pages: added unless the same address is there already.
       for (const p of incoming.practiceSites || []) {
         const ids = p.childEmails.map((e) => accounts.byEmail(e)?.id).filter(Boolean);
-        const clean = cleanSite({ ...p, childIds: ids }, childIds());
+        // Exports from before daily limits get the same upgrade as stored sites.
+        const clean = cleanSite(upgradeSite({ ...p, childIds: ids, after: {} }), childIds());
         await family.store.update((d) => {
           if (d.practice.some((x) => x.url === clean.url) || d.practice.length >= MAX_SITES) return;
           d.practice.push({ id: newId(), ...clean, createdAt: new Date().toISOString() });
+        });
+      }
+      // Then the order ("opens after"), now that every site is there. Sites that
+      // already had an order keep theirs; one that would make a circle is skipped.
+      for (const p of incoming.practiceSites || []) {
+        await family.store.update((d) => {
+          const site = d.practice.find((x) => x.url === p.url);
+          if (!site || Object.keys(site.after || {}).length) return;
+          const after = {};
+          for (const a of p.after || []) {
+            const kid = accounts.byEmail(a.childEmail)?.id;
+            const first = d.practice.find((x) => x.url === a.url);
+            if (kid && first) after[kid] = first.id;
+          }
+          if (!Object.keys(after).length) return;
+          try {
+            Object.assign(site, cleanSite({ after }, childIds(), site, d.practice));
+          } catch {
+            /* an order that doesn't fit here is left out */
+          }
         });
       }
       // Uploaded files are not inside the export: report entries whose file isn't in data/uploads.
@@ -1232,9 +1297,18 @@ export async function createApp(options = {}) {
       const s = await tracker.storeFor(req.user.id);
       if (closeStale(s.data)) await s.update(() => {});
       const mine = s.data.practice;
+      const day = cleanDay(req.query.day);
+      const all = family.store.data.practice;
+      const status = (p) => siteStatus(p, s.data, { userId: req.user.id, day, sites: all });
       res.set('Cache-Control', 'no-store').json({
-        sites: sitesFor(req.user).map((p) => (req.user.role === 'admin' ? p : { id: p.id, name: p.name, url: p.url, idleMinutes: p.idleMinutes, maxMinutes: p.maxMinutes })),
+        day,
+        // Children see their own status only, never who else has the site.
+        sites: sitesFor(req.user).map((p) =>
+          req.user.role === 'admin' ? { ...p, status: status(p) } : { id: p.id, name: p.name, url: p.url, idleMinutes: p.idleMinutes, maxMinutes: p.maxMinutes, sessionsPerDay: p.sessionsPerDay, status: status(p) },
+        ),
         open: openSession(s.data),
+        // Whether the Chrome extension reports for this child (it closes the tab when time is up).
+        extension: req.user.role === 'child' ? (({ linked, state }) => ({ linked, state: state || null }))(extension.status(req.user.id, { lastSeenAt: lastSeen.get(req.user.id) || null })) : null,
         recent: mine.filter((x) => !x.open && x.seconds > 0).slice(-8).reverse(),
         children: req.user.role === 'admin' ? accounts.children.map((u) => ({ id: u.id, name: u.name, practicePage: (u.pages || []).includes('practice') })) : [],
       });
@@ -1246,7 +1320,17 @@ export async function createApp(options = {}) {
       const site = sitesFor(req.user).find((p) => p.id === req.body?.siteId);
       if (!site) throw new HttpError(404, 'That practice site is not available any more.');
       const s = await tracker.storeFor(req.user.id);
-      const session = await s.update((d) => startSession(d, site, cleanDay(req.body?.day)));
+      const day = cleanDay(req.body?.day);
+      const session = await s.update((d) => {
+        closeStale(d);
+        const st = siteStatus(site, d, { userId: req.user.id, day, sites: family.store.data.practice });
+        if (st.state === 'running') return openSession(d); // already open: carry on
+        if (st.state === 'locked') throw new HttpError(403, `${site.name} opens after you finish ${st.lockedBy.name} today.`);
+        if (st.state === 'used') {
+          throw new HttpError(403, st.remaining <= 0 ? `You’ve used today’s ${site.maxMinutes} minutes on ${site.name}. It opens again tomorrow.` : `You’ve had today’s ${st.sessionsPerDay === 1 ? 'session' : `${st.sessionsPerDay} sessions`} on ${site.name}. It opens again tomorrow.`);
+        }
+        return startSession(d, site, day, Date.now(), { limitSeconds: st.remaining });
+      });
       res.status(201).json({ session });
     }),
   );
@@ -1256,7 +1340,8 @@ export async function createApp(options = {}) {
       const s = await tracker.storeFor(req.user.id);
       const before = s.data.practice.find((x) => x.id === req.params.id);
       const wasOpen = Boolean(before?.open);
-      const session = await s.update((d) => reportSession(d, req.params.id, { seconds: req.body?.seconds, end: req.body?.end || null }));
+      const counting = typeof req.body?.counting === 'boolean' ? req.body.counting : null;
+      const session = await s.update((d) => reportSession(d, req.params.id, { seconds: req.body?.seconds, end: req.body?.end || null, counting }));
       if (wasOpen && !session.open && req.user.role === 'child' && session.seconds >= 60) {
         await family.notify(req.user, 'practice', `practised ${session.name} for ${Math.round(session.seconds / 60)} min`, { siteId: session.siteId });
       }
@@ -1275,7 +1360,7 @@ export async function createApp(options = {}) {
     '/api/admin/practice',
     practiceWrap(async (req, res) => {
       if (family.store.data.practice.length >= MAX_SITES) throw new HttpError(400, `You can add at most ${MAX_SITES} practice sites.`);
-      const clean = cleanSite(req.body, childIds());
+      const clean = cleanSite(req.body, childIds(), {}, family.store.data.practice);
       const site = await family.store.update((d) => {
         const p = { id: newId(), ...clean, createdAt: new Date().toISOString() };
         d.practice.push(p);
@@ -1291,7 +1376,7 @@ export async function createApp(options = {}) {
       const site = await family.store.update((d) => {
         const p = d.practice.find((x) => x.id === req.params.id);
         if (!p) throw new HttpError(404, 'That practice site no longer exists.');
-        Object.assign(p, cleanSite(req.body, childIds(), p));
+        Object.assign(p, cleanSite(req.body, childIds(), p, d.practice));
         return p;
       });
       await showPracticePage(site.childIds);
@@ -1303,6 +1388,8 @@ export async function createApp(options = {}) {
     practiceWrap(async (req, res) => {
       await family.store.update((d) => {
         d.practice = d.practice.filter((x) => x.id !== req.params.id);
+        // A site that had to wait for this one opens freely now.
+        for (const p of d.practice) for (const [kid, id] of Object.entries(p.after || {})) if (id === req.params.id) delete p.after[kid];
       });
       res.json({ ok: true });
     }),

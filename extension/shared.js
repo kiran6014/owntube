@@ -5,6 +5,7 @@ export const DISCLOSURE = [
   'This extension records which websites you visit in Chrome and how long you spend on each one, and sends that to your parent’s Owntube dashboard.',
   'It records only the website’s name (for example khanacademy.org) and the minutes spent there, counted while a Chrome window is in front and you are using the computer.',
   'It does not record the pages you open on a website, page titles, what you type, passwords, or what is on the page.',
+  'Practice sites with a time limit (set by your parent in Owntube): it shows a reminder when 5, 2 and 1 minutes are left, and closes that site’s tabs when today’s time is up. Your parent is told when it closed them.',
   'Your parent can see this information. If the extension is turned off or removed, your parent’s dashboard shows that it stopped.',
 ];
 
@@ -52,4 +53,11 @@ export function localDay(ms = Date.now()) {
 export function minutes(s) {
   const m = Math.round((s || 0) / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+}
+
+/** True if `url` is on `host` (a practice site's domain, without "www.") or one of its subdomains. */
+export function onHost(url, host) {
+  const d = domainOf(url);
+  if (!d || !host) return false;
+  return d === host || d.endsWith(`.${host}`);
 }
