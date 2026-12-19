@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Owntube Activity",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Records which websites (domain only) you visit in Chrome and for how long, and sends it to your parent's Owntube dashboard. Shows reminders and closes practice sites when the time your parent set is up.",
   "permissions": ["tabs", "idle", "alarms", "storage", "notifications"],
   "background": { "service_worker": "background.js", "type": "module" },

@@ -221,7 +221,7 @@ The `extension/` folder holds **Owntube Activity**, a small Chrome extension (Ma
 
 **Practice time limits.** While a practice session runs in Owntube, the extension asks Owntube for the time left (`GET /ext/practice`, with the token), about once a minute and right at each reminder. It shows a Chrome notification at 5, 2 and 1 minutes left, and when the time is up it **closes every tab of that practice site** (the site's domain and its subdomains) and reports it (`POST /ext/practice/<session>/closed`). It doesn't block the site afterwards: opening it again outside Owntube simply isn't counted as practice. This needs the `notifications` permission (version 1.1.0); Chrome may ask to re-enable an unpacked extension after the update. Like the time per website, it only works after the child read the notice, which now says this too.
 
-**What it records, and what it doesn't.** Only the website's domain (for example `khanacademy.org`) and seconds per day, counted while a Chrome window is in front and the mouse or keyboard was used in the last 2 minutes. It never records page addresses beyond the domain, page titles, what is typed, or page content. Incognito windows are not counted. The server also refuses anything that isn't a domain and a number of seconds.
+**What it records, and what it doesn't.** Only the website's domain (for example `khanacademy.org`), seconds per day and the start and end time of each visit, counted while a Chrome window is in front and the mouse or keyboard was used in the last 2 minutes. It never records page addresses beyond the domain, page titles, what is typed, or page content. Incognito windows are not counted. The server also refuses anything that isn't a domain, a number of seconds or a start and end time.
 
 **The child is told.** When it's installed, the extension opens a page that says in plain words what it records and that the parent sees it. **Nothing is recorded until the child presses *I have read this***, and the page opens again at every Chrome start until then. The same text is in the toolbar popup (puzzle piece › Owntube Activity), which also lists today's websites on that computer. The Dashboard shows *hasn't read the notice yet* in the meantime.
 
@@ -234,7 +234,7 @@ The `extension/` folder holds **Owntube Activity**, a small Chrome extension (Ma
 
 The extension sends its totals every 5 minutes (to `/ext/report`, with the token). Owntube must be reachable from that computer.
 
-**On the Dashboard** each child's card gets **🌐 Websites**: whether the extension reports (✓ reporting, not reporting lately, removed), time today, this week and in the period, and time per website.
+**On the Dashboard** each child's card gets **🌐 Websites**: whether the extension reports (✓ reporting, not reporting lately, removed), time today, this week and in the period, time per website, and **Visits: from – to**: every visit with its date, start time, end time, website and length, newest first, grouped by day. Times are shown in the **time zone of the browser you open the Dashboard in** (it is named above the list). A visit is one stretch on one website: switching to another site, or more than 90 seconds away (idle, Chrome in the background, another tab), starts a new one. The latest 40 are listed, with **Show all** for the rest of the period; visits are kept for 120 days. Visit times are recorded from extension version 1.2.0 on, so older days only have totals.
 
 **If it's turned off or removed.**
 
@@ -683,6 +683,11 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-18: website visits with start and end times
+
+- **Dashboard › 🌐 Websites › Visits: from – to**: each visit's date, start, end, website and length, in the parent's local time (the time zone is named), grouped by day, newest first, with **Show all**.
+- **Chrome extension 1.2.0** records visits (domain, start, end; a gap over 90 seconds or another website starts a new visit) and sends them with its 5-minute report; a visit still going on is sent again with a later end and the server keeps one entry per visit. The notice the child reads mentions the times. Kept 120 days, at most 5,000 per child; export/import carry them.
 
 ### 2026-12-18: daily practice time, order between sites, closing the tab
 
