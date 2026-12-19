@@ -247,7 +247,7 @@ The extension sends its totals every 5 minutes (to `/ext/report`, with the token
 - The address and token can come from policy too, so the child can't change them: the extension reads `serverUrl` and `token` from Chrome's managed storage (`extension/managed_schema.json`). On Windows: registry key `HKLM\Software\Policies\Google\Chrome\3rdparty\extensions\<extension id>\policy`, string values `serverUrl` and `token`. The Settings page then shows them read-only.
 - Also worth setting: `IncognitoModeAvailability` = 1 (no Incognito windows), `DeveloperToolsAvailability` = 2, and blocking other browsers or guest profiles, since the extension only sees this Chrome profile.
 
-Policies are documented, not automated: setting them depends on your computer.
+Policies are documented, not automated: setting them depends on your computer. **Step by step for one Windows laptop**, including packaging the extension yourself (`.crx` and a local update manifest, made with `tools/extension-package.mjs`) or through the Web Store, and checking it in `chrome://policy`: **[docs/extension-windows-forceinstall.md](docs/extension-windows-forceinstall.md)**.
 
 ### On your own server (VPS) with HTTPS
 
@@ -672,6 +672,7 @@ public/js/home.js    My tasks (children): To do and Done
 public/js/dashboard.js Dashboard (Admin): everyone's numbers and the feed
 public/js/telegram-page.js Telegram page (Admin): bots for the parent and each child
 public/js/tracking.js Sends what was watched to the server
+tools/extension-package.mjs Packaging helper for force-installing the Chrome extension (docs/extension-windows-forceinstall.md)
 test/                Automated tests (node --test)
 ```
 
@@ -683,6 +684,11 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-18: guide to force-install the extension on Windows
+
+- New **[docs/extension-windows-forceinstall.md](docs/extension-windows-forceinstall.md)**: force-installing Owntube Activity on one Windows laptop with the `ExtensionInstallForcelist` registry policy. Explains why Chrome on Windows needs Chrome Enterprise Core (or a domain) for a package from outside the Web Store, then two routes: your own `.crx` with a local `updates.xml`, or an unlisted Web Store item. Address and token from policy, checks in `chrome://policy` and `chrome://extensions`, updates, troubleshooting, extra lock-down policies and removal.
+- New **`tools/extension-package.mjs`**: copies `extension/` with an `update_url`, and after Chrome's *Pack extension* prints the extension ID, writes `updates.xml` and prints the registry lines. Node only, nothing sent anywhere.
 
 ### 2026-12-18: website visits with start and end times
 
