@@ -270,3 +270,16 @@ test('/healthz answers without the PIN or a login', async () => {
     s.close();
   }
 });
+
+test('nudging a saved loop keeps it at least 0.3 s long and saves the new times', async () => {
+  const id = (await call('GET', '/api/library')).body.videos[0]?.id;
+  if (!id) return; // earlier tests add videos; nothing to do on an empty library
+  const l = (await call('POST', `/api/videos/${id}/loops`, { a: 40, b: 44 })).body.loop;
+  const moved = await call('PATCH', `/api/videos/${id}/loops/${l.id}`, { a: 39.5, b: 44.5 });
+  assert.equal(moved.status, 200);
+  assert.deepEqual([moved.body.loop.a, moved.body.loop.b], [39.5, 44.5]);
+  assert.equal((await call('PATCH', `/api/videos/${id}/loops/${l.id}`, { a: 44.4, b: 44.5 })).status, 400);
+  const v = (await call('GET', '/api/library')).body.videos.find((x) => x.id === id);
+  assert.deepEqual([v.loops.at(-1).a, v.loops.at(-1).b], [39.5, 44.5]);
+  await call('DELETE', `/api/videos/${id}/loops/${l.id}`);
+});
