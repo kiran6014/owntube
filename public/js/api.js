@@ -66,6 +66,7 @@ export const api = {
   deleteNote: (id, noteId) => request('DELETE', `/api/videos/${id}/notes/${noteId}`),
   deleteSubtitle: (id, subId) => request('DELETE', `/api/videos/${id}/subtitles/${subId}`),
   createPlaylist: (name) => request('POST', '/api/playlists', { name }),
+  reorderPlaylists: (ids) => request('PUT', '/api/playlists/order', { ids }),
   updatePlaylist: (id, body) => request('PATCH', `/api/playlists/${id}`, body),
   deletePlaylist: (id) => request('DELETE', `/api/playlists/${id}`),
   addToPlaylist: (id, videoIds) => request('POST', `/api/playlists/${id}/videos`, { videoIds }),

@@ -1872,6 +1872,24 @@ export async function createApp(options = {}) {
     }),
   );
 
+  // Drag the playlists themselves into a new order (the order of the list is the order shown).
+  // Registered before /:id routes. Ids not mentioned keep their relative order at the end.
+  app.put(
+    '/api/playlists/order',
+    wrap(async (req, res) => {
+      const ids = req.body?.ids;
+      if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new HttpError(400, 'ids must be a list of playlist ids.');
+      const order = await req.store.update((data) => {
+        const rank = new Map([...new Set(ids)].map((id, i) => [id, i]));
+        const known = data.playlists.map((p, i) => ({ p, i }));
+        known.sort((a, b) => (rank.has(a.p.id) ? rank.get(a.p.id) : ids.length) - (rank.has(b.p.id) ? rank.get(b.p.id) : ids.length) || a.i - b.i);
+        data.playlists = known.map((x) => x.p);
+        return data.playlists.map((p) => p.id);
+      });
+      res.json({ ids: order });
+    }),
+  );
+
   app.patch(
     '/api/playlists/:id',
     wrap(async (req, res) => {

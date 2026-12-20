@@ -700,6 +700,9 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
   .visits-table .num { width: 52px; }
 }
 
+/* playlists in the sidebar can be dragged into a new order */
+#playlist-nav .nav-item { cursor: grab; }
+#playlist-nav .nav-item.sortable-chosen { cursor: grabbing; }
 /* ---------- play page: previous / next in the right column ---------- */
 .step-panel { padding: 12px; }
 .step-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
