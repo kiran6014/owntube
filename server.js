@@ -1199,7 +1199,7 @@ export async function createApp(options = {}) {
           completedVideos: Object.values(activity.videos).filter((v) => v.completedAt).length,
           tasks: { total: tasks.length, done: tasks.filter((t) => t.done).length, list: tasks.map((t) => ({ id: t.id, title: t.title, schedule: t.schedule, done: t.done, manual: t.manual, time: t.time })) },
           saves: lib ? lib.data.videos.length : 0,
-          recent: notifications.filter((n) => n.userId === u.id).slice(0, 8),
+          recent: notifications.filter((n) => n.userId === u.id && !n.cleared).slice(0, 8),
           practice: practiceSummary(activity, { day, days, week }),
           fun: u.role === 'child' ? await funStatus(u.id, day) : null,
           sites: u.role === 'child' ? { ...sitesSummary(activity, { day, days, week, since: new Date(Date.now() - (span + 1) * 864e5).toISOString() }), extension: extension.status(u.id, { lastSeenAt: lastSeen.get(u.id) || null }) } : null,
@@ -1725,6 +1725,71 @@ export async function createApp(options = {}) {
       for (const k of ['name', 'email', 'pages', 'disabled', 'password']) if (b[k] !== undefined) changes[k] = b[k];
       const u = await accounts.updateUser(req.params.id, changes);
       res.json({ user: summaryOf(u) });
+    }),
+  );
+
+  // The dashboard feed. Lines are "read" (seen) or not; "clear" hides a line
+  // from the feed but keeps it in History. Everything is stored in family.json,
+  // so it looks the same from every browser.
+  //   GET  /api/admin/feed?days=1|2|3|7|14|30|history&unread=1
+  //   POST /api/admin/notifications/clear   { ids: [...] } or { allRead: true }
+  //   PUT  /api/admin/feed-prefs            { days, unreadOnly }
+  const FEED_DAYS = [1, 2, 3, 7, 14, 30];
+  const feedPrefs = () => {
+    const p = family.store.data.feedPrefs || {};
+    return { days: p.days === 'history' || FEED_DAYS.includes(p.days) ? p.days : 7, unreadOnly: p.unreadOnly !== false };
+  };
+  app.get('/api/admin/feed', (req, res) => {
+    const prefs = feedPrefs();
+    const days = req.query.days === undefined ? prefs.days : req.query.days === 'history' ? 'history' : FEED_DAYS.includes(Number(req.query.days)) ? Number(req.query.days) : prefs.days;
+    const unreadOnly = req.query.unread === undefined ? prefs.unreadOnly : req.query.unread === '1';
+    const all = family.store.data.notifications;
+    let items;
+    if (days === 'history') items = all.slice(0, 300); // everything, cleared lines too
+    else {
+      const since = Date.now() - days * 864e5;
+      items = all.filter((n) => !n.cleared && Date.parse(n.at) >= since && (!unreadOnly || !n.read)).slice(0, 200);
+    }
+    res.set('Cache-Control', 'no-store').json({
+      items,
+      days,
+      unreadOnly,
+      unread: all.filter((n) => !n.read).length,
+      readUncleared: all.filter((n) => n.read && !n.cleared).length,
+      total: all.length,
+    });
+  });
+  app.put(
+    '/api/admin/feed-prefs',
+    wrap(async (req, res) => {
+      const b = req.body || {};
+      await family.store.update((d) => {
+        const cur = { days: 7, unreadOnly: true, ...(d.feedPrefs || {}) };
+        if (b.days === 'history' || FEED_DAYS.includes(Number(b.days))) cur.days = b.days === 'history' ? 'history' : Number(b.days);
+        if (typeof b.unreadOnly === 'boolean') cur.unreadOnly = b.unreadOnly;
+        d.feedPrefs = cur;
+      });
+      res.json(feedPrefs());
+    }),
+  );
+  app.post(
+    '/api/admin/notifications/clear',
+    wrap(async (req, res) => {
+      const b = req.body || {};
+      const ids = Array.isArray(b.ids) ? new Set(b.ids.filter((x) => typeof x === 'string')) : null;
+      if (!ids && b.allRead !== true) throw new HttpError(400, 'Say which lines to clear (ids) or send allRead: true.');
+      const cleared = await family.store.update((d) => {
+        let n = 0;
+        for (const x of d.notifications) {
+          const hit = ids ? ids.has(x.id) : x.read;
+          if (!hit || x.cleared) continue;
+          x.cleared = true;
+          x.read = true; // a cleared line counts as seen
+          n += 1;
+        }
+        return n;
+      });
+      res.json({ cleared });
     }),
   );
 

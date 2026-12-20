@@ -90,6 +90,9 @@ export const api = {
   updateUser: (id, body) => request('PATCH', `/api/admin/users/${id}`, body, { self: true }),
   markRead: (ids) => request('POST', '/api/admin/notifications/read', ids ? { ids } : {}, { self: true }),
   // watch tracking and assignments
+  feed: (days, unread) => request('GET', `/api/admin/feed${days === undefined ? '' : `?days=${days}&unread=${unread ? 1 : 0}`}`, null, { self: true }),
+  feedPrefs: (body) => request('PUT', '/api/admin/feed-prefs', body, { self: true }),
+  clearNotifications: (body) => request('POST', '/api/admin/notifications/clear', body, { self: true }),
   dashboard: (day, days) => request('GET', `/api/admin/dashboard?day=${day}&days=${days}`, null, { self: true }),
   telegram: () => request('GET', '/api/admin/telegram', null, { self: true }),
   telegramSave: (id, body) => request('PUT', `/api/admin/telegram/${id}`, body, { self: true }),
