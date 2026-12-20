@@ -685,6 +685,10 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: extension 1.3.3: blanket hiding layer (from a working Stylus style)
+
+- A user-made Stylus style on `youtube-nocookie.com/embed/` hid the overlay when my structural rule did not. 1.3.3 adds the same idea as a third layer in `youtube-clean.css`: every link, button, icon and image in the player becomes invisible and unclickable, and decorative backgrounds, gradients and borders on boxes are removed, except the captions and YouTube's error messages. Still gated by the popup checkbox; sends and reads nothing.
+
 ### 2026-12-20: extension 1.3.2: hide everything over the video, whatever YouTube calls it
 
 - The popup said *Running* but YouTube's title strip, the "Plus de vidéos" teaser, the YouTube logo, the link icon and the pause button were still on the video: the script ran, but the **class names** I had listed did not match YouTube's current embed. 1.3.2 hides by structure instead: inside the player (`.html5-video-player`) **only the video and the captions are kept**; every other box is hidden, whatever it is called. YouTube's error messages (`.ytp-error`) are kept so a "video unavailable" is still explained. The old list of known names stays as a second layer.
