@@ -780,5 +780,3 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 
 .loop-shield { position: absolute; inset: 0; z-index: 1; border-radius: inherit; cursor: pointer; display: grid; place-items: center; }
 .loop-shield[hidden] { display: none; }
-.loop-shield.gap { background: #000; }
-.loop-shield-msg { color: #fff; font-weight: 600; opacity: 0.85; }

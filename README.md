@@ -685,6 +685,13 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: YouTube loops: no more paused screen, no black "Next repeat…" screen
+
+- The "Next repeat…" black screen added earlier is gone. The video stays visible all the time.
+- The cause of YouTube's overlay (title bar, dimming, "More videos") was the pause between repeats: it paused the YouTube player, and YouTube shows that screen whenever it is paused. On YouTube, a loop no longer pauses: during the pause the player is **muted and slowed to the slowest speed** (still playing, picture almost still), then jumps back to A with sound and speed restored. Uploaded files still really pause.
+- The clear layer over the player while a loop is on (stops the hover overlay) stays; click pauses/plays, double-click is full screen. After the last repeat ("Then stop") the video is paused normally, so YouTube's own paused screen shows there.
+- Not verifiable in the build sandbox (it can't reach YouTube); checked by reasoning and on the real site by the owner.
+
 ### 2026-12-20: tidier Family page, fun-time minutes clearly shown
 
 - **Child card in clear sections**: a header (name, status, email, counts, last login, the action buttons) and then collapsible blocks for **Tasks**, **🎮 Fun time**, **🌐 Chrome extension**, **Pages this child sees** and **Playlist sharing**. Each block's title line shows its state at a glance (e.g. "2 of 3 done", "23 min saved · open today", "⚠ not reporting lately"); open/closed is remembered per child in this browser, and the extension block opens by itself when something is wrong. Playlist sharing and the earned-playlist choice are tidy tables.
