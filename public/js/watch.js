@@ -256,7 +256,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // ---------- study tools ----------
   const loop = { a: null, b: null, on: false, repeat: prefs.get('loopRepeat', Infinity), gap: prefs.get('loopGap', 0), done: 0, waiting: null };
   const loopStatus = h('span', { class: 'loop-status' });
-  const loopBtn = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', title: 'Loop between A and B (R)', onclick: () => setLoop(!loop.on) }, '🔁 Loop');
+  const loopBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', title: 'Loop between A and B (R)', onclick: () => setLoop(!loop.on) }, '🔁 Loop');
   const speedSelect = h(
     'select',
     { class: 'chip', 'aria-label': 'Playback speed', title: 'Speed ([ and ])', onchange: (e) => setRate(Number(e.target.value)) },
@@ -293,10 +293,15 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       'div',
       { class: 'saved-loops-head' },
       h('h3', {}, 'Saved loops ', h('span', { class: 'muted' }, '· remembered with this video')),
-      h('button', { class: 'btn small', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
-      h('button', { class: 'btn small', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
-      h('button', { class: 'btn small primary', type: 'button', title: 'Save the current A-B as a loop (L)', onclick: () => saveLoop() }, '＋ Save A-B'),
-      video.source === 'drive' ? null : h('button', { class: 'btn small', type: 'button', title: 'One loop per sentence, from subtitles or a transcript', onclick: () => autoLoopsDialog() }, '⚡ Auto loops'),
+      h(
+        'div',
+        { class: 'study-controls saved-loops-actions' },
+        h('button', { class: 'btn small', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
+        h('button', { class: 'btn small', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
+        h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
+        h('button', { class: 'btn small primary', type: 'button', title: 'Save the current A-B as a loop (L)', onclick: () => saveLoop() }, '＋ Save A-B'),
+        video.source === 'drive' ? null : h('button', { class: 'btn small', type: 'button', title: 'One loop per sentence, from subtitles or a transcript', onclick: () => autoLoopsDialog() }, '⚡ Auto loops'),
+      ),
     ),
     loopsList,
   );
@@ -371,10 +376,48 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     seeking = false;
   });
   const ytFull = h('button', { class: 'btn small', type: 'button', title: 'Full screen', 'aria-label': 'Full screen', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : frame.requestFullscreen?.())?.catch?.(() => {}) }, '⛶');
-  const ytBar = h('div', { class: 'yt-bar', hidden: !ownControls() }, ytPlay, ytTime, ytSeek, ytFull);
+  // Sound: a mute button and a volume slider. Your choice is kept in this
+  // browser and given to every YouTube player (see player.js "want").
+  const sound = { muted: prefs.get('ytMuted', false), volume: prefs.get('ytVolume', 100) };
+  const ytMute = h('button', { class: 'btn small yt-mute', type: 'button', onclick: () => toggleMute() });
+  const ytVol = h('input', { class: 'yt-vol', type: 'range', min: 0, max: 100, step: 1, value: sound.volume, 'aria-label': 'Volume' });
+  ytVol.addEventListener('input', () => {
+    sound.volume = Number(ytVol.value);
+    if (sound.volume > 0) sound.muted = false;
+    else sound.muted = true;
+    player?.setVolume?.(sound.volume);
+    player?.setMuted?.(sound.muted);
+    saveSound();
+  });
+  function saveSound() {
+    prefs.set('ytMuted', sound.muted);
+    prefs.set('ytVolume', sound.volume);
+    updateSoundUi();
+  }
+  function toggleMute() {
+    if (video.source !== 'youtube' || !player?.setMuted) return false;
+    sound.muted = !sound.muted;
+    if (!sound.muted && sound.volume === 0) sound.volume = 50;
+    player.setVolume(sound.volume);
+    player.setMuted(sound.muted);
+    saveSound();
+    toast(sound.muted ? 'Sound off' : 'Sound on', 'info', 1000);
+  }
+  function updateSoundUi() {
+    ytMute.textContent = sound.muted ? '🔇 Muted' : sound.volume < 50 ? '🔉' : '🔊';
+    ytMute.classList.toggle('is-muted', sound.muted);
+    ytMute.setAttribute('aria-pressed', String(sound.muted));
+    ytMute.setAttribute('aria-label', sound.muted ? 'Sound is off: turn it on' : 'Turn the sound off');
+    ytMute.title = `${sound.muted ? 'Sound is off. Click to turn it on' : 'Mute'} (${keysOf('mute') || 'no key'})`;
+    ytVol.value = String(sound.muted ? 0 : sound.volume);
+    ytVol.classList.toggle('is-muted', sound.muted);
+  }
+  const ytSound = h('span', { class: 'yt-sound' }, ytMute, ytVol);
+  const ytBar = h('div', { class: 'yt-bar', hidden: !ownControls() }, ytPlay, ytTime, ytSeek, ytSound, ytFull);
   function updateYtBar() {
     ytBar.hidden = !ownControls() || errorShown;
     if (ytBar.hidden || !player?.controllable) return;
+    if (!loop.waiting) player.checkSound?.(); // sound back if anything left it muted
     const d = Number(player.getDuration?.());
     const t = Number(player.getTime?.());
     ytPlay.textContent = player.isPaused() ? '▶' : '⏸';
@@ -392,6 +435,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (Number.isFinite(t)) resumeAt = Math.floor(t);
     tracking?.stop();
     tracking = null;
+    if (loop.waiting) player.hold?.(false);
     clearTimeout(loop.waiting);
     loop.waiting = null;
     player.destroy();
@@ -439,45 +483,156 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // The saved loops as coloured stretches of the video's length; the loop that
   // is playing has its own colour, an unsaved A-B is outlined. Click a stretch
   // to play that loop, or anywhere else on the bar to jump there.
+  // Zoom: the mouse wheel zooms in and out around the pointer; when zoomed,
+  // drag the bar (or scroll sideways, or Shift + wheel) to move along it.
+  // The small R at the end shows the whole video again.
+  // Neighbouring loops take turns through a set of colours (in time order), so
+  // loops that touch never melt into one block.
   const loopTrack = h('div', { class: 'loop-track' });
   const loopHead = h('span', { class: 'loop-playhead', 'aria-hidden': 'true' });
+  const zoomReset = h('button', { class: 'loop-zoom-reset', type: 'button', title: 'Show the whole video (reset zoom)', 'aria-label': 'Reset zoom', onclick: () => setView(0, barDuration) }, 'R');
   const loopBar = h(
     'div',
     { class: 'loop-bar', hidden: true },
     h('span', { class: 'loop-bar-label', 'aria-hidden': 'true' }, 'Loops'),
     h('div', { class: 'loop-track-wrap' }, loopTrack, loopHead),
+    zoomReset,
   );
   let barDuration = 0;
+  const barView = { from: 0, to: 0 }; // the stretch of the video the bar shows, in seconds
+  const MIN_VIEW = 3; // seconds: the deepest zoom
+  let lastZoomInput = 0;
+  const zoomed = () => barDuration > 0 && barView.to - barView.from < barDuration - 0.01;
+  function setView(from, to) {
+    if (!barDuration) return;
+    lastZoomInput = Date.now();
+    const span = Math.min(barDuration, Math.max(Math.min(MIN_VIEW, barDuration), to - from));
+    from = Math.min(Math.max(0, from), barDuration - span);
+    barView.from = from;
+    barView.to = from + span;
+    renderLoopBar();
+  }
+  const timeAt = (clientX) => {
+    const r = loopTrack.getBoundingClientRect();
+    return barView.from + ((clientX - r.left) / r.width) * (barView.to - barView.from);
+  };
+  loopTrack.addEventListener(
+    'wheel',
+    (e) => {
+      if (!barDuration) return;
+      e.preventDefault();
+      const r = loopTrack.getBoundingClientRect();
+      const span = barView.to - barView.from;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.width : 1; // lines / pages → pixels
+      const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit;
+      const dy = e.shiftKey ? 0 : e.deltaY * unit;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        // sideways: move along the zoomed bar
+        if (zoomed()) setView(barView.from + (dx / r.width) * span, barView.to + (dx / r.width) * span);
+        return;
+      }
+      const factor = Math.exp(dy * 0.0015); // wheel down = zoom out, up = in
+      const at = timeAt(e.clientX);
+      const frac = (at - barView.from) / span;
+      const next = span * factor;
+      setView(at - frac * next, at - frac * next + next);
+    },
+    { passive: false },
+  );
+  // Drag to move along a zoomed bar; a click without a drag still jumps there.
+  let drag = null;
+  let dragged = false;
+  loopTrack.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !zoomed()) return;
+    drag = { x: e.clientX, from: barView.from, to: barView.to, id: e.pointerId };
+    dragged = false;
+  });
+  loopTrack.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!dragged && Math.abs(dx) < 5) return;
+    if (!dragged) {
+      dragged = true;
+      loopTrack.setPointerCapture?.(e.pointerId);
+      loopTrack.classList.add('dragging');
+    }
+    const r = loopTrack.getBoundingClientRect();
+    const shift = (dx / r.width) * (drag.to - drag.from);
+    setView(drag.from - shift, drag.to - shift);
+  });
+  const endDrag = () => {
+    drag = null;
+    loopTrack.classList.remove('dragging');
+  };
+  loopTrack.addEventListener('pointerup', endDrag);
+  loopTrack.addEventListener('pointercancel', endDrag);
+  // A drag ends in a click on whatever is under the pointer: swallow it.
+  loopTrack.addEventListener(
+    'click',
+    (e) => {
+      if (!dragged) return;
+      dragged = false;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    true,
+  );
   loopTrack.addEventListener('click', (e) => {
     if (e.target !== loopTrack || !barDuration || !player?.controllable) return;
-    const r = loopTrack.getBoundingClientRect();
-    player.seek(((e.clientX - r.left) / r.width) * barDuration);
+    player.seek(Math.max(0, Math.min(barDuration, timeAt(e.clientX))));
   });
-  const pct = (t) => `${Math.min(100, Math.max(0, (t / barDuration) * 100))}%`;
+  const SEG_COLOURS = 4; // .loop-seg.c0 … .c3 in style.css
+  const pos = (t) => ((t - barView.from) / (barView.to - barView.from)) * 100;
+  const pct = (t) => `${Math.min(100, Math.max(0, pos(t)))}%`;
+  const place = (a, b) => `left:${pos(a)}%;width:${((b - a) / (barView.to - barView.from)) * 100}%`;
   function renderLoopBar() {
     const d = player?.controllable ? Number(player.getDuration?.()) : 0;
-    barDuration = Number.isFinite(d) && d > 0 ? d : 0;
+    const newDuration = Number.isFinite(d) && d > 0 ? d : 0;
+    if (newDuration !== barDuration) {
+      barDuration = newDuration;
+      barView.from = 0;
+      barView.to = barDuration;
+    }
     const pending = loop.a !== null && loop.b !== null && !video.loops.some((l) => l.id === activeLoopId);
     loopBar.hidden = !barDuration || (!video.loops.length && !pending);
     if (loopBar.hidden) return;
-    const segs = video.loops.map((l, i) =>
-      h('button', {
-        class: `loop-seg${l.id === activeLoopId ? ' active' : ''}`,
-        type: 'button',
-        style: `left:${pct(l.a)};width:${pct(l.b - l.a)}`,
-        title: `Loop ${i + 1} · ${formatPrecise(l.a)} – ${formatPrecise(l.b)}${l.label ? ` · ${l.label}` : ''}`,
-        'aria-label': `Play loop ${i + 1}, ${formatPrecise(l.a)} to ${formatPrecise(l.b)}`,
-        onclick: () => playSavedLoop(l),
-      }),
-    );
-    if (pending) segs.push(h('span', { class: 'loop-seg pending', style: `left:${pct(loop.a)};width:${pct(loop.b - loop.a)}`, title: `A-B (not saved) · ${formatPrecise(loop.a)} – ${formatPrecise(loop.b)}` }));
+    const isZoomed = zoomed();
+    loopBar.classList.toggle('zoomed', isZoomed);
+    zoomReset.disabled = !isZoomed;
+    zoomReset.title = isZoomed ? `Showing ${formatTime(barView.from)} – ${formatTime(barView.to)}. Click to show the whole video (reset zoom)` : 'Zoom with the mouse wheel over the bar; R shows the whole video again';
+    // Colours go by time order, so the loops on either side of one always differ.
+    const order = video.loops.map((l, i) => i).sort((x, y) => video.loops[x].a - video.loops[y].a);
+    const colour = new Map(order.map((idx, k) => [idx, k % SEG_COLOURS]));
+    const segs = [];
+    video.loops.forEach((l, i) => {
+      if (l.b < barView.from || l.a > barView.to) return; // outside the zoomed stretch
+      segs.push(
+        h('button', {
+          class: `loop-seg c${colour.get(i)}${l.id === activeLoopId ? ' active' : ''}`,
+          type: 'button',
+          style: place(l.a, l.b),
+          title: `Loop ${i + 1} · ${formatPrecise(l.a)} – ${formatPrecise(l.b)}${l.label ? ` · ${l.label}` : ''}`,
+          'aria-label': `Play loop ${i + 1}, ${formatPrecise(l.a)} to ${formatPrecise(l.b)}`,
+          onclick: () => playSavedLoop(l),
+        }),
+      );
+    });
+    if (pending) segs.push(h('span', { class: 'loop-seg pending', style: place(loop.a, loop.b), title: `A-B (not saved) · ${formatPrecise(loop.a)} – ${formatPrecise(loop.b)}` }));
     loopTrack.replaceChildren(...segs);
     movePlayhead();
   }
   function movePlayhead() {
     if (loopBar.hidden || !barDuration) return;
     const t = Number(player?.getTime?.());
-    loopHead.style.left = Number.isFinite(t) ? pct(t) : '0%';
+    const p = Number.isFinite(t) ? pos(t) : 0;
+    // Zoomed in and the video has moved off the stretch shown: follow it, a
+    // page at a time, unless you've just been zooming or dragging yourself.
+    if (zoomed() && (p < 0 || p > 100) && !drag && Date.now() - lastZoomInput > 2500) {
+      const span = barView.to - barView.from;
+      return setView(t - span * 0.1, t + span * 0.9);
+    }
+    loopHead.hidden = p < 0 || p > 100; // off the zoomed stretch
+    loopHead.style.left = pct(Number.isFinite(t) ? t : 0);
   }
   const barTimer = setInterval(() => {
     // The length is only known once the player has loaded the video.
@@ -670,6 +825,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   let taps = []; // [{ t, saving: Promise<loop|null> }]
   const markCount = h('span', { class: 'mark-count' });
   const markHint = h('span', { class: 'muted mark-hint' });
+  // What the next tap does: TS (green) starts a sentence, TE (orange) ends the
+  // open one, and the same tap starts the sentence after it.
+  const markNextCode = h('b', { class: 'mark-next-code' });
+  const markNextText = h('span', {});
+  const markNext = h('span', { class: 'mark-next', role: 'status', 'aria-live': 'polite' }, markNextCode, markNextText);
   const markTapBtn = h('button', { class: 'btn primary mark-tap', type: 'button', onclick: () => markTap() }, 'Tap: sentence starts');
   const markUndoBtn = h('button', { class: 'btn', type: 'button', onclick: () => markUndo() }, '↶ Undo tap');
   const clearAutoBtn = h('button', { class: 'btn small', type: 'button', title: 'Delete every auto loop of this video (your own loops stay)', onclick: () => clearAutoLoops() }, '🗑 Remove auto loops');
@@ -677,6 +837,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     'div',
     { class: 'mark-bar', hidden: true, role: 'group', 'aria-label': 'Mark sentences' },
     h('b', {}, '✋ Marking sentences'),
+    markNext,
     markTapBtn,
     markUndoBtn,
     markCount,
@@ -686,19 +847,24 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     markHint,
   );
   const markBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => setMarking(!marking) }, '✋ Mark sentences');
-  if (video.source !== 'drive') savedLoopsSection.firstChild.append(markBtn);
+  if (video.source !== 'drive') savedLoopsSection.querySelector('.saved-loops-actions').append(markBtn);
   const keysOf = (id) => shortcutKeys()[id].map(keyLabel).join(' / ');
   function updateMarkUi() {
     markBar.hidden = !marking;
     markBtn.setAttribute('aria-pressed', String(marking));
     markBtn.title = `Tap a key at each sentence start to make loops (${keysOf('markMode') || 'no key'})`;
-    markTapBtn.title = `Tap when a sentence starts (${keysOf('markTap') || 'no key'})`;
+    markTapBtn.title = `Tap at each sentence start (${keysOf('markTap') || 'no key'})`;
     markUndoBtn.title = `Undo the last tap (${keysOf('markUndo') || 'no key'})`;
-    markTapBtn.textContent = `Tap: sentence starts${keysOf('markTap') ? ` (${keysOf('markTap')})` : ''}`;
+    markTapBtn.textContent = `Tap${keysOf('markTap') ? ` (${keysOf('markTap')})` : ''}`;
     markUndoBtn.disabled = !taps.length;
     const made = taps.filter((x) => x.made).length;
     const last = taps[taps.length - 1];
-    markCount.textContent = !taps.length ? 'No taps yet' : `${made} loop(s) made · next sentence from ${formatPrecise(last.t)}`;
+    markCount.textContent = !taps.length ? 'No taps yet' : `${made} loop(s) made · open sentence from ${formatPrecise(last.t)}`;
+    const ends = taps.length > 0;
+    markNext.classList.toggle('te', ends);
+    markNextCode.textContent = ends ? 'TE' : 'TS';
+    markNextText.textContent = ends ? `next tap ends Sentence ${nextSentenceNumber()} and starts the next` : 'next tap starts a sentence';
+    markNext.title = ends ? 'TE: the next tap ends the open sentence (it is saved as a loop) and starts the next one' : 'TS: the next tap starts a sentence';
     const autos = video.loops.filter((l) => l.auto).length;
     clearAutoBtn.hidden = !autos;
     clearAutoBtn.textContent = `🗑 Remove auto loops (${autos})`;
@@ -795,36 +961,34 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     }
   }
   updateMarkUi();
+  updateSoundUi();
 
+  // Grouped in labelled rows: Playback, A-B loop, Repeats, then the saved loops.
+  const studyRow = (label, ...controls) => h('div', { class: 'study-row' }, h('span', { class: 'study-label' }, label), h('div', { class: 'study-controls' }, ...controls));
   const study =
     video.source !== 'drive'
       ? h(
           'section',
-          { class: 'panel', 'aria-label': 'Study tools' },
+          { class: 'panel study', 'aria-label': 'Study tools' },
           h('h2', {}, 'Study tools'),
           h(
             'div',
             { class: 'study-grid' },
-            video.source === 'facebook'
-              ? h('div', { class: 'study-group' }, h('span', {}, 'Speed'), h('span', { class: 'muted' }, 'not available in Facebook’s player'))
-              : h('div', { class: 'study-group' }, h('span', {}, 'Speed'), speedSelect),
-            h(
-              'div',
-              { class: 'study-group' },
-              h('button', { class: 'btn', type: 'button', title: 'Back 3 seconds (←)', onclick: () => jump(-3) }, '⟲ 3s'),
-              h('button', { class: 'btn', type: 'button', title: 'Forward 3 seconds (→)', onclick: () => jump(3) }, '3s ⟳'),
+            studyRow(
+              'Playback',
+              video.source === 'facebook' ? h('span', { class: 'muted small-note' }, 'Speed: not in Facebook’s player') : speedSelect,
+              h('button', { class: 'btn small', type: 'button', title: 'Back 3 seconds (←)', onclick: () => jump(-3) }, '⟲ 3s'),
+              h('button', { class: 'btn small', type: 'button', title: 'Forward 3 seconds (→)', onclick: () => jump(3) }, '3s ⟳'),
             ),
-            h(
-              'div',
-              { class: 'study-group' },
-              h('span', {}, 'A-B'),
-              h('button', { class: 'btn', type: 'button', title: 'Set start point (A)', onclick: setA }, 'Set A'),
-              h('button', { class: 'btn', type: 'button', title: 'Set end point (B)', onclick: setB }, 'Set B'),
+            studyRow(
+              'A-B loop',
+              h('button', { class: 'btn small', type: 'button', title: 'Set start point (A)', onclick: setA }, 'Set A'),
+              h('button', { class: 'btn small', type: 'button', title: 'Set end point (B)', onclick: setB }, 'Set B'),
               loopBtn,
               h('button', { class: 'btn small', type: 'button', title: 'Clear A-B (X)', onclick: clearLoop }, 'Clear'),
               loopStatus,
             ),
-            h('div', { class: 'study-group' }, repeatSelect, gapSelect, thenSelect),
+            studyRow('Repeats', repeatSelect, gapSelect, thenSelect),
           ),
           savedLoopsSection,
         )
@@ -968,7 +1132,9 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }, 80);
   cleanups.push(() => {
     clearInterval(loopTimer);
+    if (loop.waiting) player?.hold?.(false); // never leave the next video muted
     clearTimeout(loop.waiting);
+    loop.waiting = null;
   });
 
   // Remember where you stopped (in this browser only).
@@ -1265,6 +1431,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       subtitles: subtitlesOn,
       startAt: resumeAt ?? startAt,
       ownControls: ownControls(),
+      sound: ownControls() ? { ...sound } : null,
       onReady: () => {
         if (destroyed) return;
         if (rate !== 1) player.setRate(rate);
@@ -1372,6 +1539,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       markUndo: () => (marking ? markUndo() : false),
       pip: () => togglePip(),
       subtitles: () => video.source !== 'drive' && toggleSubtitles(),
+      mute: () => toggleMute(),
       next: () => go(next),
       prev: () => go(prev),
       note: () => {

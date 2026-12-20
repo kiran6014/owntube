@@ -63,14 +63,30 @@ export const YT_ERRORS = {
   153: 'YouTube blocked playback because the page did not send a referrer. Open Owntube via http://localhost, not a file:// path.',
 };
 
-function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles, startAt, ownControls }) {
+function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles, startAt, ownControls, sound }) {
   const target = h('div');
   container.append(target);
   let player = null;
   let ready = false;
   let destroyed = false;
   let pendingRate = null;
-  let held = null; // { rate, muted } while hold() is on
+  let held = null; // { rate } while hold() is on
+  // The sound you chose (mute button, volume slider). Kept here rather than read
+  // back from YouTube: isMuted() can lag a moment behind mute()/unMute(), and
+  // YouTube remembers "muted" for the next player too. Reading it back during a
+  // loop's quiet gap once saved "muted" as your choice, and the sound never came
+  // back. Now every hold(false), and every new player, puts back this choice.
+  const want = { muted: Boolean(sound?.muted), volume: Number.isFinite(sound?.volume) ? sound.volume : 100 };
+  function applySound() {
+    if (!ready) return;
+    try {
+      if (sound) player.setVolume?.(want.volume); // with YouTube's own bar, its volume slider rules
+      if (want.muted || held) player.mute();
+      else player.unMute();
+    } catch {
+      /* player not ready */
+    }
+  }
   const lang = languageCode(video.language);
 
   loadYouTubeApi()
@@ -97,6 +113,7 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
           onReady: () => {
             ready = true;
             if (pendingRate) player.setPlaybackRate(pendingRate);
+            applySound();
             if (!subtitles) unloadCaptions();
             onReady?.();
           },
@@ -135,16 +152,38 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
       if (!ready) return;
       try {
         if (on && !held) {
-          held = { rate: player.getPlaybackRate(), muted: player.isMuted() };
+          held = { rate: pendingRate || player.getPlaybackRate() };
           player.mute();
           player.setPlaybackRate(0.25);
         } else if (!on && held) {
           player.setPlaybackRate(held.rate);
-          if (!held.muted) player.unMute();
           held = null;
         }
       } catch {
-        /* player not ready */
+        held = null;
+      }
+      if (!on) applySound(); // always, even if nothing was held: sound back as you chose it
+    },
+    isHeld: () => Boolean(held),
+    /** Your mute choice (not the quiet of a loop gap). */
+    isMuted: () => want.muted,
+    setMuted(m) {
+      want.muted = Boolean(m);
+      applySound();
+    },
+    getVolume: () => want.volume,
+    setVolume(v) {
+      want.volume = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+      if (want.volume > 0 && want.muted) want.muted = false;
+      applySound();
+    },
+    /** Puts the sound back if YouTube's player drifted from your choice (not during a loop gap). */
+    checkSound() {
+      if (!ready || held) return;
+      try {
+        if (player.isMuted() !== want.muted || (sound && player.getVolume && Math.abs(player.getVolume() - want.volume) > 1)) applySound();
+      } catch {
+        /* ignore */
       }
     },
     toggle() {
@@ -154,7 +193,8 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     },
     setRate(r) {
       pendingRate = r;
-      if (ready) player.setPlaybackRate(r);
+      if (held) held.rate = r; // takes effect when the loop gap ends
+      else if (ready) player.setPlaybackRate(r);
     },
     getRate: () => (ready ? player.getPlaybackRate() : pendingRate || 1),
     rates: () => (ready ? player.getAvailablePlaybackRates() : [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]),
@@ -173,6 +213,12 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     },
     destroy() {
       destroyed = true;
+      try {
+        // YouTube remembers mute for the next player: never leave it muted by a loop gap.
+        if (ready && held && !want.muted) player.unMute();
+      } catch {
+        /* ignore */
+      }
       try {
         player?.destroy();
       } catch {

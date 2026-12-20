@@ -24,6 +24,7 @@ export const ACTIONS = [
   { id: 'markTap', label: 'Mark sentences: tap at a sentence start', keys: ['t'] },
   { id: 'markUndo', label: 'Mark sentences: undo the last tap', keys: ['Backspace'] },
   { id: 'pip', label: 'Picture-in-picture or mini player', keys: ['i'] },
+  { id: 'mute', label: 'Sound on or off (YouTube)', keys: ['u'] },
   { id: 'subtitles', label: 'Subtitles on or off', keys: ['s'] },
   { id: 'note', label: 'Pause and write a note at this moment', keys: ['m'] },
   { id: 'next', label: 'Next video', keys: ['n'] },

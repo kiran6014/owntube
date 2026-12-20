@@ -306,23 +306,34 @@ select.chip { padding-right: 26px; }
 .panel h2 { font-size: 1rem; margin: 0 0 10px; }
 .panel h2 .muted { font-weight: 400; }
 .muted { color: var(--muted); }
-.study-grid { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
-.study-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.study-group > span { color: var(--muted); font-size: 0.85rem; margin-right: 2px; }
+/* Study tools: one labelled row per group, same-size buttons and menus. */
+.study-grid { display: flex; flex-direction: column; gap: 10px; }
+.study-row { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); align-items: start; gap: 8px; }
+.study-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 8px; }
+.study-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.study .btn.small { min-height: 32px; min-width: 2.8em; padding: 4px 10px; }
+.study select.chip { min-height: 32px; border-radius: 8px; padding-top: 4px; padding-bottom: 4px; background: var(--surface-2); }
+.study-row:last-child select.chip { width: 13.5em; max-width: 100%; }
+.study .loop-status { flex-basis: 100%; min-width: 0; font-size: 0.82rem; }
+.study .loop-status:empty { display: none; }
+.study-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
+.small-note { font-size: 0.85rem; }
+@media (pointer: coarse) { .study .btn.small, .study select.chip { min-height: 38px; } }
+@media (max-width: 420px) { .study-row { grid-template-columns: 1fr; gap: 4px; } .study-label { padding-top: 0; } }
 .saved-loops { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
-.saved-loops-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.saved-loops-head h3 { font-size: 0.95rem; margin: 0 0 4px; width: 100%; }
+.saved-loops-head { display: flex; flex-direction: column; gap: 6px; }
+.saved-loops-head h3 { font-size: 0.95rem; margin: 0; }
 .saved-loops-head h3 .muted { font-weight: 400; }
 .loops { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
 .loop-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 2px; border-radius: 8px; }
 .loop-item.active { background: color-mix(in srgb, var(--accent-2) 16%, transparent); }
 .loop-play {
-  display: grid; grid-template-columns: 1.8em auto 1fr; gap: 8px; align-items: center; text-align: left;
+  display: grid; grid-template-columns: 1.8em auto 1fr; gap: 6px; align-items: center; text-align: left;
   background: none; border: 0; padding: 6px 6px; border-radius: 8px; cursor: pointer; min-width: 0;
 }
 .loop-play:hover { background: var(--surface-2); }
 .loop-num { color: var(--muted); font-size: 0.85rem; text-align: center; }
-.loop-time { font-variant-numeric: tabular-nums; color: var(--accent-2); font-size: 0.9rem; }
+.loop-time { font-variant-numeric: tabular-nums; color: var(--accent-2); font-size: 0.76rem; white-space: nowrap; letter-spacing: -0.01em; }
 .loop-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loop-status { font-variant-numeric: tabular-nums; font-size: 0.9rem; color: var(--accent-2); min-width: 9em; }
 .notice {
@@ -772,14 +783,29 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .loop-bar[hidden] { display: none; }
 .loop-bar-label { font-size: 0.78rem; color: var(--muted); }
 .loop-track-wrap { position: relative; flex: 1; height: 22px; }
-.loop-track { position: absolute; inset: 0; background: var(--surface-2); border-radius: 6px; cursor: pointer; overflow: hidden; }
+.loop-track { position: absolute; inset: 0; background: var(--surface-2); border-radius: 6px; cursor: pointer; overflow: hidden; touch-action: pan-y; }
+.loop-bar.zoomed .loop-track { cursor: grab; box-shadow: 0 0 0 1px var(--accent-2) inset; }
+.loop-track.dragging { cursor: grabbing; }
+/* Neighbouring loops take turns through these colours (never orange: that is
+   the playing loop), with a dark edge so touching loops stay apart. */
 .loop-seg {
-  position: absolute; top: 3px; bottom: 3px; min-width: 6px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
-  background: var(--drive); opacity: 0.85;
+  position: absolute; top: 3px; bottom: 3px; min-width: 5px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+  background: #2f9bff; opacity: 0.9; box-shadow: 0 0 0 1px var(--surface-2);
 }
+.loop-seg.c1 { background: #3ccf91; }
+.loop-seg.c2 { background: #b57bff; }
+.loop-seg.c3 { background: #ff6fae; }
 .loop-seg:hover { opacity: 1; }
+.loop-zoom-reset {
+  flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.75rem; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.loop-zoom-reset:hover:not(:disabled) { border-color: var(--accent-2); }
+.loop-zoom-reset:disabled { opacity: 0.35; cursor: default; }
+.loop-bar.zoomed .loop-zoom-reset { border-color: var(--accent-2); color: var(--accent-2); }
 .loop-seg.active { background: var(--accent-2); opacity: 1; box-shadow: 0 0 0 1px #000 inset; }
 .loop-seg.pending { background: none; outline: 2px dashed var(--accent-2); outline-offset: -2px; cursor: default; pointer-events: none; }
+.loop-playhead[hidden] { display: none; }
 .loop-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; }
 
 .loop-shield { position: absolute; inset: 0; z-index: 1; border-radius: inherit; cursor: pointer; display: grid; place-items: center; }
@@ -790,6 +816,12 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .yt-bar[hidden] { display: none; }
 .yt-seek { flex: 1; min-width: 0; accent-color: var(--accent); }
 .yt-time { font-variant-numeric: tabular-nums; font-size: 0.82rem; white-space: nowrap; }
+.yt-sound { display: inline-flex; align-items: center; gap: 6px; }
+.yt-mute { min-width: 38px; }
+.yt-mute.is-muted { background: var(--error); border-color: var(--error); color: #fff; font-weight: 700; }
+.yt-vol { width: 90px; accent-color: var(--accent-2); }
+.yt-vol.is-muted { opacity: 0.4; }
+@media (max-width: 520px) { .yt-vol { width: 60px; } }
 .loop-shield { background: transparent; }
 
 /* ---------- focus: text brightness and side panes (js/settings.js) ---------- */
@@ -837,6 +869,12 @@ html[data-route='watch'][data-right='hidden'] .watch-side .pin-btn { display: bl
 .mark-tap { padding: 10px 18px; font-size: 1rem; }
 .mark-count { font-variant-numeric: tabular-nums; font-size: 0.9rem; }
 .mark-hint { width: 100%; font-size: 0.82rem; }
+.mark-next { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; }
+.mark-next-code {
+  display: inline-grid; place-items: center; min-width: 2.4em; height: 26px; padding: 0 6px; border-radius: 6px;
+  background: var(--ok); color: #0b1a12; font-weight: 800; letter-spacing: 0.04em;
+}
+.mark-next.te .mark-next-code { background: var(--accent-2); color: #1b1200; }
 
 /* ---------- settings: shortcuts and focus ---------- */
 .shortcuts-panel { grid-column: 1 / -1; }
