@@ -685,6 +685,12 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: tidier Family page, fun-time minutes clearly shown
+
+- **Child card in clear sections**: a header (name, status, email, counts, last login, the action buttons) and then collapsible blocks for **Tasks**, **🎮 Fun time**, **🌐 Chrome extension**, **Pages this child sees** and **Playlist sharing**. Each block's title line shows its state at a glance (e.g. "2 of 3 done", "23 min saved · open today", "⚠ not reporting lately"); open/closed is remembered per child in this browser, and the extension block opens by itself when something is wrong. Playlist sharing and the earned-playlist choice are tidy tables.
+- **Fun time for the parent**: the saved minutes show in the card header and as a big number in the Fun time block, with the minutes per task and the latest changes (earned, used, changed by you).
+- **Fun time for the child**: the box on *My tasks* shows the minutes saved as a big number, plus what each finished task earns.
+
 ### 2026-12-18: guide to force-install the extension on Windows
 
 - New **[docs/extension-windows-forceinstall.md](docs/extension-windows-forceinstall.md)**: force-installing Owntube Activity on one Windows laptop with the `ExtensionInstallForcelist` registry policy. Explains why Chrome on Windows needs Chrome Enterprise Core (or a domain) for a package from outside the Web Store, then two routes: your own `.crx` with a local `updates.xml`, or an unlisted Web Store item. Address and token from policy, checks in `chrome://policy` and `chrome://extensions`, updates, troubleshooting, extra lock-down policies and removal.
