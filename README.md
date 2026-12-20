@@ -685,6 +685,10 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: drag playlists into your own order
+
+- The playlists in the sidebar (and the chip row on iPad and phone) can be **dragged into a new order**; on touch screens press and hold one first. The order is saved with each account (`data/library.json`, or the child's own library file), so it is still there after a reload. New `PUT /api/playlists/order`.
+
 ### 2026-12-18: guide to force-install the extension on Windows
 
 - New **[docs/extension-windows-forceinstall.md](docs/extension-windows-forceinstall.md)**: force-installing Owntube Activity on one Windows laptop with the `ExtensionInstallForcelist` registry policy. Explains why Chrome on Windows needs Chrome Enterprise Core (or a domain) for a package from outside the Web Store, then two routes: your own `.crx` with a local `updates.xml`, or an unlisted Web Store item. Address and token from policy, checks in `chrome://policy` and `chrome://extensions`, updates, troubleshooting, extra lock-down policies and removal.
