@@ -60,18 +60,16 @@ dentiste, mais j'ai très peur de lui.
   await page.waitForSelector('.saved-loops');
 
   // ---- Auto loops dialog: one loop per line is the default ----
-  await page.getByRole('button', { name: '⚡ Auto loops' }).click();
+  await page.getByRole('button', { name: 'Auto loops', exact: true }).click();
   const mode = page.getByLabel('How to make the loops');
   assert.equal(await mode.inputValue(), 'lines');
   await page.fill('.dialog-body textarea', SRT);
   await page.getByRole('button', { name: 'Make loops' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.loop-item').length === 4);
-  const labels = await page.$$eval('.loop-label', (els) => els.map((e) => [e.textContent, e.getBoundingClientRect().width]));
-  assert.equal(labels[1][0], 'dernière parce que ma dent me fait');
-  for (const [text, w] of labels) assert.ok(w > 250, `name “${text}” has room (${w}px)`);
-  const time = await page.$eval('.loop-item .loop-time', (e) => e.getBoundingClientRect());
-  const label = await page.$eval('.loop-item .loop-label', (e) => e.getBoundingClientRect());
-  assert.ok(label.top >= time.bottom - 1, 'the name is on its own line under the times');
+  // The names are not shown under each loop any more (only on hover and in ✎ Edit).
+  assert.equal(await page.$$eval('.loop-label', (els) => els.length), 0, 'no name line under the loops');
+  const titles = await page.$$eval('.loop-item .loop-play', (els) => els.map((e) => e.title));
+  assert.ok(titles.some((t) => t.includes('dernière parce que ma dent me fait')), 'the name is in the hover title');
   assert.match(await page.getAttribute('.loop-item .loop-play', 'title'), /Définitivement/);
   if (shots) await page.locator('.saved-loops').screenshot({ path: path.join(shots, 'saved-loops.png') });
 
