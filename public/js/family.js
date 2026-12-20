@@ -50,49 +50,90 @@ export function when(iso) {
   return sameDay ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-export function feedPanel(data, rerender) {
-  const items = data.notifications.slice(0, 50);
-  return h(
-    'section',
-    { class: 'panel' },
-    h(
-      'div',
-      { class: 'controls' },
-      h('h2', { style: 'margin:0' }, 'What the children added'),
-      data.unread
-        ? h(
-            'button',
-            {
-              class: 'btn small',
-              type: 'button',
-              style: 'margin-left:auto',
-              onclick: async () => {
-                await api.markRead();
-                await refresh();
-                rerender();
-              },
-            },
-            `Mark ${data.unread} as seen`,
-          )
-        : null,
-    ),
-    items.length
-      ? h(
-          'ul',
-          { class: 'feed' },
-          items.map((n) =>
-            h(
-              'li',
-              { class: n.read ? '' : 'unread' },
-              h('time', { datetime: n.at, title: new Date(n.at).toLocaleString() }, when(n.at)),
-              h('span', { class: 'feed-text' }, h('b', {}, n.userName), ' ', n.text),
-              n.url ? h('a', { class: 'btn small', href: n.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open ↗') : null,
-              n.kind === 'video' && n.videoId ? h('button', { class: 'btn small danger', type: 'button', onclick: () => removeVideo(n, rerender) }, 'Remove') : null,
-            ),
+const FEED_RANGES = [1, 2, 3, 7, 14, 30];
+
+/**
+ * "What the children added": unread lines of the last days by default.
+ * ✓ marks a line as seen, Clear hides it from this view (it stays under
+ * History), "Clear all read" hides every line already seen. The state and the
+ * chosen range live on the server, so every browser shows the same.
+ */
+export function feedPanel(onChange) {
+  const list = h('div', { class: 'feed-body' }, h('p', { class: 'muted' }, 'Loading…'));
+  const toolbar = h('div', { class: 'feed-tools' });
+  const panel = h('section', { class: 'panel feed-panel' }, h('div', { class: 'controls' }, h('h2', { style: 'margin:0' }, 'What the children added')), toolbar, list);
+  let cur = null;
+
+  const reload = async (days, unread) => {
+    try {
+      cur = await api.feed(days, unread);
+    } catch (err) {
+      list.replaceChildren(h('p', { class: 'muted' }, err.message));
+      return;
+    }
+    paint();
+  };
+  const act = async (fn) => {
+    try {
+      await fn();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    await reload(cur.days, cur.unreadOnly);
+    await refresh().catch(() => {}); // the unread badge in the sidebar
+    onChange?.();
+  };
+  const setPrefs = async (body) => {
+    try {
+      await api.feedPrefs(body);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    await reload();
+  };
+
+  function paint() {
+    const history = cur.days === 'history';
+    const chip = (days, label) =>
+      h('button', { class: 'chip', type: 'button', 'aria-pressed': String(cur.days === days), onclick: () => setPrefs({ days }) }, label);
+    toolbar.replaceChildren(
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'How far back' }, FEED_RANGES.map((n) => chip(n, n === 1 ? '1 day' : `${n} days`)), chip('history', 'History')),
+      history
+        ? h('span', { class: 'muted' }, `Every line ever recorded (${cur.total}), including the ones you cleared.`)
+        : h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: cur.unreadOnly, onchange: (e) => setPrefs({ unreadOnly: e.target.checked }) }), 'Unread only'),
+      h(
+        'span',
+        { class: 'feed-actions' },
+        cur.unread ? h('button', { class: 'btn small', type: 'button', onclick: () => act(() => api.markRead()) }, `Mark ${cur.unread} as seen`) : null,
+        cur.readUncleared ? h('button', { class: 'btn small', type: 'button', title: 'Hide every line you have already seen. They stay in History.', onclick: () => act(() => api.clearNotifications({ allRead: true })) }, `Clear all read (${cur.readUncleared})`) : null,
+      ),
+    );
+    if (!cur.items.length) {
+      list.replaceChildren(h('p', { class: 'muted' }, history ? 'Nothing recorded yet.' : cur.unreadOnly ? 'Nothing unread in this period. Switch off “Unread only” or choose History to see older lines.' : 'Nothing in this period.'));
+      return;
+    }
+    list.replaceChildren(
+      h(
+        'ul',
+        { class: 'feed' },
+        cur.items.map((n) =>
+          h(
+            'li',
+            { class: `${n.read ? '' : 'unread'}${n.cleared ? ' cleared' : ''}` },
+            h('time', { datetime: n.at, title: new Date(n.at).toLocaleString() }, when(n.at)),
+            h('span', { class: 'feed-text', title: `${n.userName} ${n.text}` }, h('b', {}, n.userName), ' ', n.text),
+            n.url ? h('a', { class: 'btn small', href: n.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open ↗') : null,
+            n.kind === 'video' && n.videoId && !n.cleared ? h('button', { class: 'btn small danger', type: 'button', onclick: () => removeVideo(n, () => reload(cur.days, cur.unreadOnly)) }, 'Remove') : null,
+            n.cleared
+              ? h('span', { class: 'muted feed-tag' }, 'cleared')
+              : h('button', { class: 'icon-btn feed-clear', type: 'button', title: 'Clear: hide this line (kept in History)', 'aria-label': 'Clear this line', onclick: () => act(() => api.clearNotifications({ ids: [n.id] })) }, '✕'),
           ),
-        )
-      : h('p', { class: 'muted' }, 'Nothing yet. When a child adds a video, a playlist or a reading text, it shows up here.'),
-  );
+        ),
+      ),
+    );
+  }
+  reload();
+  return panel;
 }
 
 async function removeVideo(n, rerender) {

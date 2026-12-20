@@ -700,6 +700,15 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
   .visits-table .num { width: 52px; }
 }
 
+/* dashboard feed: short lines, filters, clear */
+.feed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 10px; }
+.feed-actions { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.feed .feed-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.feed li.cleared { opacity: 0.6; }
+.feed li.unread { border-left: 3px solid var(--accent); }
+.feed-tag { font-size: 0.78rem; }
+.feed-clear { flex: 0 0 auto; }
+.feed-body { max-height: 420px; overflow-y: auto; }
 /* playlists in the sidebar can be dragged into a new order */
 #playlist-nav .nav-item { cursor: grab; }
 #playlist-nav .nav-item.sortable-chosen { cursor: grabbing; }

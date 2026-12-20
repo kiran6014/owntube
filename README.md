@@ -685,6 +685,13 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: shorter, tidier Dashboard feed (unread, clear, history)
+
+- **What the children added** now shows only **unread** lines by default (switch *Unread only* off to see read ones too). Long lines are cut to two lines (hover for the whole text).
+- **Clear** (✕ on a line) hides it from the feed and counts it as seen; **Clear all read** hides every line you have already seen. Nothing is deleted: the **History** view lists every line ever recorded, cleared ones marked.
+- **Range**: 1, 2, 3, 7, 14 or 30 days, or History. Your choices and the read/cleared state are kept on the server (`data/family.json`: `read`, `cleared` on each line and `feedPrefs`), so every browser shows the same. A child's card on the Dashboard no longer lists lines you cleared.
+- New API: `GET /api/admin/feed`, `PUT /api/admin/feed-prefs`, `POST /api/admin/notifications/clear`. The 7/14/30-day buttons at the top of the Dashboard still control the watch-time numbers only.
+
 ### 2026-12-20: play page — Previous/Next on the right, loop nudges, loop timeline, calmer YouTube loops
 
 - **Previous and Next moved** from the button row under the video to the top of the right-hand column, above the study tools and saved loops (on a phone that column sits right under the video). The buttons show the neighbouring video's title. Shortcuts `P` and `N` are unchanged.
