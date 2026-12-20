@@ -391,8 +391,35 @@ TELEGRAM_PLAYLIST=Tinbox
 | `S` | Subtitles on or off |
 | `M` | Pause and write a note at this moment |
 | `N` / `P` | Next / previous video |
+| `G` | Mark sentences: start or finish (see *Mark sentences* below) |
+| `T` | Mark sentences: tap at the start of a sentence |
+| `Backspace` | Mark sentences: undo the last tap |
+| `F` | Focus: hide both side panes, or show them again |
+| `{` / `}` | Hide or show the left menu / the right panel |
+| `?` | Show the shortcuts |
+
+These are the default keys. **Change them in ⚙ Settings › Keyboard shortcuts**: click a key, then press the new one (Esc cancels). Each action can have two keys, ✕ removes a key and **Reset all to the defaults** brings the original keys back. If the key you press already belongs to another action, Owntube says so and asks whether to move it; keys used twice are marked in red. Tab, Enter and Esc can't be shortcuts. Your keys are saved with your account (in your `library.json`), so they are the same on every computer you log in on; each child has their own.
 
 A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Choose **Play 3×** and **Pause 3s between**, then repeat the sentence aloud during each pause.
+
+### Mark sentences (tap-to-mark loops)
+
+The quickest way to cut a video into one loop per sentence, without a transcript:
+
+1. On the Watch page press **✋ Mark sentences** (under *Saved loops*) or `G`. A yellow bar appears under the video.
+2. Play the video and press `T` (or the big **Tap** button, handy on an iPad) **each time a sentence starts**.
+3. Every tap after the first saves a loop from the previous tap to this one, named **Sentence 1**, **Sentence 2**… Tap once more at the end of the last sentence. `Backspace` (or **↶ Undo tap**) removes the last tap and the loop it made.
+4. Press **Done** or `G`.
+
+You hear a sentence start a moment before your finger presses the key, so each tap is moved **0.3 s earlier**. Change that in *Settings › Mark sentences › Tap offset* (0 to 1.5 s): raise it if loops cut off the first sound, lower it if they start with the end of the previous sentence. Fine-tune any loop afterwards with its A/B **− +** buttons.
+
+These loops are marked as *auto* loops, like the ones from ⚡ Auto loops: **🗑 Remove auto loops** in the bar deletes them all to start again, and loops you saved yourself stay. Works with YouTube, Facebook and uploaded videos (not Google Drive, whose player Owntube can't read the time from). Going back in the video and tapping starts a new run of sentences from there.
+
+### Focus mode and text brightness
+
+- **Left menu and right panel**: on the Watch page, ☰ (top left) hides the menu and the **Hide tools ⇥** button under the video hides the right panel (Previous/Next, study tools, saved loops, notes); **◱ Focus** or `F` hides both, so the video gets the whole width. A hidden pane can still be opened over the page for a moment (☰, **⇤ Tools**); press **📌 Pin** in it to keep it shown again. On other pages the menu is always shown.
+- **Text brightness**: the **☀** slider under the video, or *Settings › Focus & text brightness*, dims **all text in Owntube** (menu included) from 100% down to 40%, so white text on the dark background is softer on the eyes. The video itself is not dimmed, and text inside the YouTube or Facebook player is theirs. Needs a browser from 2023 or later (Chrome 111, Safari 16.2); older browsers keep normal text.
+- Both are saved with your account, so they follow you to every device.
 
 ### Saved loops
 
@@ -684,6 +711,16 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-20: your own shortcuts, tap-to-mark loops, focus mode and dimmer text
+
+- **Change the keyboard shortcuts** in *⚙ Settings › Keyboard shortcuts*: click a key and press the new one; two keys per action; a warning (and an offer to move the key) when a key is already used, keys used twice shown in red; reset to the defaults. The `?` list on the Watch page shows your keys.
+- **✋ Mark sentences**: play the video and tap `T` at each sentence start; each tap after the first saves a loop *Sentence N* from the tap before. `Backspace` undoes the last tap (and deletes its loop), taps move 0.3 s earlier by default (*Settings › Mark sentences › Tap offset*), loops are marked *auto*, and **🗑 Remove auto loops** clears them. YouTube, Facebook and uploads. New shortcut `G` starts and finishes.
+- **Focus mode**: hide or pin the left menu (☰) and the right panel (**Hide tools / Tools**) on the Watch page, or both at once with **◱ Focus** / `F` (`{` and `}` for one side). A hidden pane opens over the page for a moment, with **📌 Pin** to keep it.
+- **Text brightness** slider (40–100%) for all text in Owntube, including the left menu: under the video (☀) and in Settings.
+- All of these are personal settings saved with your account (`settings` in your `library.json`; new route `PUT /api/settings`), so they follow you to every device; while the parent views a child's library, the parent's own settings stay in use. Not part of the JSON export.
+- New: `POST /api/videos/:id/loops` accepts `auto: true`; `DELETE /api/videos/:id/loops?auto=1` removes a video's auto loops.
+- Tests: `test/settings.test.js` (settings per account, checks, auto loops) and `test/browser/focus-mark.cjs` (tapping, undo, rebinding, focus, dimming; with a stand-in YouTube player, not the real one).
 
 ### 2026-12-20: extension 1.3.3: blanket hiding layer (from a working Stylus style)
 

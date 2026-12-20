@@ -9,6 +9,8 @@
   --border: #2e3340;
   --text: #eef0f4;
   --muted: #9aa3b2;
+  --text-full: #eef0f4; /* --text and --muted at full brightness (see "focus" below) */
+  --muted-full: #9aa3b2;
   --accent: #ff4d5a;
   --accent-2: #ffb020;
   --ok: #3ccf91;
@@ -31,6 +33,8 @@
     --border: #d9dde5;
     --text: #15181e;
     --muted: #5b6474;
+    --text-full: #15181e;
+    --muted-full: #5b6474;
   }
 }
 
@@ -44,7 +48,7 @@ img { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip-link { position: absolute; left: -999px; top: 8px; background: var(--accent); color: #fff; padding: 8px 12px; border-radius: 8px; z-index: 100; }
+.skip-link { position: absolute; left: -999px; top: 8px; background: var(--accent); color: var(--white, #fff); padding: 8px 12px; border-radius: 8px; z-index: 100; }
 .skip-link:focus { left: 8px; }
 :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
@@ -74,7 +78,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   min-height: 38px;
 }
 .btn:hover { border-color: var(--muted); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--white, #fff); font-weight: 600; }
 .btn.danger { color: var(--error); }
 .btn.small { padding: 4px 10px; min-height: 30px; font-size: 0.9rem; }
 .btn[aria-pressed='true'] { background: var(--accent-2); border-color: var(--accent-2); color: #111; }
@@ -135,11 +139,11 @@ select.chip { padding-right: 26px; }
 .thumb .placeholder { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.2rem; color: var(--muted); }
 .thumb .play-icon {
   position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity 0.15s;
-  background: rgb(0 0 0 / 0.25); color: #fff; font-size: 2.4rem;
+  background: rgb(0 0 0 / 0.25); color: var(--white, #fff); font-size: 2.4rem;
 }
 .thumb:hover .play-icon, .thumb:focus-visible .play-icon { opacity: 1; }
 .duration {
-  position: absolute; right: 8px; bottom: 8px; background: rgb(0 0 0 / 0.75); color: #fff;
+  position: absolute; right: 8px; bottom: 8px; background: rgb(0 0 0 / 0.75); color: var(--white, #fff);
   font-size: 0.78rem; padding: 1px 6px; border-radius: 6px;
 }
 .badge {
@@ -248,7 +252,7 @@ select.chip { padding-right: 26px; }
 .fb-host iframe { border: 0; }
 .unmute-hint {
   position: absolute; z-index: 3; top: 10px; left: 10px; border: 0; border-radius: 999px; padding: 8px 14px;
-  background: rgb(0 0 0 / 0.75); color: #fff; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / 0.4);
+  background: rgb(0 0 0 / 0.75); color: var(--white, #fff); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / 0.4);
 }
 /* Tall (9:16) frame for reels and shorts: as tall as the screen allows, centred. */
 .player-slot.tall {
@@ -285,7 +289,7 @@ select.chip { padding-right: 26px; }
 [data-frame='tablet'] .player-frame.docked { right: calc(50vw - 512px + 16px); }
 .player-error {
   position: absolute; inset: 0; z-index: 2; border-radius: inherit; display: grid; place-items: center; text-align: center; padding: 24px;
-  background: rgb(10 10 14 / 0.94); color: #fff;
+  background: rgb(10 10 14 / 0.94); color: var(--white, #fff);
 }
 .player-error .box { max-width: 520px; }
 .player-error h3 { margin: 0 0 8px; }
@@ -403,7 +407,7 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-bott
 /* ---------- toasts ---------- */
 .toasts { position: fixed; z-index: 100; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(520px, calc(100vw - 24px)); }
 .toast { background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); font-size: 0.93rem; }
-.toast.error { background: var(--error); color: #fff; }
+.toast.error { background: var(--error); color: var(--white, #fff); }
 .toast.warn { background: var(--accent-2); color: #111; }
 
 /* ---------- settings ---------- */
@@ -560,7 +564,7 @@ table.stats thead th { color: var(--muted); font-weight: 600; font-size: 0.82rem
 
 /* ---------- accounts: family page, "viewing as" banner, account box ---------- */
 .nav-group { display: contents; }
-.nav-item .unread-badge { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 0.78rem; font-weight: 600; }
+.nav-item .unread-badge { background: var(--accent); color: var(--white, #fff); border-radius: 999px; padding: 0 7px; font-size: 0.78rem; font-weight: 600; }
 .viewing-banner { display: grid; gap: 6px; margin: 0 2px 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent-2) 22%, var(--surface)); border: 1px solid var(--accent-2); font-size: 0.9rem; }
 .viewing-banner[hidden] { display: none; }
 .account-box { display: flex; align-items: center; gap: 8px; margin: 14px 4px 0 12px; color: var(--muted); font-size: 0.88rem; }
@@ -787,3 +791,61 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .yt-seek { flex: 1; min-width: 0; accent-color: var(--accent); }
 .yt-time { font-variant-numeric: tabular-nums; font-size: 0.82rem; white-space: nowrap; }
 .loop-shield { background: transparent; }
+
+/* ---------- focus: text brightness and side panes (js/settings.js) ---------- */
+/* Text brightness: every text colour is mixed toward the background by
+   --text-level (40-100%), set from Settings › Focus & text brightness. */
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  html[data-dim] {
+    --text: color-mix(in srgb, var(--text-full) var(--text-level, 100%), var(--bg));
+    --muted: color-mix(in srgb, var(--muted-full) var(--text-level, 100%), var(--bg));
+    /* White text on coloured buttons dims less, so it stays readable on red. */
+    --white: color-mix(in srgb, #ffffff calc(60% + var(--text-level, 100%) * 0.4), #000000);
+  }
+}
+.menu-btn { display: none; font-size: 1.15rem; }
+html[data-route='watch'] .menu-btn { display: inline-flex; }
+.pin-btn { display: none; }
+/* Left menu hidden on the Watch page; ☰ opens it over the page. */
+html[data-route='watch'][data-left='hidden'] .layout { grid-template-columns: minmax(0, 1fr); }
+html[data-route='watch'][data-left='hidden']:not(.left-open) .sidebar { display: none; }
+html[data-route='watch'][data-left='hidden'] .sidebar .pin-btn { display: block; width: 100%; margin: 0 0 10px; flex: 0 0 auto; }
+[data-layout='tablet'][data-route='watch'][data-left='hidden'] .sidebar .pin-btn,
+[data-layout='mobile'][data-route='watch'][data-left='hidden'] .sidebar .pin-btn { width: auto; margin: 0; }
+html[data-layout='desktop'][data-route='watch'][data-left='hidden'].left-open .sidebar {
+  position: fixed; left: 0; top: var(--topbar); z-index: 25; width: var(--sidebar);
+  height: calc(100vh - var(--topbar)); background: var(--bg); box-shadow: 4px 0 24px rgb(0 0 0 / 0.45);
+}
+/* Right panel (previous/next, study tools, notes, loops) hidden; "Tools" opens it over the page. */
+html[data-route='watch'][data-right='hidden'] .watch { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: 'main' 'queue' !important; }
+html[data-route='watch'][data-right='hidden']:not(.right-open) .watch-side { display: none; }
+html[data-route='watch'][data-right='hidden'].right-open .watch-side {
+  position: fixed; right: 0; top: var(--topbar); z-index: 25; width: min(420px, 94vw);
+  height: calc(100vh - var(--topbar)); max-height: none; overflow-y: auto; padding: 12px;
+  background: var(--bg); border-left: 1px solid var(--border); box-shadow: -4px 0 24px rgb(0 0 0 / 0.45);
+}
+html[data-route='watch'][data-right='hidden'] .watch-side .pin-btn { display: block; width: 100%; margin: 0 0 10px; }
+.dim-control { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.dim-slider { width: 90px; }
+
+/* ---------- tap-to-mark (✋ Mark sentences) ---------- */
+.mark-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; padding: 10px 12px;
+  border: 1px solid var(--accent-2); border-radius: var(--radius); background: var(--surface);
+}
+.mark-bar .spacer { flex: 1; }
+.mark-tap { padding: 10px 18px; font-size: 1rem; }
+.mark-count { font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+.mark-hint { width: 100%; font-size: 0.82rem; }
+
+/* ---------- settings: shortcuts and focus ---------- */
+.shortcuts-panel { grid-column: 1 / -1; }
+.shortcut-table { width: 100%; }
+.shortcut-table td:first-child { width: 60%; }
+.shortcut-table td { white-space: normal; vertical-align: middle; }
+.key-cell { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 4px 6px; }
+.key-btn kbd { font: inherit; font-weight: 600; }
+.key-btn.dup { border-color: var(--error); }
+.key-btn.capturing { border-color: var(--accent-2); }
+.pane-choice { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; padding: 8px 12px; display: grid; gap: 4px; }
+.pane-choice legend { padding: 0 4px; font-weight: 600; }

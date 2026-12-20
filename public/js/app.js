@@ -11,6 +11,8 @@ import { renderHome } from './home.js';
 import { renderDashboard } from './dashboard.js';
 import { renderTelegram } from './telegram-page.js';
 import { renderPractice, resumePractice } from './practice.js';
+import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook } from './settings.js';
+import { personalPanels } from './settings-page.js';
 
 const main = document.getElementById('view');
 // The watch page lives in its own box so it can keep playing (as a mini player)
@@ -73,6 +75,12 @@ function render({ keepScroll = false } = {}) {
     readingShown = null;
   }
   const scroll = window.scrollY;
+  // The side panes hide only on the Watch page (style.css: html[data-route]).
+  if (document.documentElement.dataset.route !== route.name) {
+    setDrawer('left', false);
+    setDrawer('right', false);
+  }
+  document.documentElement.dataset.route = route.name;
   renderSidebar(route);
   if (!state.loaded) return;
   // A video playing in the mini player was deleted: stop it.
@@ -132,7 +140,39 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
 });
+onChange(() => useSettings(state.settings)); // before the page draws
 onChange(() => render({ keepScroll: true }));
+
+// ---------- left menu: pinned or hidden on the Watch page ----------
+// Hidden: ☰ opens it over the page for a moment (it closes when you pick
+// something or click elsewhere); 📌 Pin keeps it. See js/settings.js.
+const menuBtn = document.getElementById('menu-btn');
+const pinLeftBtn = document.getElementById('pin-left-btn');
+function updateMenuBtn() {
+  const hidden = mySettings().focus?.left === 'hidden';
+  const label = !hidden ? 'Hide the menu' : drawerOpen('left') ? 'Close the menu' : 'Show the menu';
+  menuBtn.title = label;
+  menuBtn.setAttribute('aria-label', label);
+  menuBtn.setAttribute('aria-expanded', String(!hidden || drawerOpen('left')));
+}
+onLook(updateMenuBtn);
+menuBtn.addEventListener('click', () => {
+  if (mySettings().focus?.left !== 'hidden') setPane('left', 'hidden').catch((err) => toast(err.message, 'error'));
+  else setDrawer('left', !drawerOpen('left'));
+});
+pinLeftBtn.addEventListener('click', () => setPane('left', 'pinned').catch((err) => toast(err.message, 'error')));
+// A drawer closes when you click outside it or press Esc.
+document.addEventListener('click', (e) => {
+  if (drawerOpen('left') && !e.target.closest('.sidebar, #menu-btn')) setDrawer('left', false);
+  else if (drawerOpen('left') && e.target.closest('.sidebar a')) setDrawer('left', false);
+  if (drawerOpen('right') && !e.target.closest('.watch-side, .tools-btn, dialog')) setDrawer('right', false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (drawerOpen('left')) setDrawer('left', false);
+  if (drawerOpen('right')) setDrawer('right', false);
+});
+applyLook();
 
 // ---------- sidebar ----------
 function renderSidebar(route) {
@@ -706,6 +746,7 @@ function renderSettings() {
         'div',
         { class: 'settings' },
         layoutPanel,
+        ...personalPanels(),
         viewingChild()
           ? h('section', { class: 'panel' }, h('h2', {}, 'Backup'), h('p', {}, 'Export and import are on your own Settings page. One export file holds the whole family.'), h('button', { class: 'btn', type: 'button', onclick: () => viewAs('').then(() => (location.hash = '#/settings')) }, '← Back to my settings'))
           : passwordPanel(),
@@ -719,6 +760,7 @@ function renderSettings() {
       'div',
       { class: 'settings' },
       layoutPanel,
+      ...personalPanels(),
       passwordPanel(),
       h(
         'section',

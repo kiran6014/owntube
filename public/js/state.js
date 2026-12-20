@@ -63,6 +63,7 @@ export async function refresh() {
   state.lanUrls = data.lanUrls || [];
   state.pinRequired = Boolean(data.pinRequired);
   state.telegram = data.telegram || { enabled: false };
+  state.settings = data.settings || state.settings || null; // personal settings (js/settings.js)
   state.rev = data.rev;
   state.loaded = true;
   for (const fn of listeners) fn();
