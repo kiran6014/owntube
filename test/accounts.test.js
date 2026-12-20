@@ -270,3 +270,53 @@ test('behind an HTTPS reverse proxy: not local, and the cookie is Secure', async
   assert.match(r.headers.get('set-cookie'), /; Secure/);
   assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
 });
+
+test('feed: unread by default, clear keeps history, clear all read, ranges and saved choice', async () => {
+  const feed = async (q = '') => (await call(adminCookie, 'GET', `/api/admin/feed${q}`)).body;
+  const nina = { name: 'Nina', email: 'nina@example.com', password: 'nina-pass-12' };
+  await call(adminCookie, 'POST', '/api/admin/users', nina);
+  nina.cookie = await login(base, nina);
+  await call(nina.cookie, 'POST', '/api/playlists', { name: 'Feed one' });
+  await call(nina.cookie, 'POST', '/api/playlists', { name: 'Feed two' });
+  await call(nina.cookie, 'POST', '/api/playlists', { name: 'Feed three' });
+  // Defaults: unread only, last 7 days.
+  let f = await feed();
+  assert.equal(f.days, 7);
+  assert.equal(f.unreadOnly, true);
+  assert.deepEqual(f.items.map((n) => n.text.match(/Feed \w+/)[0]), ['Feed three', 'Feed two', 'Feed one']);
+  // Clear one line: gone from the feed, counted as seen, still in History.
+  const two = f.items[1];
+  const unreadBefore = f.unread;
+  assert.equal((await call(adminCookie, 'POST', '/api/admin/notifications/clear', { ids: [two.id] })).body.cleared, 1);
+  f = await feed();
+  assert.equal(f.items.some((n) => n.id === two.id), false);
+  assert.equal(f.unread, unreadBefore - 1);
+  let hist = await feed('?days=history');
+  assert.equal(hist.items.find((n) => n.id === two.id).cleared, true);
+  // Mark seen: unread-only view empties, "all" view keeps the lines, Clear all read hides them.
+  await call(adminCookie, 'POST', '/api/admin/notifications/read', {});
+  assert.equal((await feed('?days=7&unread=1')).items.length, 0);
+  assert.ok((await feed('?days=7&unread=0')).items.length >= 2);
+  assert.equal((await feed()).readUncleared > 0, true);
+  const all = await call(adminCookie, 'POST', '/api/admin/notifications/clear', { allRead: true });
+  assert.ok(all.body.cleared >= 2);
+  assert.equal((await feed('?days=30&unread=0')).items.length, 0);
+  hist = await feed('?days=history');
+  assert.ok(hist.items.length >= 3);
+  assert.ok(hist.items.every((n) => n.cleared));
+  // Bad requests; a range that is not offered falls back; the choice is saved on the server.
+  assert.equal((await call(adminCookie, 'POST', '/api/admin/notifications/clear', {})).status, 400);
+  assert.equal((await call(adminCookie, 'PUT', '/api/admin/feed-prefs', { days: 2, unreadOnly: false })).body.days, 2);
+  f = await feed();
+  assert.deepEqual([f.days, f.unreadOnly], [2, false]);
+  assert.equal((await feed('?days=5')).days, 2);
+  // Only the parent.
+  assert.equal((await call(nina.cookie, 'GET', '/api/admin/feed')).status, 403);
+  // Old lines fall out of a short range but stay in History.
+  const stale = ctx.family.store.data.notifications.at(-1);
+  stale.at = new Date(Date.now() - 5 * 864e5).toISOString();
+  stale.cleared = false;
+  assert.equal((await feed('?days=3&unread=0')).items.some((n) => n.id === stale.id), false);
+  assert.equal((await feed('?days=7&unread=0')).items.some((n) => n.id === stale.id), true);
+  await call(adminCookie, 'PUT', '/api/admin/feed-prefs', { days: 7, unreadOnly: true });
+});

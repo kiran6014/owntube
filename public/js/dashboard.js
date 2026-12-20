@@ -2,7 +2,6 @@
 // day, time per video, tasks done, most-replayed parts, and the feed of what
 // the children added or finished.
 import { api } from './api.js';
-import { refresh } from './state.js';
 import { h, formatTime, prefs } from './ui.js';
 import { feedPanel, when, EXT_STATE } from './family.js';
 import { today } from './tracking.js';
@@ -38,10 +37,7 @@ export async function renderDashboard(view) {
     h(
       'div',
       { class: 'dash' },
-      feedPanel(data, async () => {
-        await refresh();
-        rerender();
-      }),
+      feedPanel(),
       h('div', { class: 'family-grid dash-grid' }, data.people.map((p) => personCard(p, span))),
     ),
   );
