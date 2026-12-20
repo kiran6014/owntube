@@ -89,6 +89,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
 
   const savedPos = prefs.get(`pos:${video.id}`, 0);
   const startAt = savedPos > 10 ? savedPos : undefined;
+  let resumeAt = null; // set when the player is rebuilt (switching controls)
 
   function showError(message) {
     errorShown = true;
@@ -215,6 +216,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     video.source === 'upload' && video.subtitles.length > 1
       ? h('select', { class: 'chip', 'aria-label': 'Subtitle track', onchange: (e) => player?.setSubtitles(subtitlesOn, e.target.value) }, video.subtitles.map((s) => h('option', { value: s.id }, s.label)))
       : null;
+  let nativeControls = prefs.get('ytNativeControls', false); // see "Owntube's own control bar" below
+  const nativeBox = h('input', { type: 'checkbox', checked: nativeControls, onchange: (e) => { nativeControls = e.target.checked; prefs.set('ytNativeControls', nativeControls); rebuildPlayer(); } });
   const controls = h(
     'div',
     { class: 'controls' },
@@ -226,6 +229,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     h('label', { class: 'switch' }, miniBox, 'Mini player when scrolling'),
     h('label', { class: 'switch', title: 'Keep the video playing in a corner when you open the library, a playlist or settings' }, miniPagesBox, 'Mini player on other pages'),
     h('label', { class: 'switch' }, autoplayBox, 'Autoplay next'),
+    video.source === 'youtube' ? h('label', { class: 'switch', title: 'Turn on to use YouTube’s own control bar. Its hover overlay (title, dimming, More videos) then appears over the video.' }, nativeBox, 'YouTube’s own controls') : null,
     h('button', { class: 'icon-btn', type: 'button', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts', onclick: showShortcuts }, '⌨'),
   );
 
@@ -343,6 +347,60 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       toast(err.message, 'error');
     }
   }
+  // ---------- YouTube: Owntube's own control bar ----------
+  // YouTube's hover overlay (title strip, dimming, control bar, "More videos")
+  // can't be switched off on a player that has controls. So by default the
+  // YouTube player is created with controls=0 and Owntube draws the bar under
+  // the video: play/pause, position, full screen. The switch "YouTube's own
+  // controls" brings the native bar back (the player is rebuilt at the same
+  // spot); with it on, a loop only has the clear layer to hold the overlay off.
+  const ownControls = () => video.source === 'youtube' && !nativeControls;
+  const ytPlay = h('button', { class: 'btn small', type: 'button', title: 'Play or pause (Space)', 'aria-label': 'Play or pause', onclick: () => player?.toggle() }, '▶');
+  const ytTime = h('span', { class: 'yt-time muted' }, '0:00');
+  const ytSeek = h('input', { class: 'yt-seek', type: 'range', min: 0, max: 1000, value: 0, step: 1, 'aria-label': 'Position in the video' });
+  let seeking = false;
+  ytSeek.addEventListener('input', () => {
+    seeking = true;
+    const d = Number(player?.getDuration?.());
+    if (d > 0) ytTime.textContent = `${formatTime((ytSeek.value / 1000) * d)} / ${formatTime(d)}`;
+  });
+  ytSeek.addEventListener('change', () => {
+    const d = Number(player?.getDuration?.());
+    if (d > 0) player.seek((ytSeek.value / 1000) * d);
+    seeking = false;
+  });
+  const ytFull = h('button', { class: 'btn small', type: 'button', title: 'Full screen', 'aria-label': 'Full screen', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : frame.requestFullscreen?.())?.catch?.(() => {}) }, '⛶');
+  const ytBar = h('div', { class: 'yt-bar', hidden: !ownControls() }, ytPlay, ytTime, ytSeek, ytFull);
+  function updateYtBar() {
+    ytBar.hidden = !ownControls() || errorShown;
+    if (ytBar.hidden || !player?.controllable) return;
+    const d = Number(player.getDuration?.());
+    const t = Number(player.getTime?.());
+    ytPlay.textContent = player.isPaused() ? '▶' : '⏸';
+    if (!(d > 0) || seeking) return;
+    ytSeek.value = Math.round((t / d) * 1000);
+    ytTime.textContent = `${formatTime(t)} / ${formatTime(d)}`;
+  }
+  const ytBarTimer = setInterval(updateYtBar, 250);
+  cleanups.push(() => clearInterval(ytBarTimer));
+  /** Builds the YouTube player again (other controls), carrying on from the same second. */
+  function rebuildPlayer() {
+    if (!player?.controllable || destroyed) return;
+    const t = Number(player.getTime());
+    const wasPaused = player.isPaused();
+    if (Number.isFinite(t)) resumeAt = Math.floor(t);
+    tracking?.stop();
+    tracking = null;
+    clearTimeout(loop.waiting);
+    loop.waiting = null;
+    player.destroy();
+    holder.replaceChildren();
+    startPlayer();
+    if (wasPaused) setTimeout(() => player?.pause?.(), 1500);
+    updateShield();
+    updateYtBar();
+  }
+
   // ---------- keep YouTube's own overlay away while a loop plays ----------
   // YouTube dims the video and shows its title bar, "More videos" and controls
   // when its player is PAUSED (and when the pointer is over it). The old gap
@@ -354,7 +412,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // hovering doesn't bring up YouTube's controls: a click pauses or plays, a
   // double click goes full screen. Turn the loop off (R or Loop) to get
   // YouTube's own controls back.
-  const shield = h('div', { class: 'loop-shield', hidden: true, title: 'Click to pause or play · double-click for full screen · turn the loop off to use YouTube’s controls' });
+  const shield = h('div', { class: 'loop-shield', hidden: true, title: 'Click to pause or play · double-click for full screen' });
   if (video.source === 'youtube') {
     shield.addEventListener('click', () => player?.toggle());
     shield.addEventListener('dblclick', () => (document.fullscreenElement ? document.exitFullscreen() : frame.requestFullscreen?.()).catch?.(() => {}));
@@ -362,7 +420,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   function updateShield() {
     if (video.source !== 'youtube') return;
-    shield.hidden = !(loop.on && !errorShown && !video.locked);
+    shield.hidden = !((ownControls() || loop.on) && !errorShown && !video.locked);
   }
   /** Waits between repeats: hold quietly where the player can (YouTube), else pause. */
   function holdPlayer() {
@@ -987,7 +1045,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, loopBar, title, meta, controls, driveNotice, heatPanel),
+      h('div', { class: 'watch-main' }, slot, ytBar, loopBar, title, meta, controls, driveNotice, heatPanel),
       h('div', { class: 'watch-side' }, navPanel, study, notesPanel, subsPanel),
       queuePanel,
     );
@@ -997,7 +1055,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   function startPlayer() {
     player = createPlayer(holder, video, {
       subtitles: subtitlesOn,
-      startAt,
+      startAt: resumeAt ?? startAt,
+      ownControls: ownControls(),
       onReady: () => {
         if (destroyed) return;
         if (rate !== 1) player.setRate(rate);

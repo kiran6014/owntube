@@ -685,6 +685,13 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: YouTube without YouTube's hover overlay (Owntube's own control bar)
+
+- The hover overlay (title strip, dimming, control bar, "More videos") can't be switched off on a YouTube player that has controls, and a clear layer over the player did not stop it on your machine. So YouTube videos now start **without YouTube's controls** (`controls=0`, `disablekb`, no annotations): there is nothing for YouTube to show on hover.
+- Owntube draws a small control bar under the video instead: play/pause, position slider with time, full screen. Speed, subtitles (CC), A-B loops, saved loops and the loop timeline work as before. Click the video to pause or play, double-click for full screen. The clear layer over the player is now always on for YouTube.
+- New switch **YouTube's own controls** (next to Autoplay next) brings YouTube's native bar back; the player is rebuilt and carries on from the same second. The choice is remembered in the browser. With it on, the overlay can appear again.
+- Not testable against real YouTube in the build sandbox; the new parameters and the layer were checked against a stand-in player.
+
 ### 2026-12-20: YouTube loops: no more paused screen, no black "Next repeat…" screen
 
 - The "Next repeat…" black screen added earlier is gone. The video stays visible all the time.

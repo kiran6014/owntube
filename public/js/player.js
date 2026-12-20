@@ -63,7 +63,7 @@ export const YT_ERRORS = {
   153: 'YouTube blocked playback because the page did not send a referrer. Open Owntube via http://localhost, not a file:// path.',
 };
 
-function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles, startAt }) {
+function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles, startAt, ownControls }) {
   const target = h('div');
   container.append(target);
   let player = null;
@@ -83,6 +83,9 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
           playsinline: 1,
           rel: 0,
           modestbranding: 1,
+          // Owntube draws its own control bar under the video: YouTube's bar,
+          // title strip and hover overlay are not created at all.
+          ...(ownControls ? { controls: 0, disablekb: 1, fs: 0 } : {}),
           iv_load_policy: 3, // no pop-up annotations over the video
           autoplay: 1,
           start: Math.floor(startAt ?? video.start ?? 0),

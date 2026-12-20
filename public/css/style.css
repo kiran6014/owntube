@@ -780,3 +780,10 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 
 .loop-shield { position: absolute; inset: 0; z-index: 1; border-radius: inherit; cursor: pointer; display: grid; place-items: center; }
 .loop-shield[hidden] { display: none; }
+
+/* YouTube with Owntube's own control bar (no YouTube overlay at all) */
+.yt-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.yt-bar[hidden] { display: none; }
+.yt-seek { flex: 1; min-width: 0; accent-color: var(--accent); }
+.yt-time { font-variant-numeric: tabular-nums; font-size: 0.82rem; white-space: nowrap; }
+.loop-shield { background: transparent; }
