@@ -431,15 +431,28 @@ function funPanel(u, fun, rerender, on) {
   };
   const chosen = new Set(cfg.playlistIds);
   const minutes = h('input', { type: 'number', min: 0, max: 240, value: cfg.minutesPerTask, style: 'width:5em', 'aria-label': 'Minutes earned per finished task' });
+  const studyMinutes = h('input', { type: 'number', min: 0, max: 60, value: cfg.studyMinutes ?? 5, style: 'width:4.5em', 'aria-label': 'Fun minutes earned for study time' });
+  const studyEvery = h('input', { type: 'number', min: 5, max: 240, value: cfg.studyEvery ?? 30, style: 'width:4.5em', 'aria-label': 'Minutes of practice or assigned videos per payment' });
+  const study = st.study;
+  const adjust = async () => {
+    const v = await formDialog({ title: `Add or remove fun minutes for ${u.name}`, submit: 'Apply', fields: [{ name: 'minutes', label: `Minutes to add, or a minus number to take away (now ${funMinutes(cfg.balance)})`, type: 'number', value: '15', required: true }] });
+    if (v) act(() => api.funAdjust(u.id, Number(v.minutes), today()), 'Balance changed.');
+  };
   const sum = cfg.playlistIds.length ? `${funMinutes(cfg.balance)} saved · ${st.unlocked ? 'open today' : `locked, ${st.left} task${st.left === 1 ? '' : 's'} to do`}` : 'off';
   const last = (cfg.log || []).slice(0, 5);
-  const LOG = { earned: 'earned', used: 'used', parent: 'changed by you' };
+  const LOG = { earned: 'earned by tasks', study: 'earned by study time', used: 'used', parent: 'changed by you' };
   return section(u, 'fun', '🎮 Fun time', sum, [
     h(
       'div',
       { class: 'fun-balance' },
-      h('div', {}, h('span', { class: 'fun-big' }, funMinutes(cfg.balance)), h('span', { class: 'muted' }, ' saved, ready to use')),
-      h('div', { class: 'muted' }, `Each finished task earns ${cfg.minutesPerTask} min · unused minutes carry over`),
+      h(
+        'div',
+        { class: 'fun-balance-top' },
+        h('div', {}, h('span', { class: 'fun-big' }, funMinutes(cfg.balance)), h('span', { class: 'muted' }, ' saved, ready to use')),
+        h('button', { class: 'btn small', type: 'button', onclick: adjust }, '± Add or remove minutes'),
+      ),
+      h('div', { class: 'muted' }, `Each finished task earns ${cfg.minutesPerTask} min · every ${cfg.studyEvery ?? 30} min of practice or assigned videos earns ${cfg.studyMinutes ?? 5} min · unused minutes carry over`),
+      study ? h('div', { class: 'muted' }, `Today: ${Math.floor(study.todaySeconds / 60)} min of practice and assigned videos${study.minutes ? ` · ${Math.ceil(study.nextInSeconds / 60)} min to the next ${study.minutes} fun minutes` : ''}`) : null,
     ),
     h('p', { class: 'hint' }, 'Tick the playlists that are earned. They open each day once every task above is done.'),
     fun.candidates.length
@@ -480,24 +493,12 @@ function funPanel(u, fun, rerender, on) {
         class: 'sec-bar',
         onsubmit: (e) => {
           e.preventDefault();
-          act(() => api.funSave(u.id, { minutesPerTask: Number(minutes.value), day: today() }), 'Saved.');
+          act(() => api.funSave(u.id, { minutesPerTask: Number(minutes.value), studyMinutes: Number(studyMinutes.value), studyEvery: Number(studyEvery.value), day: today() }), 'Saved.');
         },
       },
       h('label', {}, 'Minutes per finished task ', minutes),
+      h('label', {}, studyMinutes, ' fun min for every ', studyEvery, ' min of practice or assigned videos'),
       h('button', { class: 'btn small', type: 'submit' }, 'Save'),
-      h(
-        'button',
-        {
-          class: 'btn small',
-          type: 'button',
-          style: 'margin-left:auto',
-          onclick: async () => {
-            const v = await formDialog({ title: `Fun-time minutes for ${u.name}`, submit: 'Apply', fields: [{ name: 'minutes', label: 'Minutes to add (use a minus sign to take away)', type: 'number', value: '15', required: true }] });
-            if (v) act(() => api.funAdjust(u.id, Number(v.minutes), today()), 'Balance changed.');
-          },
-        },
-        '± Minutes',
-      ),
     ),
     last.length
       ? h('details', { class: 'help' }, h('summary', {}, 'Latest changes'), h('ul', { class: 'assign-list' }, last.map((l) => h('li', {}, h('span', { class: 'muted' }, when(l.at)), h('span', {}, `${LOG[l.kind] || l.kind} ${funMinutes(Math.abs(l.seconds))}`), l.note ? h('span', { class: 'muted' }, l.note) : null))))

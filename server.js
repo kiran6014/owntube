@@ -28,7 +28,7 @@ import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
 import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { toWebVtt } from './lib/subtitles.js';
-import { parseCues, sentenceLoops } from './lib/transcript.js';
+import { parseCues, loopsFrom } from './lib/transcript.js';
 import { readSettings, mergeSettings } from './lib/settings.js';
 import { telegramConfig } from './lib/telegram.js';
 import { BotManager, BotError } from './lib/bots.js';
@@ -36,7 +36,7 @@ import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, MIN_MINUTES_PER_DAY, MAX_MINUTES_PER_DAY, cleanMinutesPerDay, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
 import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, siteStatus, sessionForExtension, noteTabsClosed, upgradeSite, MAX_SITES } from './lib/practice.js';
-import { FunTime, FunError, settle, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK } from './lib/fun.js';
+import { FunTime, FunError, settle, settleStudy, studyToday, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK, DEFAULT_STUDY_MINUTES, DEFAULT_STUDY_EVERY, STUDY_DAYS } from './lib/fun.js';
 import { ExtensionLinks, ExtensionError, readReport, addSiteTime, addVisits, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
 
@@ -846,7 +846,7 @@ export async function createApp(options = {}) {
     }),
   );
 
-  // Automatic loops: one per sentence, from a subtitle file of this video, an
+  // Automatic loops: one per subtitle line or one per sentence, from a subtitle file of this video, an
   // uploaded .srt/.vtt, or a transcript with timestamps pasted as text.
   app.post(
     '/api/videos/:id/loops/auto',
@@ -861,7 +861,9 @@ export async function createApp(options = {}) {
       }
       if (!text.trim()) throw new HttpError(400, 'Paste a transcript with timestamps, or choose a .srt or .vtt file.');
       const duration = Number(b.duration) > 0 ? Number(b.duration) : null;
-      const made = sentenceLoops(parseCues(text, duration));
+      // mode: 'lines' keeps each subtitle line as its own loop; 'sentences' joins lines until . ? !
+      const mode = b.mode === 'sentences' ? 'sentences' : 'lines';
+      const made = loopsFrom(parseCues(text, duration), mode);
       if (!made.length) {
         throw new HttpError(422, 'No timestamps were found. Use a .srt or .vtt file, or a transcript where lines start with a time like 0:05 or 00:01:05.');
       }
@@ -877,7 +879,7 @@ export async function createApp(options = {}) {
           added += 1;
         }
         v.loops.sort((x, y) => x.a - y.a);
-        return { added, found: made.length, total: v.loops.length, full: v.loops.length >= MAX_LOOPS, loops: v.loops };
+        return { added, found: made.length, mode, total: v.loops.length, full: v.loops.length >= MAX_LOOPS, loops: v.loops };
       });
       res.status(201).json(result);
     }),
@@ -1464,14 +1466,44 @@ export async function createApp(options = {}) {
   }
   const isEarned = (gate, v) => gate.ids.has(v.id) || gate.keys.has(sourceKey(v));
 
-  /** Today's state for a child: unlocked? minutes left? Credits newly finished tasks. */
+  /**
+   * Study time per day that earns fun minutes: practice-site sessions plus
+   * watching the videos of the child's tasks (not the fun-time videos).
+   * Last STUDY_DAYS days up to `day`, from the server's own records.
+   */
+  async function studyDays(childId, day) {
+    const activity = (await tracker.storeFor(childId)).data;
+    const gate = funGate(childId);
+    const ids = new Set();
+    for (const a of family.assignmentsFor(childId)) for (const v of assignmentItems(a)) if (!gate.ids.has(v.id)) ids.add(v.id);
+    const out = [];
+    for (let i = STUDY_DAYS - 1; i >= 0; i -= 1) {
+      const d = addDays(day, -i);
+      let seconds = 0;
+      for (const s of activity.practice || []) if (s.day === d) seconds += s.seconds || 0;
+      const vids = activity.days[d]?.videos || {};
+      for (const id of ids) seconds += vids[id]?.seconds || 0;
+      out.push({ day: d, seconds });
+    }
+    return out;
+  }
+
+  /** Today's state for a child: unlocked? minutes left? Credits newly finished tasks and study time. */
   async function funStatus(childId, day) {
+    const study = await studyDays(childId, day);
     const cfg0 = fun.settings(childId);
-    if (!cfg0.playlistIds.length) return { configured: false, unlocked: true, left: 0, balance: cfg0.balance, minutesPerTask: cfg0.minutesPerTask, playlistIds: [] };
-    const statuses = await statusesFor(childId, day);
+    const statuses = cfg0.playlistIds.length ? await statusesFor(childId, day) : null;
     return fun.update(childId, (cfg) => {
+      const s = settleStudy(cfg, study);
+      const base = {
+        balance: Math.round(cfg.balance),
+        minutesPerTask: cfg.minutesPerTask,
+        study: { ...studyToday(cfg, study[study.length - 1].seconds, day), earnedNow: s.earnedNow },
+        playlistIds: cfg.playlistIds,
+      };
+      if (!statuses) return { configured: false, unlocked: true, left: 0, ...base };
       const r = settle(cfg, statuses);
-      return { configured: true, ...r, tasks: statuses.length, balance: Math.round(cfg.balance), minutesPerTask: cfg.minutesPerTask, playlistIds: cfg.playlistIds };
+      return { configured: true, ...r, tasks: statuses.length, ...base, balance: Math.round(cfg.balance) };
     });
   }
 
@@ -1581,8 +1613,9 @@ export async function createApp(options = {}) {
         .filter((x) => x.owner.role === 'admin' && !x.playlist.id.startsWith('assigned-'))
         .map((x) => ({ id: x.playlist.id, name: x.playlist.name, count: x.playlist.videoIds.length, owner: x.owner.name, assigned: Boolean(x.playlist.assigned) })),
     ];
+    const status = await funStatus(u.id, day); // first: it credits newly earned minutes
     const cfg = fun.settings(u.id);
-    return { user: publicUser(u), candidates, settings: { playlistIds: cfg.playlistIds, minutesPerTask: cfg.minutesPerTask, balance: Math.round(cfg.balance), log: cfg.log.slice(0, 20) }, status: await funStatus(u.id, day) };
+    return { user: publicUser(u), candidates, settings: { playlistIds: cfg.playlistIds, minutesPerTask: cfg.minutesPerTask, studyMinutes: cfg.studyMinutes, studyEvery: cfg.studyEvery, balance: Math.round(cfg.balance), log: cfg.log.slice(0, 20) }, status };
   }
   app.get(
     '/api/admin/fun',
@@ -1590,7 +1623,7 @@ export async function createApp(options = {}) {
       const day = cleanDay(req.query.day);
       const out = [];
       for (const u of accounts.children) out.push(await funSummary(u, day));
-      res.set('Cache-Control', 'no-store').json({ children: out, defaultMinutesPerTask: DEFAULT_MINUTES_PER_TASK });
+      res.set('Cache-Control', 'no-store').json({ children: out, defaultMinutesPerTask: DEFAULT_MINUTES_PER_TASK, defaultStudyMinutes: DEFAULT_STUDY_MINUTES, defaultStudyEvery: DEFAULT_STUDY_EVERY });
     }),
   );
   const funChild = (id) => {
@@ -1609,6 +1642,16 @@ export async function createApp(options = {}) {
           const m = Math.round(Number(b.minutesPerTask));
           if (!Number.isFinite(m) || m < 0 || m > 240) throw new HttpError(400, 'Minutes per task must be between 0 and 240.');
           cfg.minutesPerTask = m;
+        }
+        if (b.studyMinutes !== undefined) {
+          const m = Math.round(Number(b.studyMinutes));
+          if (!Number.isFinite(m) || m < 0 || m > 60) throw new HttpError(400, 'Fun minutes for study time must be between 0 and 60.');
+          cfg.studyMinutes = m;
+        }
+        if (b.studyEvery !== undefined) {
+          const m = Math.round(Number(b.studyEvery));
+          if (!Number.isFinite(m) || m < 5 || m > 240) throw new HttpError(400, 'Study time per payment must be between 5 and 240 minutes.');
+          cfg.studyEvery = m;
         }
       });
       res.json(await funSummary(u, cleanDay(b.day)));

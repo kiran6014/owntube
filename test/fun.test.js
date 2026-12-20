@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createApp } from '../server.js';
 import { login } from './helpers.js';
 import { serverDay } from '../lib/tracking.js';
-import { settle, charge, blankSettings, lockedCopy, MAX_TICK } from '../lib/fun.js';
+import { settle, settleStudy, charge, blankSettings, lockedCopy, MAX_TICK } from '../lib/fun.js';
 
 let server;
 let base;
@@ -199,4 +199,64 @@ test('children can’t empty their own earned playlist; uploaded fun videos need
   assert.equal((await fetch(base + fileUrl, { headers: { cookie: kid.cookie } })).status, 200, 'served with a pass');
   await call(kid.cookie, 'POST', '/api/fun/end', { pass: play.body.pass });
   assert.equal((await fetch(base + fileUrl, { headers: { cookie: kid.cookie } })).status, 403);
+});
+
+test('settleStudy: 5 minutes per full 30 of study a day, paid once; rate changes only touch unpaid time', () => {
+  const cfg = blankSettings();
+  const now = new Date('2026-12-20T12:00:00Z');
+  // Days before the first check (before the update) aren't paid for.
+  assert.equal(settleStudy(cfg, [{ day: '2026-12-19', seconds: 120 * 60 }, { day: '2026-12-20', seconds: 29 * 60 }], now).earnedNow, 0);
+  assert.equal(cfg.studySince, '2026-12-20');
+  assert.equal(settleStudy(cfg, [{ day: '2026-12-20', seconds: 61 * 60 }], now).earnedNow, 600, 'two blocks of 30');
+  assert.equal(settleStudy(cfg, [{ day: '2026-12-20', seconds: 61 * 60 }], now).earnedNow, 0, 'no double pay');
+  assert.equal(cfg.balance, 600);
+  assert.equal(cfg.log.filter((l) => l.kind === 'study').length, 1);
+  // The leftover minute plus 29 more makes the third block.
+  assert.equal(settleStudy(cfg, [{ day: '2026-12-20', seconds: 90 * 60 }], now).earnedNow, 300);
+  assert.equal(cfg.log.filter((l) => l.kind === 'study').length, 1, 'one log line per day');
+  assert.equal(cfg.log[0].seconds, 900);
+  // A higher rate: every 10 minutes earns 2.
+  cfg.studyEvery = 10;
+  cfg.studyMinutes = 2;
+  assert.equal(settleStudy(cfg, [{ day: '2026-12-20', seconds: 110 * 60 }], now).earnedNow, 240);
+  // Off (0 minutes): the time is used up without pay, so switching it on later doesn't pay for the past.
+  cfg.studyMinutes = 0;
+  assert.equal(settleStudy(cfg, [{ day: '2026-12-21', seconds: 30 * 60 }], now).earnedNow, 0);
+  cfg.studyMinutes = 5;
+  assert.equal(settleStudy(cfg, [{ day: '2026-12-21', seconds: 30 * 60 }], now).earnedNow, 0);
+});
+
+test('practice time and assigned videos earn fun minutes on the server; the parent can add and take away', async () => {
+  const who = { name: 'Ravi', email: 'ravi@example.com', password: 'ravi-pass-1' };
+  const ravi = (await call(admin, 'POST', '/api/admin/users', who)).body.user;
+  ravi.cookie = await login(base, who);
+  const lesson = (await call(admin, 'POST', '/api/videos/youtube', { url: 'https://youtu.be/rrrrrrrrrrr', title: 'Long lesson' })).body.video;
+  const other = (await call(admin, 'POST', '/api/videos/youtube', { url: 'https://youtu.be/sssssssssss', title: 'Not assigned' })).body.video;
+  await call(admin, 'POST', '/api/admin/assignments', { userId: ravi.id, kind: 'video', targetId: lesson.id, schedule: 'daily' });
+  const status = async () => (await call(admin, 'GET', `/api/admin/fun?day=${day}`)).body.children.find((c) => c.user.id === ravi.id);
+  assert.equal((await status()).settings.balance, 0);
+  // 20 minutes of practice and 12 of the assigned video (8 of another video don't count): one block of 30.
+  const st = await ctx.tracker.storeFor(ravi.id);
+  await st.update((d) => {
+    d.practice.push({ id: 'p1', siteId: 'x', name: 'Duolingo', host: 'duolingo.com', day, start: new Date().toISOString(), end: new Date().toISOString(), lastBeat: new Date().toISOString(), seconds: 20 * 60, open: false, endedBy: 'done' });
+    d.days[day] = { seconds: 20 * 60, videos: { [lesson.id]: { seconds: 12 * 60, cover: [] }, [other.id]: { seconds: 8 * 60, cover: [] } } };
+  });
+  let s = await status();
+  assert.equal(s.settings.balance, 300, '5 minutes for 32 minutes of study');
+  assert.equal(s.status.study.todaySeconds, 32 * 60);
+  assert.equal(s.status.study.nextInSeconds, 28 * 60);
+  assert.equal((await status()).settings.balance, 300, 'credited once');
+  assert.equal((await call(ravi.cookie, 'GET', `/api/fun?day=${day}`)).body.study.minutes, 5, 'the child sees the rate');
+  // The parent changes the rate: every 10 minutes earns 1. 2 unpaid minutes are left, so nothing yet.
+  const saved = await call(admin, 'PUT', `/api/admin/fun/${ravi.id}`, { studyMinutes: 1, studyEvery: 10, day });
+  assert.equal(saved.body.settings.studyEvery, 10);
+  assert.equal(saved.body.settings.balance, 300);
+  assert.equal((await call(admin, 'PUT', `/api/admin/fun/${ravi.id}`, { studyEvery: 1 })).status, 400);
+  // Add and take away by hand; never below zero; each shows in the log.
+  let adj = await call(admin, 'POST', `/api/admin/fun/${ravi.id}/adjust`, { minutes: 10, day });
+  assert.equal(adj.body.settings.balance, 900);
+  adj = await call(admin, 'POST', `/api/admin/fun/${ravi.id}/adjust`, { minutes: -30, day });
+  assert.equal(adj.body.settings.balance, 0);
+  assert.deepEqual(adj.body.settings.log.slice(0, 3).map((l) => l.kind), ['parent', 'parent', 'study']);
+  assert.equal((await call(ravi.cookie, 'POST', `/api/admin/fun/${ravi.id}/adjust`, { minutes: 10 })).status, 403, 'children can’t');
 });

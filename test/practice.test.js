@@ -225,7 +225,8 @@ test('order: validated, circles refused, old sites upgraded', () => {
   assert.deepEqual(orderLoop([khan, duo]), null);
   assert.deepEqual(orderLoop([{ ...khan, after: { c1: 'd' } }, duo]), ['Khan', 'Duolingo', 'Khan']);
   // Sites from before daily limits.
-  assert.deepEqual(upgradeSite({ id: 'a', maxMinutes: 60 }), { id: 'a', maxMinutes: 15, sessionsPerDay: 1, after: {} });
+  assert.deepEqual(upgradeSite({ id: 'a', maxMinutes: 60 }), { id: 'a', maxMinutes: 60, sessionsPerDay: 1, after: {} }, 'an hour set by the parent stays an hour');
+  assert.equal(upgradeSite({ id: 'a' }).maxMinutes, 15, 'no limit at all gets the default');
   assert.equal(upgradeSite({ id: 'a', maxMinutes: 30 }).maxMinutes, 30, 'a limit the parent chose stays');
   assert.equal(upgradeSite({ id: 'a', maxMinutes: 60, sessionsPerDay: 2 }).maxMinutes, 60, 'already upgraded');
 });
@@ -324,4 +325,29 @@ test('server: order lock, one session a day, and the extension closing the tab',
   const duoNow = (await call(admin, 'GET', '/api/practice')).body.sites.find((x) => x.id === duo.id);
   assert.deepEqual(duoNow.after, {});
   await call(admin, 'DELETE', `/api/admin/practice/${duo.id}`);
+});
+
+test('each site keeps its own daily minutes, also after a restart (one at 15 does not cap the others)', async () => {
+  const duo = (await call(admin, 'POST', '/api/admin/practice', { name: 'Duolingo', url: 'https://www.duolingo.com', childIds: [leo.id], maxMinutes: 15 })).body.site;
+  const khan = (await call(admin, 'POST', '/api/admin/practice', { name: 'Khan', url: 'https://www.khanacademy.org/math', childIds: [leo.id], maxMinutes: 60 })).body.site;
+  // A second server on the same data folder reads family.json afresh.
+  const ctx2 = await createApp({ dataDir, verifyLinks: false, log: { log() {} } });
+  const s2 = await new Promise((resolve) => {
+    const s = ctx2.app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const sites = ctx2.family.store.data.practice;
+    assert.equal(sites.find((x) => x.id === duo.id).maxMinutes, 15);
+    assert.equal(sites.find((x) => x.id === khan.id).maxMinutes, 60);
+  } finally {
+    s2.close();
+  }
+  const list = (await call(leo.cookie, 'GET', `/api/practice?day=${day}`)).body.sites;
+  assert.equal(list.find((x) => x.id === khan.id).status.remaining, 3600);
+  assert.equal(list.find((x) => x.id === duo.id).status.remaining, 900);
+  const started = await call(leo.cookie, 'POST', '/api/practice/sessions', { siteId: khan.id, day });
+  assert.equal(started.body.session.limitSeconds, 3600);
+  await call(leo.cookie, 'POST', `/api/practice/sessions/${started.body.session.id}`, { seconds: 1, end: 'done' });
+  await call(admin, 'DELETE', `/api/admin/practice/${duo.id}`);
+  await call(admin, 'DELETE', `/api/admin/practice/${khan.id}`);
 });
