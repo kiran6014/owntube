@@ -19,6 +19,61 @@ const REPEATS = [
 ];
 const GAPS = [0, 1, 2, 3, 5, 8];
 
+/**
+ * A small button that shows its current setting and opens a list of choices
+ * on click (used for the loop repeats, the pause between them and what comes after).
+ */
+function pickMenu({ label, options, value, show, onPick }) {
+  let current = value;
+  const btn = h('button', { class: 'btn small pick-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+  const list = h('div', { class: 'menu-list pick-list', role: 'menu', 'aria-label': label, hidden: true });
+  const wrap = h('span', { class: 'menu pick' }, btn, list);
+  const textOf = (v) => options.find(([o]) => o === v)?.[1] ?? String(v);
+  function update() {
+    btn.textContent = show(current);
+    btn.title = `${label}: ${textOf(current)}`;
+    btn.setAttribute('aria-label', `${label}: ${textOf(current)}`);
+    list.replaceChildren(
+      ...options.map(([v, text]) =>
+        h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(v === current), onclick: () => pick(v) }, h('span', { class: 'pick-check', 'aria-hidden': 'true' }, v === current ? '✓' : ''), text),
+      ),
+    );
+  }
+  function pick(v) {
+    current = v;
+    close();
+    update();
+    onPick(v);
+    btn.focus();
+  }
+  const onDoc = (e) => {
+    if (!wrap.contains(e.target)) close();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+      btn.focus();
+    }
+  };
+  function close() {
+    list.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onDoc, true);
+    wrap.removeEventListener('keydown', onKey);
+  }
+  btn.addEventListener('click', () => {
+    if (!list.hidden) return close();
+    list.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onDoc, true);
+    wrap.addEventListener('keydown', onKey);
+    (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus();
+  });
+  update();
+  return wrap;
+}
+
 /** 83.46 → "1:23.4" (loops need tenths of a second). */
 function formatPrecise(t) {
   if (!Number.isFinite(t)) return '–';
@@ -262,45 +317,95 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     { class: 'chip', 'aria-label': 'Playback speed', title: 'Speed ([ and ])', onchange: (e) => setRate(Number(e.target.value)) },
     SPEEDS.map((s) => h('option', { value: s, selected: s === rate }, `${s}×`)),
   );
-  const repeatSelect = h(
-    'select',
-    { class: 'chip', 'aria-label': 'Loop repeats', onchange: (e) => { loop.repeat = Number(e.target.value); loop.done = 0; prefs.set('loopRepeat', loop.repeat === Infinity ? null : loop.repeat); updateLoopUi(); } },
-    REPEATS.map(([n, label]) => h('option', { value: n, selected: n === (loop.repeat ?? Infinity) }, label)),
-  );
   if (loop.repeat === null) loop.repeat = Infinity;
-  const gapSelect = h(
-    'select',
-    { class: 'chip', 'aria-label': 'Pause between repeats', onchange: (e) => { loop.gap = Number(e.target.value); prefs.set('loopGap', loop.gap); } },
-    GAPS.map((g) => h('option', { value: g, selected: g === loop.gap }, g ? `Pause ${g}s between` : 'No pause')),
-  );
+  // Repeats, pause and "then": three small buttons side by side. Each shows its
+  // setting on the button and opens its choices on click.
+  const repeatMenu = pickMenu({
+    label: 'Loop repeats',
+    options: REPEATS,
+    value: loop.repeat,
+    show: (n) => `🔁 ${n === Infinity ? '∞' : `${n}×`}`,
+    onPick: (n) => {
+      loop.repeat = n;
+      loop.done = 0;
+      prefs.set('loopRepeat', n === Infinity ? null : n);
+      updateLoopUi();
+    },
+  });
+  const gapMenu = pickMenu({
+    label: 'Pause between repeats',
+    options: GAPS.map((g) => [g, g ? `Pause ${g}s between` : 'No pause']),
+    value: loop.gap,
+    show: (g) => `⏸ ${g}s`,
+    onPick: (g) => {
+      loop.gap = g;
+      prefs.set('loopGap', g);
+    },
+  });
 
   // ---------- saved loops (markers) ----------
   // Several A-B loops per video, saved in data/library.json with the video.
   video.loops ||= [];
   let activeLoopId = null;
   let loopThen = prefs.get('loopThen', 'stop');
-  const thenSelect = h(
-    'select',
-    { class: 'chip', 'aria-label': 'After the repeats', onchange: (e) => { loopThen = e.target.value; prefs.set('loopThen', loopThen); } },
-    h('option', { value: 'stop', selected: loopThen === 'stop' }, 'Then stop'),
-    h('option', { value: 'next', selected: loopThen === 'next' }, 'Then next saved loop'),
-  );
+  const thenMenu = pickMenu({
+    label: 'After the repeats',
+    options: [
+      ['stop', 'Then stop'],
+      ['next', 'Then next saved loop'],
+    ],
+    value: loopThen,
+    show: (v) => (v === 'next' ? '⏭' : '⏹'),
+    onPick: (v) => {
+      loopThen = v;
+      prefs.set('loopThen', v);
+    },
+  });
+  // Continue mode: loops follow one another with no gap. Moving a loop's B
+  // moves the next loop's A with it (and moving A moves the B before it), and
+  // after "Save A-B" the next A starts where that loop ended. Handy for fixing
+  // loops made from inaccurate subtitles.
+  let chain = prefs.get('loopChain', false);
+  const chainBtn = h('button', { class: 'btn small icon', type: 'button', onclick: () => setChain(!chain) }, '⛓');
+  function setChain(on) {
+    chain = on;
+    prefs.set('loopChain', on);
+    chainBtn.setAttribute('aria-pressed', String(on));
+    chainBtn.setAttribute('aria-label', 'Continue mode: each loop starts where the one before ends');
+    chainBtn.title = on
+      ? 'Continue mode is ON: moving a B moves the next loop’s A too, and after Save A-B the next A starts at that B. Click to turn off.'
+      : 'Continue mode: each loop starts where the one before ends (moving a B moves the next loop’s A). Click to turn on.';
+  }
+  setChain(chain);
+  // The list's order: newest at the bottom (default) or at the top. The numbers stay in time order.
+  let newestTop = prefs.get('loopSort', 'bottom') === 'top';
+  const sortBtn = h('button', { class: 'btn small icon', type: 'button', onclick: () => { setSort(!newestTop); renderLoops(); } });
+  function setSort(top) {
+    newestTop = top;
+    prefs.set('loopSort', top ? 'top' : 'bottom');
+    sortBtn.textContent = top ? '⇡' : '⇣';
+    sortBtn.setAttribute('aria-pressed', String(top));
+    sortBtn.setAttribute('aria-label', top ? 'Newest loops at the top: show newest at the bottom' : 'Newest loops at the bottom: show newest at the top');
+    sortBtn.title = top ? 'Newest at the top. Click for newest at the bottom.' : 'Newest at the bottom. Click for newest at the top.';
+  }
+  setSort(newestTop);
   const loopsList = h('ol', { class: 'loops' });
+  const loopCount = h('span', { class: 'muted' });
   const savedLoopsSection = h(
     'div',
     { class: 'saved-loops' },
     h(
       'div',
       { class: 'saved-loops-head' },
-      h('h3', {}, 'Saved loops ', h('span', { class: 'muted' }, '· remembered with this video')),
+      h('h3', { title: 'Saved loops are remembered with this video' }, 'Saved loops', loopCount),
       h(
         'div',
         { class: 'study-controls saved-loops-actions' },
-        h('button', { class: 'btn small', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
-        h('button', { class: 'btn small', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
+        h('button', { class: 'btn small icon', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
+        h('button', { class: 'btn small icon', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
-        h('button', { class: 'btn small primary', type: 'button', title: 'Save the current A-B as a loop (L)', onclick: () => saveLoop() }, '＋ Save A-B'),
-        video.source === 'drive' ? null : h('button', { class: 'btn small', type: 'button', title: 'Loops from subtitles or a transcript: one per line, or one per sentence', onclick: () => autoLoopsDialog() }, '⚡ Auto loops'),
+        h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
+        video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
       ),
     ),
     loopsList,
@@ -623,7 +728,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           style: place(l.a, l.b),
           title: `Loop ${i + 1} · ${formatPrecise(l.a)} – ${formatPrecise(l.b)}${l.label ? ` · ${l.label}` : ''}`,
           'aria-label': `Play loop ${i + 1}, ${formatPrecise(l.a)} to ${formatPrecise(l.b)}`,
-          onclick: () => playSavedLoop(l),
+          onclick: () => playSavedLoop(l, { flash: true }),
         }),
       );
     });
@@ -661,11 +766,21 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const end = Number.isFinite(d) && d > 0 ? d : Infinity;
     const round = (t) => Math.round(t * 100) / 100;
     let { a, b } = l;
-    if (which === 'a') a = round(Math.min(Math.max(0, a + delta), b - MIN_LOOP));
-    else b = round(Math.min(Math.max(a + MIN_LOOP, b + delta), end));
+    // Continue mode: the loop before (for A) or after (for B) moves with it.
+    const { prev, next } = chain ? neighbours(l) : {};
+    if (which === 'a') a = round(Math.min(Math.max(prev ? prev.a + MIN_LOOP : 0, a + delta), b - MIN_LOOP));
+    else b = round(Math.min(Math.max(a + MIN_LOOP, b + delta), next ? next.b - MIN_LOOP : end));
     if (a === l.a && b === l.b) return toast(which === 'a' ? 'A can’t move further that way.' : 'B can’t move further that way.', 'info', 1500);
     l.a = a;
     l.b = b;
+    if (which === 'a' && prev && prev.b !== a) {
+      prev.b = a;
+      scheduleSave(prev);
+    }
+    if (which === 'b' && next && next.a !== b) {
+      next.a = b;
+      scheduleSave(next);
+    }
     video.loops.sort((x, y) => x.a - y.a);
     // Play the changed loop: from A when A moved, from just before B when B moved.
     loop.a = a;
@@ -678,7 +793,15 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     updateLoopUi();
     renderLoops();
     loopsList.querySelector(`[data-nudge="${l.id}:${which}:${delta > 0 ? '+' : '-'}"]`)?.focus();
-    // Save once the clicking stops.
+    scheduleSave(l);
+  }
+  /** The loops just before and after this one in time order. */
+  function neighbours(l) {
+    const i = video.loops.indexOf(l);
+    return { prev: video.loops[i - 1] || null, next: video.loops[i + 1] || null };
+  }
+  /** Saves a loop's times once the clicking stops. */
+  function scheduleSave(l) {
     clearTimeout(saveTimers.get(l.id));
     saveTimers.set(
       l.id,
@@ -727,13 +850,21 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       nudgeBtn(l, i, 'b', NUDGE),
     );
 
+  // Newest by when the loop was made; loops made together (auto loops) go by time.
+  const created = (l) => String(l.createdAt || '');
+  function displayOrder() {
+    const items = video.loops.map((l, i) => [l, i]);
+    items.sort(([x, i], [y, j]) => (created(x) < created(y) ? -1 : created(x) > created(y) ? 1 : i - j));
+    return newestTop ? items.reverse() : items;
+  }
   function renderLoops() {
     renderLoopBar();
+    loopCount.textContent = video.loops.length ? ` · ${video.loops.length}` : '';
     loopsList.replaceChildren(
-      ...video.loops.map((l, i) =>
+      ...displayOrder().map(([l, i]) =>
         h(
           'li',
-          { class: `loop-item${l.id === activeLoopId ? ' active' : ''}` },
+          { class: `loop-item${l.id === activeLoopId ? ' active' : ''}`, dataset: { loopId: l.id } },
           h(
             'button',
             { class: 'loop-play', type: 'button', title: l.label ? `Play this loop: ${l.label}` : 'Play this loop', 'aria-label': `Play loop ${i + 1}${l.label ? `: ${l.label}` : ''}`, onclick: () => playSavedLoop(l) },
@@ -743,8 +874,6 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           nudges(l, i),
           h('button', { class: 'icon-btn', type: 'button', title: 'Rename or adjust', 'aria-label': `Edit loop ${i + 1}`, onclick: () => editSavedLoop(l) }, '✎'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Delete loop', 'aria-label': `Delete loop ${i + 1}`, onclick: () => deleteSavedLoop(l) }, '✕'),
-          // The name gets the whole width of its own line, under the times and buttons.
-          l.label ? h('span', { class: 'loop-label', title: l.label, 'aria-hidden': 'true', onclick: () => playSavedLoop(l) }, l.label) : null,
         ),
       ),
     );
@@ -760,19 +889,43 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       video.loops.sort((x, y) => x.a - y.a);
       activeLoopId = saved.id;
       renderLoops();
-      toast(`Loop ${video.loops.indexOf(saved) + 1} saved.`, 'info', 1800);
+      toast(`Loop ${video.loops.indexOf(saved) + 1} saved.${chain ? ' Next A starts at its end: set B.' : ''}`, 'info', 1800);
+      if (chain && player?.controllable) {
+        // Continue mode: carry on from this loop's end with A already set there.
+        loop.a = saved.b;
+        loop.b = null;
+        activeLoopId = null;
+        setLoop(false);
+        player.seek(saved.b);
+        player.play();
+        renderLoops();
+      }
     } catch (err) {
       toast(err.message, 'error');
     }
   }
-  function playSavedLoop(l) {
+  function playSavedLoop(l, { flash = false } = {}) {
     if (!player?.controllable) return;
     loop.a = l.a;
     loop.b = l.b;
     activeLoopId = l.id;
     renderLoops();
+    revealLoop(l.id, flash);
     player.seek(l.a);
     setLoop(true);
+  }
+  /** Scrolls the saved loops list (only the list, not the page) to this loop's line. */
+  function revealLoop(id, flash) {
+    const li = [...loopsList.children].find((x) => x.dataset.loopId === id);
+    if (!li) return;
+    const top = li.offsetTop - loopsList.offsetTop;
+    if (top < loopsList.scrollTop || top + li.offsetHeight > loopsList.scrollTop + loopsList.clientHeight) {
+      loopsList.scrollTop = Math.max(0, top - (loopsList.clientHeight - li.offsetHeight) / 2);
+    }
+    if (flash) {
+      li.classList.add('flash');
+      setTimeout(() => li.classList.remove('flash'), 1200);
+    }
   }
   function stepLoop(dir) {
     if (!video.loops.length) return toast('No saved loops yet.', 'info', 1800);
@@ -800,8 +953,24 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const b = parseTime(values.b);
     if (a === null || b === null) return toast('Write the times like 1:23 or 1:23.4.', 'warn');
     try {
+      const { prev, next } = chain ? neighbours(l) : {};
       const { loop: saved } = await api.updateLoop(video.id, l.id, { label: values.label, a, b });
       Object.assign(l, saved);
+      // Continue mode: the neighbours follow, as long as they stay long enough.
+      for (const [n, change] of [
+        [prev, { b: l.a }],
+        [next, { a: l.b }],
+      ]) {
+        if (!n) continue;
+        const na = change.a ?? n.a;
+        const nb = change.b ?? n.b;
+        if (na === n.a && nb === n.b) continue;
+        if (nb - na < MIN_LOOP) {
+          toast('A neighbouring loop would get too short, so it was left as it was.', 'info', 2500);
+          continue;
+        }
+        Object.assign(n, (await api.updateLoop(video.id, n.id, change)).loop);
+      }
       video.loops.sort((x, y) => x.a - y.a);
       if (activeLoopId === l.id) {
         loop.a = l.a;
@@ -857,13 +1026,13 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     h('button', { class: 'btn', type: 'button', onclick: () => setMarking(false) }, 'Done'),
     markHint,
   );
-  const markBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => setMarking(!marking) }, '✋ Mark sentences');
-  if (video.source !== 'drive') savedLoopsSection.querySelector('.saved-loops-actions').append(markBtn);
+  const markBtn = h('button', { class: 'btn small icon', type: 'button', 'aria-pressed': 'false', 'aria-label': 'Mark sentences', onclick: () => setMarking(!marking) }, '✋');
+  savedLoopsSection.querySelector('.saved-loops-actions').append(video.source !== 'drive' ? markBtn : '', h('span', { class: 'study-sep', 'aria-hidden': 'true' }), chainBtn, sortBtn);
   const keysOf = (id) => shortcutKeys()[id].map(keyLabel).join(' / ');
   function updateMarkUi() {
     markBar.hidden = !marking;
     markBtn.setAttribute('aria-pressed', String(marking));
-    markBtn.title = `Tap a key at each sentence start to make loops (${keysOf('markMode') || 'no key'})`;
+    markBtn.title = `Mark sentences: tap a key at each sentence start to make loops (${keysOf('markMode') || 'no key'})`;
     markTapBtn.title = `Tap at each sentence start (${keysOf('markTap') || 'no key'})`;
     markUndoBtn.title = `Undo the last tap (${keysOf('markUndo') || 'no key'})`;
     markTapBtn.textContent = `Tap${keysOf('markTap') ? ` (${keysOf('markTap')})` : ''}`;
@@ -999,7 +1168,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
               h('button', { class: 'btn small', type: 'button', title: 'Clear A-B (X)', onclick: clearLoop }, 'Clear'),
               loopStatus,
             ),
-            studyRow('Repeats', repeatSelect, gapSelect, thenSelect),
+            studyRow('Repeats', repeatMenu, gapMenu, thenMenu),
           ),
           savedLoopsSection,
         )

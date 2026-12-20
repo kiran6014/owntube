@@ -56,8 +56,12 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${base}/#/watch/${await addVideo(a, b)}`);
     await page.waitForSelector('.loop-seg');
-    await page.selectOption('select[aria-label="Pause between repeats"]', gap);
-    if (repeat !== 'Infinity') await page.selectOption('select[aria-label="Loop repeats"]', repeat);
+    await page.click('button.pick-btn[aria-label^="Pause between repeats"]');
+    await page.getByRole('menuitemradio', { name: gap === '0' ? 'No pause' : `Pause ${gap}s between`, exact: true }).click();
+    if (repeat !== 'Infinity') {
+      await page.click('button.pick-btn[aria-label^="Loop repeats"]');
+      await page.getByRole('menuitemradio', { name: `Play ${repeat}×`, exact: true }).click();
+    }
     await page.click('.loops li:nth-child(1) .loop-play');
     await page.waitForTimeout(ms);
     const log = await page.evaluate(() => window.__log);

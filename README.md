@@ -401,7 +401,7 @@ TELEGRAM_PLAYLIST=Tinbox
 
 These are the default keys. **Change them in ⚙ Settings › Keyboard shortcuts**: click a key, then press the new one (Esc cancels). Each action can have two keys, ✕ removes a key and **Reset all to the defaults** brings the original keys back. If the key you press already belongs to another action, Owntube says so and asks whether to move it; keys used twice are marked in red. Tab, Enter and Esc can't be shortcuts. Your keys are saved with your account (in your `library.json`), so they are the same on every computer you log in on; each child has their own.
 
-A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Choose **Play 3×** and **Pause 3s between**, then repeat the sentence aloud during each pause.
+A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Under *Repeats* choose **🔁 › Play 3×** and **⏸ › Pause 3s between**, then repeat the sentence aloud during each pause.
 
 ### Mark sentences (tap-to-mark loops)
 
@@ -425,11 +425,13 @@ These loops are marked as *auto* loops, like the ones from ⚡ Auto loops: **�
 
 ### Saved loops
 
-Under **Study tools › Saved loops**, press **＋ Save A-B** (or `L`) to keep the current loop. Save one per sentence and the list stays in time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
+Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep the current loop. The toolbar buttons are icons; hover one to see its name. The list shows the newest loop at the bottom; **⇣ / ⇡** puts the newest at the top instead. Loop numbers always follow the video's time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
 
 - Click a saved loop to play it with your repeat and pause settings. `⏮`/`⏭` (or `,`/`.`) go to the previous/next saved loop.
 - **✎** renames a loop or adjusts its times (for example `1:23.4`). **✕** deletes it.
-- Choose **Then next saved loop** to work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **Then stop** pauses the video when the repeats are done.
+- **⛓ Continue mode** keeps loops back to back: moving a loop's B moves the next loop's A with it (and moving A moves the B before), and after Save A-B the next A starts at that B. Use it to fix loops made from inaccurate subtitles.
+- Videos with saved loops carry a **🔁 number** badge on their thumbnail in the Library and playlists. Clicking a loop on the bar under the video scrolls the list to it.
+- Under *Repeats*, **⏭ › Then next saved loop** lets you work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **⏹ Then stop** pauses the video when the repeats are done.
 
 **⚡ Auto loops: one loop per sentence.** Instead of setting A and B for every sentence, press **⚡ Auto loops** and give Owntube the words with their times:
 
@@ -713,6 +715,18 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-20: loop badge, continue mode, CC stays off, tidier saved loops
+
+- **Videos with saved loops are marked**: a small amber badge (🔁 and the number of loops) in the top right of the thumbnail, in the Library, playlists, the Watch page's list and the home page tasks, so they stand out from plain playlist videos.
+- **Continue mode** (⛓ in the Saved loops toolbar, remembered in this browser): loops follow one another with no gap. Moving a loop's B (the B − / + buttons or ✎ Edit) moves the next loop's A to the same time, and moving A moves the B of the loop before. After **Save A-B**, the next A starts where that loop ended and the video carries on from there, so you only set B. Made for fixing loops from inaccurate subtitles (Vibe, SRT). A neighbour that would become shorter than 0.3 s is left as it was.
+- **Fix: CC Subtitles off came back on.** With Owntube's CC button off, YouTube loaded its captions again each time a loop jumped back to A, although the button still said off. Every seek, every start of play and every time YouTube loads its captions module now puts "off" back.
+- **Sort saved loops** (⇣ / ⇡): newest at the bottom (default) or newest at the top, by when each loop was made. Remembered in this browser. The loop numbers stay in time order.
+- **No name line under each saved loop** any more (added earlier today): the list is one line per loop again. The name still shows on hover and in ✎ Edit.
+- **Repeats** are three small buttons side by side instead of three stacked menus: 🔁 repeats (∞, 2×, 3×, 5×, 10×), ⏸ pause between repeats, and ⏹ / ⏭ for what happens after (stop, or next saved loop). Each shows its setting and opens its choices on click.
+- **Saved loops toolbar on one line**, icons only (name on hover): ⏮ ⏭ | ＋ Save A-B, ⚡ Auto loops, ✋ Mark sentences | ⛓ Continue, ⇣ sort.
+- **Clicking a loop on the loop bar** also scrolls the Saved loops list to that loop's line and flashes it (only the list scrolls, not the page).
+- Browser check: `node test/browser/loop-polish.cjs [screenshot-folder]` (needs Playwright); `loop-bar`, `youtube-loop` and `fun-study` checks updated for the new buttons.
 
 ### 2026-12-20: practice time earns fun minutes, per-site limits kept, one loop per subtitle line
 

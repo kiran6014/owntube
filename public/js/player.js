@@ -71,6 +71,12 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
   let destroyed = false;
   let pendingRate = null;
   let held = null; // { rate } while hold() is on
+  // Subtitles as you chose them on Owntube's CC button. YouTube loads its
+  // captions again by itself after a seek (cc_load_policy, or your YouTube
+  // caption setting), so a loop jumping back to A brought them back while the
+  // button still said off. Every seek and every start of play now puts "off"
+  // back, and so does YouTube loading its captions module (onApiChange).
+  let wantSubs = Boolean(subtitles);
   // The sound you chose (mute button, volume slider). Kept here rather than read
   // back from YouTube: isMuted() can lag a moment behind mute()/unMute(), and
   // YouTube remembers "muted" for the next player too. Reading it back during a
@@ -119,6 +125,10 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
           },
           onStateChange: (e) => {
             if (e.data === YT.PlayerState.ENDED) onEnded?.();
+            if (!wantSubs && (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING)) unloadCaptions();
+          },
+          onApiChange: () => {
+            if (ready && !wantSubs) unloadCaptions();
           },
           onError: (e) => onError?.(YT_ERRORS[e.data] || `YouTube could not play this video (error ${e.data}).`, { youtube: true }),
         },
@@ -127,6 +137,11 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     .catch((err) => onError?.(err.message, { youtube: true }));
 
   function unloadCaptions() {
+    try {
+      player.setOption?.('captions', 'track', {});
+    } catch {
+      /* not supported */
+    }
     try {
       player.unloadModule('captions');
       player.unloadModule('cc');
@@ -140,7 +155,15 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     controllable: true,
     getTime: () => (ready ? player.getCurrentTime() : 0),
     getDuration: () => (ready ? player.getDuration() : 0),
-    seek: (t) => ready && player.seekTo(Math.max(0, t), true),
+    seek(t) {
+      if (!ready) return false;
+      player.seekTo(Math.max(0, t), true);
+      if (!wantSubs) {
+        unloadCaptions();
+        setTimeout(() => !destroyed && !wantSubs && unloadCaptions(), 400); // after YouTube reloads them
+      }
+      return true;
+    },
     play: () => ready && player.playVideo(),
     pause: () => ready && player.pauseVideo(),
     isPaused: () => !ready || player.getPlayerState() !== 1,
@@ -201,6 +224,7 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     // YouTube has no official caption toggle for embeds. loadModule/unloadModule
     // work in practice; the player's own CC button always works too.
     setSubtitles(on) {
+      wantSubs = Boolean(on);
       if (!ready) return;
       try {
         if (on) {
