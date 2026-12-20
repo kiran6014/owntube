@@ -300,7 +300,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('button', { class: 'btn small', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'btn small primary', type: 'button', title: 'Save the current A-B as a loop (L)', onclick: () => saveLoop() }, '＋ Save A-B'),
-        video.source === 'drive' ? null : h('button', { class: 'btn small', type: 'button', title: 'One loop per sentence, from subtitles or a transcript', onclick: () => autoLoopsDialog() }, '⚡ Auto loops'),
+        video.source === 'drive' ? null : h('button', { class: 'btn small', type: 'button', title: 'Loops from subtitles or a transcript: one per line, or one per sentence', onclick: () => autoLoopsDialog() }, '⚡ Auto loops'),
       ),
     ),
     loopsList,
@@ -320,14 +320,24 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       ? h('select', { 'aria-label': 'Use a subtitle file of this video' }, h('option', { value: '' }, 'Pasted text or chosen file'), subs.map((x) => h('option', { value: x.id }, `Subtitles: ${x.label}`)))
       : null;
     const replace = h('input', { type: 'checkbox', checked: video.loops.some((l) => l.auto) });
+    // One loop per line keeps the file's own timing; joining makes one loop per sentence (. ? !).
+    const MODE_KEY = 'owntube:autoLoopMode';
+    const mode = h(
+      'select',
+      { 'aria-label': 'How to make the loops' },
+      h('option', { value: 'lines' }, 'One loop per subtitle line (as timed in the file)'),
+      h('option', { value: 'sentences' }, 'Join lines into sentences (ends at . ? !)'),
+    );
+    mode.value = localStorage.getItem(MODE_KEY) === 'sentences' ? 'sentences' : 'lines';
     const choice = await openModal((close) =>
       h(
         'form',
-        { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ text: text.value, subtitleId: pick?.value || '', replace: replace.checked }); } },
-        h('header', { class: 'dialog-header' }, h('h2', {}, 'Auto loops: one per sentence'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
+        { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); localStorage.setItem(MODE_KEY, mode.value); close({ text: text.value, subtitleId: pick?.value || '', replace: replace.checked, mode: mode.value }); } },
+        h('header', { class: 'dialog-header' }, h('h2', {}, 'Auto loops'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
         pick ? h('label', { class: 'field' }, h('span', {}, 'From'), pick) : null,
         h('label', { class: 'field' }, h('span', {}, 'A .srt or .vtt file, or a transcript as text'), file),
         text,
+        h('label', { class: 'field' }, h('span', {}, 'Loops'), mode),
         h(
           'details',
           { class: 'help' },
@@ -335,7 +345,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           h('ol', {},
             h('li', {}, 'YouTube: under the video, open the description (…more), press ', h('b', {}, 'Show transcript'), ', select the whole transcript with the mouse, copy, and paste it here. The lines with times (0:05) are used; nothing is downloaded from YouTube.'),
             h('li', {}, 'Your own videos: use the .srt or .vtt subtitle file (or one you added to this video).'),
-            h('li', {}, 'Short lines are joined until the sentence ends (. ? !), so each loop is one sentence.'),
+            h('li', {}, '“One loop per subtitle line” keeps every line as its own loop. “Join lines into sentences” joins short lines until the sentence ends (. ? !).'),
           ),
         ),
         h('label', { class: 'switch' }, replace, h('span', {}, 'Replace the auto loops made before (your own loops stay)')),
@@ -347,7 +357,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       const r = await api.autoLoops(video.id, { ...choice, duration: player?.getDuration?.() || null });
       video.loops = r.loops;
       renderLoops();
-      toast(`${r.added} loop(s) made from ${r.found} sentence(s).${r.full ? ' The video has reached the limit of saved loops.' : ''}`);
+      toast(`${r.added} loop(s) made from ${r.found} ${r.mode === 'sentences' ? 'sentence(s)' : 'subtitle line(s)'}.${r.full ? ' The video has reached the limit of saved loops.' : ''}`);
       refresh().catch(() => {});
     } catch (err) {
       toast(err.message, 'error');
@@ -726,14 +736,15 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           { class: `loop-item${l.id === activeLoopId ? ' active' : ''}` },
           h(
             'button',
-            { class: 'loop-play', type: 'button', title: 'Play this loop', onclick: () => playSavedLoop(l) },
+            { class: 'loop-play', type: 'button', title: l.label ? `Play this loop: ${l.label}` : 'Play this loop', 'aria-label': `Play loop ${i + 1}${l.label ? `: ${l.label}` : ''}`, onclick: () => playSavedLoop(l) },
             h('span', { class: 'loop-num' }, String(i + 1)),
             h('span', { class: 'loop-time' }, `${formatPrecise(l.a)} – ${formatPrecise(l.b)}`),
-            h('span', { class: 'loop-label' }, l.label || ''),
           ),
           nudges(l, i),
           h('button', { class: 'icon-btn', type: 'button', title: 'Rename or adjust', 'aria-label': `Edit loop ${i + 1}`, onclick: () => editSavedLoop(l) }, '✎'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Delete loop', 'aria-label': `Delete loop ${i + 1}`, onclick: () => deleteSavedLoop(l) }, '✕'),
+          // The name gets the whole width of its own line, under the times and buttons.
+          l.label ? h('span', { class: 'loop-label', title: l.label, 'aria-hidden': 'true', onclick: () => playSavedLoop(l) }, l.label) : null,
         ),
       ),
     );

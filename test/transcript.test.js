@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
 import { loginAsAdmin } from './helpers.js';
-import { parseStamp, parseSubtitles, parseTranscript, sentenceLoops } from '../lib/transcript.js';
+import { parseStamp, parseSubtitles, parseTranscript, sentenceLoops, lineLoops } from '../lib/transcript.js';
 
 const SRT = `1
 00:00:01,000 --> 00:00:02,000
@@ -89,17 +89,57 @@ test('auto loops on a video: added, kept apart from your own, replaced on reques
   await call('POST', `/api/videos/${v.id}/loops`, { a: 30, b: 32, label: 'mine' });
   const none = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: 'no times here' });
   assert.equal(none.status, 422);
-  const r = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: SRT });
+  const r = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: SRT, mode: 'sentences' });
   assert.equal(r.status, 201);
   assert.equal(r.body.added, 2);
   assert.equal(r.body.loops.length, 3);
   assert.ok(r.body.loops.filter((l) => l.auto).length === 2);
-  const again = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: SRT });
+  const again = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: SRT, mode: 'sentences' });
   assert.equal(again.body.added, 0, 'no duplicates');
-  const replaced = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: YT, duration: 4000, replace: true });
+  const replaced = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: YT, duration: 4000, replace: true, mode: 'sentences' });
   assert.equal(replaced.body.added, 3);
   assert.deepEqual(replaced.body.loops.map((l) => l.label), ['Bonjour à tous.', "Aujourd'hui on parle du marché.", 'mine', 'Fin.']);
   // Kept through export/import.
   const exp = (await call('GET', '/api/export')).body;
   assert.equal(exp.videos[0].loops.filter((l) => l.auto).length, 3);
+});
+
+// The user's example: lines of 8 to 14 seconds, sentences running over several lines.
+const DENTIST = `1
+00:04:20,000 --> 00:04:29,000
+Définitivement, j'ai peur du dentiste. Je n'ai pas bien dormi la nuit
+
+2
+00:04:29,000 --> 00:04:41,000
+dernière parce que ma dent me fait
+
+3
+00:04:41,000 --> 00:04:55,000
+mal. Ça fait très mal. Je sais que je dois aller chez le
+
+4
+00:04:55,000 --> 00:05:03,000
+dentiste, mais j'ai très peur de lui.
+
+5
+00:05:03,000 --> 00:05:16,000
+Je me lève le matin et essaie de prendre le petit
+
+6
+00:05:16,000 --> 00:05:27,000
+déjeuner, mais c'est difficile de mâcher. Ma dent me fait encore plus mal
+`;
+
+test('one loop per subtitle line keeps every line apart; joining makes sentences', async () => {
+  const cues = parseSubtitles(DENTIST);
+  assert.deepEqual(lineLoops(cues).map((l) => [l.a, l.b]), [[260, 269], [269, 281], [281, 295], [295, 303], [303, 316], [316, 327]]);
+  assert.ok(sentenceLoops(cues).length < 6, 'joining merges lines without a full stop');
+  const v = (await call('POST', '/api/videos/youtube', { url: 'https://youtu.be/bbbbbbbbbbb' })).body.video;
+  const byLine = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: DENTIST });
+  assert.equal(byLine.body.mode, 'lines', 'one loop per line unless asked to join');
+  assert.equal(byLine.body.added, 6);
+  assert.equal(byLine.body.loops[1].label, 'dernière parce que ma dent me fait');
+  const joined = await call('POST', `/api/videos/${v.id}/loops/auto`, { text: DENTIST, mode: 'sentences', replace: true });
+  assert.equal(joined.body.mode, 'sentences');
+  assert.ok(joined.body.added < 6);
 });

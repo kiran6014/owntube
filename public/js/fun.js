@@ -138,6 +138,12 @@ export function funCard(st) {
             : 'All tasks are done, but you have no fun-time minutes left.',
         h('br'),
         h('span', { class: 'muted' }, `Each finished task earns ${st.minutesPerTask} minutes.`),
+        st.study?.minutes
+          ? [
+              h('br'),
+              h('span', { class: 'muted' }, `Every ${st.study.every} minutes of practice or assigned videos earns ${st.study.minutes} more. Today: ${Math.floor(st.study.todaySeconds / 60)} min, ${Math.ceil(st.study.nextInSeconds / 60)} min to go for the next ${st.study.minutes}.`),
+            ]
+          : null,
       ),
     ),
   );
