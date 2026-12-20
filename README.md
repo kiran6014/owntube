@@ -389,6 +389,7 @@ TELEGRAM_PLAYLIST=Tinbox
 | `,` / `.` | Previous / next saved loop |
 | `I` | Picture-in-picture (uploads) or mini player (YouTube, Drive, Facebook) |
 | `S` | Subtitles on or off |
+| `U` | Sound on or off (YouTube, on Owntube's own control bar) |
 | `M` | Pause and write a note at this moment |
 | `N` / `P` | Next / previous video |
 | `G` | Mark sentences: start or finish (see *Mark sentences* below) |
@@ -409,6 +410,7 @@ The quickest way to cut a video into one loop per sentence, without a transcript
 1. On the Watch page press **✋ Mark sentences** (under *Saved loops*) or `G`. A yellow bar appears under the video.
 2. Play the video and press `T` (or the big **Tap** button, handy on an iPad) **each time a sentence starts**.
 3. Every tap after the first saves a loop from the previous tap to this one, named **Sentence 1**, **Sentence 2**… Tap once more at the end of the last sentence. `Backspace` (or **↶ Undo tap**) removes the last tap and the loop it made.
+   A coloured badge in the yellow bar says what your next tap does: green **TS** = it *starts* a sentence (before the first tap), orange **TE** = it *ends* the open sentence (saving it as a loop) and starts the next one.
 4. Press **Done** or `G`.
 
 You hear a sentence start a moment before your finger presses the key, so each tap is moved **0.3 s earlier**. Change that in *Settings › Mark sentences › Tap offset* (0 to 1.5 s): raise it if loops cut off the first sound, lower it if they start with the end of the previous sentence. Fine-tune any loop afterwards with its A/B **− +** buttons.
@@ -711,6 +713,16 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-20: zoomable loop bar, sound controls, tidier study tools
+
+- **Zoom the loop bar** under the video with the mouse wheel: it zooms around the pointer, down to a few seconds across. When zoomed, drag the bar (or scroll sideways, or Shift + wheel) to move along it; a click without dragging still jumps there or plays the loop you click. While the video plays off the shown stretch, the bar follows it. The small **R** at the end of the bar shows the whole video again (greyed out when you're not zoomed).
+- **Loops that touch stay apart** on the bar: neighbouring loops take turns through four colours (blue, green, purple, pink) with a thin dark edge; the playing loop stays orange.
+- **Sound on Owntube's own YouTube bar**: a mute button (red **🔇 Muted** when the sound is off) and a volume slider, remembered in this browser. New shortcut `U`.
+- **Fix: sound sometimes disappeared** while using loops with a pause between repeats. The quiet gap mutes YouTube for a moment; the sound now always comes back as you set it: after every gap, when a loop is cleared, switched or the player rebuilt, and when you leave the video in the middle of a gap (YouTube remembered “muted” for the next video before). If YouTube ever drifts from your choice, the bar puts it back.
+- **Mark sentences** shows a **TS / TE** badge: what the next tap does (start a sentence, or end the open one).
+- **Study tools** are grouped in labelled rows (*Playback*, *A-B loop*, *Repeats*), then *Saved loops* with its buttons on one line; buttons and menus are one size. Saved loop times are smaller so “4:28.8 – 4:37.9” fits on one line.
+- Browser check: `node test/browser/loop-bar.cjs [screenshot-folder]` (needs Playwright).
 
 ### 2026-12-20: your own shortcuts, tap-to-mark loops, focus mode and dimmer text
 
