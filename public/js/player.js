@@ -81,6 +81,8 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
         playerVars: {
           playsinline: 1,
           rel: 0,
+          modestbranding: 1,
+          iv_load_policy: 3, // no pop-up annotations over the video
           autoplay: 1,
           start: Math.floor(startAt ?? video.start ?? 0),
           cc_load_policy: subtitles ? 1 : 0,
