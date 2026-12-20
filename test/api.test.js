@@ -168,3 +168,16 @@ test('imports a YouTube playlist with skipped videos and re-syncs', async () => 
   const sync = await call('POST', '/api/playlists/import-youtube', { listId: 'PLfrench12345', playlistId: p.id, include: [{ youtubeId: 'ccccccccccc' }], skip: [] });
   assert.deepEqual(sync.body.playlist.skipped, ['aaaaaaaaaaa']);
 });
+
+test('playlists can be dragged into a new order and the order persists', async () => {
+  const mk = async (name) => (await (await fetch(`${base}/api/playlists`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })).json()).playlist.id;
+  const [a, b, c] = [await mk('Order A'), await mk('Order B'), await mk('Order C')];
+  const put = (ids) => fetch(`${base}/api/playlists/order`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+  const r = await put([c, a, 'unknown-id']);
+  assert.equal(r.status, 200);
+  const names = async () => (await (await fetch(`${base}/api/library`)).json()).playlists.map((p) => p.id).filter((id) => [a, b, c].includes(id));
+  assert.deepEqual(await names(), [c, a, b]); // B was not mentioned: it stays after the listed ones
+  assert.equal((await put('nope')).status, 400);
+  const disk = JSON.parse(await fs.readFile(path.join(dataDir, 'library.json'), 'utf8'));
+  assert.deepEqual(disk.playlists.map((p) => p.id).filter((id) => [a, b, c].includes(id)), [c, a, b]);
+});

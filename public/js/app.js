@@ -193,6 +193,35 @@ function renderSidebar(route) {
     ),
   );
   if (!state.playlists.length) nav.append(h('p', { class: 'nav-empty' }, 'No playlists yet.'));
+  enablePlaylistDrag(nav);
+}
+
+// Drag the playlists in the sidebar into the order you like; it is saved per
+// account. On touch screens press and hold a playlist first, then drag.
+let navSortable = null;
+function enablePlaylistDrag(nav) {
+  if (navSortable || !window.Sortable) return;
+  navSortable = window.Sortable.create(nav, {
+    draggable: '.nav-item',
+    animation: 150,
+    delay: 250,
+    delayOnTouchOnly: true,
+    touchStartThreshold: 6,
+    ghostClass: 'sortable-ghost',
+    chosenClass: 'sortable-chosen',
+    onEnd: async (e) => {
+      if (e.oldIndex === e.newIndex) return;
+      const ids = [...nav.querySelectorAll('.nav-item')].map((a) => a.getAttribute('href').replace('#/playlist/', ''));
+      try {
+        await api.reorderPlaylists(ids);
+        const rank = new Map(ids.map((id, i) => [id, i]));
+        state.playlists.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
+      } catch (err) {
+        toast(err.message, 'error');
+        await refresh().catch(() => {});
+      }
+    },
+  });
 }
 
 /** The Admin opens a child's library (or '' for their own). */

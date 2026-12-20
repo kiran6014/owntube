@@ -730,6 +730,9 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .fun-card-main p { margin: 0; }
 @media (max-width: 420px) { .fun-card-main { grid-template-columns: 1fr; } }
 .fam-table th.num, .fam-table td.num { padding-left: 12px; }
+/* playlists in the sidebar can be dragged into a new order */
+#playlist-nav .nav-item { cursor: grab; }
+#playlist-nav .nav-item.sortable-chosen { cursor: grabbing; }
 /* ---------- play page: previous / next in the right column ---------- */
 .step-panel { padding: 12px; }
 .step-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
