@@ -1,0 +1,49 @@
+/* Owntube Activity 1.3.2: hides what YouTube draws over a video embedded in Owntube.
+   Injected by Chrome itself (manifest "css"), so the page's security policy can't block it.
+   The rules only apply while youtube-clean.js has set data-owntube-hide="1" on <html>
+   (on by default; the popup checkbox turns it off). */
+
+/* 1. Structural rule: inside the player, keep only the video and the captions.
+      This doesn't depend on YouTube's class names for the overlay boxes. */
+html[data-owntube-hide="1"] .html5-video-player > :not(.html5-video-container):not(.caption-window):not(.ytp-caption-window-container):not(.ytp-error):not(video):not(style):not(script) {
+  display: none !important;
+}
+
+/* 2. The known overlay boxes by name, wherever they sit. */
+html[data-owntube-hide="1"] .ytp-chrome-top,
+html[data-owntube-hide="1"] .ytp-chrome-bottom,
+html[data-owntube-hide="1"] .ytp-gradient-top,
+html[data-owntube-hide="1"] .ytp-gradient-bottom,
+html[data-owntube-hide="1"] .ytp-pause-overlay,
+html[data-owntube-hide="1"] .ytp-pause-overlay-container,
+html[data-owntube-hide="1"] .ytp-endscreen-content,
+html[data-owntube-hide="1"] [class*="ytp-endscreen"],
+html[data-owntube-hide="1"] .ytp-ce-element,
+html[data-owntube-hide="1"] [class*="ytp-ce-"],
+html[data-owntube-hide="1"] .ytp-suggested-action,
+html[data-owntube-hide="1"] .ytp-cards-teaser,
+html[data-owntube-hide="1"] .ytp-cards-button,
+html[data-owntube-hide="1"] .ytp-title,
+html[data-owntube-hide="1"] .ytp-title-channel,
+html[data-owntube-hide="1"] .ytp-title-beacon,
+html[data-owntube-hide="1"] .ytp-show-cards-title,
+html[data-owntube-hide="1"] .ytp-player-content,
+html[data-owntube-hide="1"] .ytp-iv-video-content,
+html[data-owntube-hide="1"] .ytp-impression-link,
+html[data-owntube-hide="1"] .ytp-watermark,
+html[data-owntube-hide="1"] .ytp-videowall-still,
+html[data-owntube-hide="1"] .ytp-bezel,
+html[data-owntube-hide="1"] .ytp-bezel-text-wrapper,
+html[data-owntube-hide="1"] .ytp-large-play-button,
+html[data-owntube-hide="1"] .ytp-popup,
+html[data-owntube-hide="1"] .ytp-contextmenu,
+html[data-owntube-hide="1"] .ytp-share-button,
+html[data-owntube-hide="1"] .ytp-watch-later-button,
+html[data-owntube-hide="1"] .ytp-copylink-button,
+html[data-owntube-hide="1"] .ytp-pause-overlay-controls,
+html[data-owntube-hide="1"] .ytp-youtube-button,
+html[data-owntube-hide="1"] .ytp-embed-overlay {
+  display: none !important;
+}
+
+html[data-owntube-hide="1"] .html5-video-player { cursor: default !important; }

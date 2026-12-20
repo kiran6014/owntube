@@ -140,7 +140,7 @@ Then close Chrome completely and open it again. Continue with [Check that it wor
 
 ### Updating the extension (Route A)
 
-When a new Owntube version changes the extension (its `version` in `extension/manifest.json` goes up; **1.3.0** adds the content script that hides YouTube's overlay inside Owntube's embedded videos, with the checkbox in the popup to turn it off):
+When a new Owntube version changes the extension (its `version` in `extension/manifest.json` goes up; **1.3.0** added the content script (1.3.2 hides by structure, see the README changelog) that hides YouTube's overlay inside Owntube's embedded videos, with the checkbox in the popup to turn it off):
 
 ```powershell
 cd OWNTUBE_FOLDER
@@ -195,7 +195,7 @@ Updates: raise `version` in the manifest, zip, upload, and wait for review; Chro
 | The policy is in `chrome://policy` with Status OK, but the extension isn't installed | Chrome isn't managed, so it refuses a package from outside the Web Store | Route A: finish step A5 and check `chrome://management`. Or use Route B. |
 | The policy is missing from `chrome://policy` | The registry value isn't where Chrome looks | Check the key path letter by letter (`HKLM\SOFTWARE\Policies\Google\Chrome\…`), that you used an administrator PowerShell, and press **Reload policies**. |
 | `ExtensionInstallForcelist` shows an error or warning | Usually a typo in `ID;address` | The ID is 32 letters a–p; the address must start with `file:///` or `https://`. |
-| Installed, but an old version | Chrome hasn't checked for updates yet, or `updates.xml` still has the old version | Run `manifest` again after packing; restart Chrome. The version in `updates.xml` must match `manifest.json` (1.3.0 for the YouTube overlay). |
+| Installed, but an old version | Chrome hasn't checked for updates yet, or `updates.xml` still has the old version | Run `manifest` again after packing; restart Chrome. The version in `updates.xml` must match `manifest.json` (1.3.2 for the YouTube overlay). |
 | "Package is invalid" or the ID changed | The package was made with a different key | Pack again with the same `owntube-activity.pem`. If the key is lost, you need a new ID: pack without a key, run `manifest`, and change the registry lines to the new ID. |
 | Settings page lets you type the address | The `3rdparty` policy isn't read | Check that the ID in `…\3rdparty\extensions\EXTENSION_ID\policy` is exactly the installed extension's ID, then **Reload policies**. |
 | Dashboard says *hasn't read the notice yet* | The child didn't press **I have read this** | Nothing is recorded until then; the notice reopens at every Chrome start. |
