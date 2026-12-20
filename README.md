@@ -685,6 +685,12 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: extension 1.3.1: more overlay boxes hidden, and a check that it runs
+
+- The extension's overlay hiding (1.3.0) now also covers the video title (`.ytp-title`, shown over the thumbnail when a video loads or after you press Previous/Next), the big play button, cards and suggested-action boxes, the channel watermark, end-screen tiles and `ytp-ce-*` elements, the share and watch-later buttons, and it re-adds its style if YouTube ever drops it.
+- **Proof that it runs**: the toolbar popup now says under the checkbox either *Running: it started in N YouTube video frames, last at …* or *Not seen yet…* (with the hint that Chrome may switch an extension off after an update that asks for new site access: check `chrome://extensions`). Only a counter and a time are stored; nothing is read from the video.
+- Updating: `chrome://extensions` → **Reload**, then reload the Owntube tab.
+
 ### 2026-12-20: Chrome extension 1.3.0 hides YouTube's overlay on videos in Owntube
 
 - Controls off alone did not stop YouTube's title strip, dimming and "More videos" box on your machine, and no page can style the inside of YouTube's player. The **Owntube Activity extension 1.3.0** now has a small content script that runs only inside YouTube's embedded player (`youtube.com/embed/*`, `youtube-nocookie.com/embed/*`) and hides those boxes with CSS. It reads nothing from the page and sends nothing; the extension notice the child reads says so. No new site permission is needed beyond Chrome's normal content-script prompt for those two addresses.
