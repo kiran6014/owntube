@@ -685,6 +685,14 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: Chrome extension 1.3.0 hides YouTube's overlay on videos in Owntube
+
+- Controls off alone did not stop YouTube's title strip, dimming and "More videos" box on your machine, and no page can style the inside of YouTube's player. The **Owntube Activity extension 1.3.0** now has a small content script that runs only inside YouTube's embedded player (`youtube.com/embed/*`, `youtube-nocookie.com/embed/*`) and hides those boxes with CSS. It reads nothing from the page and sends nothing; the extension notice the child reads says so. No new site permission is needed beyond Chrome's normal content-script prompt for those two addresses.
+- **On by default; a checkbox in the toolbar popup** ("Hide YouTube's hover overlay on videos in Owntube") turns it off. It also works for a parent using the extension on their own Chrome, with or without a token.
+- **Owntube's own control bar stays the default** for YouTube videos (from PR 27): the extension hides YouTube's native bar too, so with the extension installed the native bar would be gone. The switch *YouTube's own controls* is still there for browsers without the extension, but leave it off where the extension is installed. Phones and iPads cannot run the extension: there the own bar (no YouTube controls) is the whole fix, and YouTube may still show its title strip or "More videos" when paused.
+- **Updating the extension**: unpacked: `chrome://extensions` → **Reload** on Owntube Activity. Force-installed by policy: run `node tools/extension-package.mjs prepare` and pack again as in docs/extension-windows-forceinstall.md (it now says version 1.3.0), then restart Chrome or press **Update** on `chrome://extensions`.
+- Tests: manifest, the injected CSS and the popup switch (`test/extension-overlay.test.js`), and a run of the real extension in Chromium against a stand-in embed page.
+
 ### 2026-12-20: YouTube without YouTube's hover overlay (Owntube's own control bar)
 
 - The hover overlay (title strip, dimming, control bar, "More videos") can't be switched off on a YouTube player that has controls, and a clear layer over the player did not stop it on your machine. So YouTube videos now start **without YouTube's controls** (`controls=0`, `disablekb`, no annotations): there is nothing for YouTube to show on hover.
