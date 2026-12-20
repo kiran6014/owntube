@@ -29,6 +29,7 @@ import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, clea
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { parseCues, sentenceLoops } from './lib/transcript.js';
+import { readSettings, mergeSettings } from './lib/settings.js';
 import { telegramConfig } from './lib/telegram.js';
 import { BotManager, BotError } from './lib/bots.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
@@ -378,7 +379,7 @@ export async function createApp(options = {}) {
   }
 
   // ---------- library ----------
-  app.get('/api/library', (req, res) => {
+  app.get('/api/library', wrap(async (req, res) => {
     const { texts, results, ...library } = req.store.data; // reading data has its own route
     const own = new Set(library.videos.map((v) => v.id));
     const ownLists = new Set(library.playlists.map((p) => p.id));
@@ -398,6 +399,9 @@ export async function createApp(options = {}) {
         .filter((x) => !ownLists.has(x.playlist.id))
         .map((x) => ({ owner: x.owner, playlist: markList(x.playlist), videos: x.videos.filter((v) => !own.has(v.id)).map(show) })),
       rev: currentRev(),
+      // Personal settings follow the person at the keyboard, also while the
+      // Admin views a child's library.
+      settings: readSettings((await family.libraryFor(req.user.id)).data.settings),
       me: publicUser(req.user),
       actor: publicUser(req.actor),
       children: req.user.role === 'admin' ? accounts.children.map(publicUser) : [],
@@ -409,7 +413,25 @@ export async function createApp(options = {}) {
       // Never the token: only whether the import is on and where it puts videos.
       telegram: (({ enabled, playlist, bot }) => ({ enabled, playlist, bot }))(bots.status(req.actor.id)),
     });
-  });
+  }));
+
+  // ---------- personal settings (shortcuts, tap-to-mark, focus) ----------
+  // Always the logged-in person's own, never the library being viewed.
+  app.put(
+    '/api/settings',
+    wrap(async (req, res) => {
+      const store = await family.libraryFor(req.user.id);
+      const settings = await store.update((data) => {
+        try {
+          data.settings = mergeSettings(data.settings, req.body || {});
+        } catch (e) {
+          throw new HttpError(400, e.message);
+        }
+        return data.settings;
+      });
+      res.json({ settings });
+    }),
+  );
 
   // A tiny check the page uses to notice changes made elsewhere (Telegram, another device).
   app.get('/api/library/rev', (req, res) => {
@@ -814,7 +836,8 @@ export async function createApp(options = {}) {
         const v = findVideo(data, req.params.id);
         v.loops ||= [];
         if (v.loops.length >= MAX_LOOPS) throw new HttpError(400, `A video can have at most ${MAX_LOOPS} saved loops.`);
-        const l = { id: newId(), ...readLoopBody(req.body || {}), createdAt: new Date().toISOString() };
+        // auto: made by a tool (tap-to-mark), so "Replace the auto loops" can redo them.
+        const l = { id: newId(), ...readLoopBody(req.body || {}), ...(req.body?.auto === true ? { auto: true } : {}), createdAt: new Date().toISOString() };
         v.loops.push(l);
         v.loops.sort((x, y) => x.a - y.a);
         return l;
@@ -872,6 +895,21 @@ export async function createApp(options = {}) {
         return l;
       });
       res.json({ loop });
+    }),
+  );
+
+  // Remove every auto loop of a video (made by ⚡ Auto loops or ✋ Mark sentences); your own loops stay.
+  app.delete(
+    '/api/videos/:id/loops',
+    wrap(async (req, res) => {
+      if (req.query.auto !== '1') throw new HttpError(400, 'Only the auto loops can be removed together (add ?auto=1).');
+      const result = await req.store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        const before = (v.loops || []).length;
+        v.loops = (v.loops || []).filter((x) => !x.auto);
+        return { removed: before - v.loops.length, loops: v.loops };
+      });
+      res.json(result);
     }),
   );
 

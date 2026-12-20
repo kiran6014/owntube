@@ -7,6 +7,7 @@ import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
 import { renameVideoDialog } from './add.js';
 import { startFun, idlePlayer } from './fun.js';
+import { ACTIONS, settings, keyMap, shortcutKeys, keyLabel, toggleFocus, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const REPEATS = [
@@ -658,6 +659,143 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   renderLoops();
 
+  // ---------- tap-to-mark: ✋ Mark sentences ----------
+  // Play the video and press the tap key (T) each time a sentence starts.
+  // Every tap after the first saves a loop from the tap before it to this one,
+  // named "Sentence N" and marked auto. The tap is moved a little earlier (the
+  // tap offset in Settings, 0.3 s by default) because you hear the start before
+  // your finger presses. Backspace undoes the last tap (and its loop).
+  const MIN_GAP = 0.3; // the server refuses shorter loops
+  let marking = false;
+  let taps = []; // [{ t, saving: Promise<loop|null> }]
+  const markCount = h('span', { class: 'mark-count' });
+  const markHint = h('span', { class: 'muted mark-hint' });
+  const markTapBtn = h('button', { class: 'btn primary mark-tap', type: 'button', onclick: () => markTap() }, 'Tap: sentence starts');
+  const markUndoBtn = h('button', { class: 'btn', type: 'button', onclick: () => markUndo() }, '↶ Undo tap');
+  const clearAutoBtn = h('button', { class: 'btn small', type: 'button', title: 'Delete every auto loop of this video (your own loops stay)', onclick: () => clearAutoLoops() }, '🗑 Remove auto loops');
+  const markBar = h(
+    'div',
+    { class: 'mark-bar', hidden: true, role: 'group', 'aria-label': 'Mark sentences' },
+    h('b', {}, '✋ Marking sentences'),
+    markTapBtn,
+    markUndoBtn,
+    markCount,
+    h('span', { class: 'spacer' }),
+    clearAutoBtn,
+    h('button', { class: 'btn', type: 'button', onclick: () => setMarking(false) }, 'Done'),
+    markHint,
+  );
+  const markBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', onclick: () => setMarking(!marking) }, '✋ Mark sentences');
+  if (video.source !== 'drive') savedLoopsSection.firstChild.append(markBtn);
+  const keysOf = (id) => shortcutKeys()[id].map(keyLabel).join(' / ');
+  function updateMarkUi() {
+    markBar.hidden = !marking;
+    markBtn.setAttribute('aria-pressed', String(marking));
+    markBtn.title = `Tap a key at each sentence start to make loops (${keysOf('markMode') || 'no key'})`;
+    markTapBtn.title = `Tap when a sentence starts (${keysOf('markTap') || 'no key'})`;
+    markUndoBtn.title = `Undo the last tap (${keysOf('markUndo') || 'no key'})`;
+    markTapBtn.textContent = `Tap: sentence starts${keysOf('markTap') ? ` (${keysOf('markTap')})` : ''}`;
+    markUndoBtn.disabled = !taps.length;
+    const made = taps.filter((x) => x.made).length;
+    const last = taps[taps.length - 1];
+    markCount.textContent = !taps.length ? 'No taps yet' : `${made} loop(s) made · next sentence from ${formatPrecise(last.t)}`;
+    const autos = video.loops.filter((l) => l.auto).length;
+    clearAutoBtn.hidden = !autos;
+    clearAutoBtn.textContent = `🗑 Remove auto loops (${autos})`;
+    markHint.textContent = `Taps are moved ${settings().tapOffset ?? 0.3} s earlier (Settings › Mark sentences). Tap once more at the end of the last sentence.`;
+  }
+  function setMarking(on) {
+    if (on && !player?.controllable) return toast('Marking needs a player Owntube can control (not Google Drive).', 'warn');
+    marking = on;
+    if (on) {
+      taps = [];
+      if (loop.on) setLoop(false); // a running loop would jump back under your taps
+      toast(`Play the video and press ${keysOf('markTap') || 'Tap'} at each sentence start.`, 'info', 3500);
+    } else if (taps.some((x) => x.made)) {
+      toast(`${taps.filter((x) => x.made).length} sentence loop(s) saved.`, 'info', 2500);
+    }
+    updateMarkUi();
+  }
+  /** Next free "Sentence N" number for this video. */
+  function nextSentenceNumber() {
+    let n = 0;
+    for (const l of video.loops) {
+      const m = /^Sentence (\d+)$/.exec(l.label || '');
+      if (m) n = Math.max(n, Number(m[1]));
+    }
+    return n + 1 + taps.filter((x) => x.pending).length;
+  }
+  function markTap() {
+    if (!marking || !player?.controllable) return;
+    const offset = Number(settings().tapOffset ?? 0.3);
+    const t = Math.round(Math.max(0, Number(player.getTime()) - offset) * 100) / 100;
+    if (!Number.isFinite(t)) return;
+    const prevTap = taps[taps.length - 1];
+    const tap = { t, made: false, pending: false, saving: Promise.resolve(null) };
+    if (prevTap && t > prevTap.t) {
+      if (t - prevTap.t < MIN_GAP) return toast('That tap is too close to the one before it.', 'info', 1500);
+      const label = `Sentence ${nextSentenceNumber()}`;
+      tap.pending = true;
+      tap.saving = api
+        .addLoop(video.id, { a: prevTap.t, b: t, label, auto: true })
+        .then(({ loop: saved }) => {
+          video.loops.push(saved);
+          video.loops.sort((x, y) => x.a - y.a);
+          tap.made = true;
+          renderLoops();
+          return saved;
+        })
+        .catch((err) => {
+          toast(err.message, 'error');
+          return null;
+        })
+        .finally(() => {
+          tap.pending = false;
+          updateMarkUi();
+        });
+    }
+    // A tap before the previous one (you went back) starts a new run of sentences.
+    taps.push(tap);
+    updateMarkUi();
+  }
+  async function markUndo() {
+    if (!marking) return false;
+    const tap = taps.pop();
+    if (!tap) return toast('No taps to undo.', 'info', 1500);
+    updateMarkUi();
+    const saved = await tap.saving;
+    if (saved) {
+      try {
+        await api.deleteLoop(video.id, saved.id);
+        video.loops = video.loops.filter((x) => x.id !== saved.id);
+        if (activeLoopId === saved.id) activeLoopId = null;
+        renderLoops();
+        toast(`Removed “${saved.label}”.`, 'info', 1500);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+    updateMarkUi();
+  }
+  async function clearAutoLoops() {
+    const n = video.loops.filter((l) => l.auto).length;
+    if (!n) return;
+    const ok = await confirmDialog({ title: 'Remove the auto loops?', message: `${n} loop(s) made by ✋ Mark sentences or ⚡ Auto loops will be deleted from this video. Loops you saved yourself stay.`, confirm: 'Remove' });
+    if (!ok) return;
+    try {
+      const r = await api.deleteAutoLoops(video.id);
+      video.loops = r.loops;
+      taps = [];
+      if (!video.loops.some((l) => l.id === activeLoopId)) activeLoopId = null;
+      renderLoops();
+      updateMarkUi();
+      toast(`${r.removed} auto loop(s) removed.`, 'info', 2000);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+  updateMarkUi();
+
   const study =
     video.source !== 'drive'
       ? h(
@@ -1073,11 +1211,50 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     h('div', { class: 'step-btns' }, stepBtn(prev, 'prev'), stepBtn(next, 'next')),
   );
 
+  // ---------- focus: hide or pin the side panes, text brightness ----------
+  // Saved with your account (js/settings.js); a hidden pane opens over the
+  // page for a moment and 📌 Pin keeps it.
+  const toolsBtn = h('button', { class: 'btn tools-btn', type: 'button', 'aria-controls': 'watch-side', onclick: () => {
+    if (settings().focus?.right !== 'hidden') setPane('right', 'hidden').catch((err) => toast(err.message, 'error'));
+    else setDrawer('right', !drawerOpen('right'));
+  } });
+  const focusBtn = h('button', { class: 'btn', type: 'button', onclick: () => toggleFocus().catch((err) => toast(err.message, 'error')) }, '◱ Focus');
+  const pinRightBtn = h('button', { class: 'btn small pin-btn', type: 'button', title: 'Keep this panel shown', onclick: () => setPane('right', 'pinned').catch((err) => toast(err.message, 'error')) }, '📌 Pin this panel');
+  const dimOut = h('span', { class: 'muted' });
+  const dimSlider = h('input', { type: 'range', min: 40, max: 100, step: 5, class: 'dim-slider', 'aria-label': 'Text brightness', title: 'Text brightness (all text in Owntube)' });
+  let dimTimer = null;
+  dimSlider.addEventListener('input', () => {
+    dimOut.textContent = `${dimSlider.value}%`;
+    const root = document.documentElement;
+    root.style.setProperty('--text-level', `${dimSlider.value}%`);
+    if (Number(dimSlider.value) < 100) root.dataset.dim = '';
+    else delete root.dataset.dim;
+    clearTimeout(dimTimer);
+    dimTimer = setTimeout(() => saveSettings({ textLevel: Number(dimSlider.value) }).catch((err) => toast(err.message, 'error')), 400);
+  });
+  function updateFocusUi() {
+    const f = settings().focus || {};
+    const hidden = f.right === 'hidden';
+    toolsBtn.textContent = !hidden ? 'Hide tools ⇥' : drawerOpen('right') ? 'Close tools ⇥' : '⇤ Tools';
+    toolsBtn.title = `${!hidden ? 'Hide the right panel' : 'Open the right panel'} (${keysOf('rightPane') || 'no key'})`;
+    toolsBtn.setAttribute('aria-expanded', String(!hidden || drawerOpen('right')));
+    const both = f.left === 'hidden' && f.right === 'hidden';
+    focusBtn.setAttribute('aria-pressed', String(both));
+    focusBtn.title = `${both ? 'Show the menu and the right panel again' : 'Hide the menu and the right panel'} (${keysOf('focus') || 'no key'})`;
+    if (document.activeElement !== dimSlider) {
+      dimSlider.value = settings().textLevel ?? 100;
+      dimOut.textContent = `${dimSlider.value}%`;
+    }
+  }
+  cleanups.push(onLook(updateFocusUi));
+  updateFocusUi();
+  controls.querySelector('.spacer').before(toolsBtn, focusBtn, h('label', { class: 'dim-control' }, h('span', { 'aria-hidden': 'true' }, '☀'), dimSlider, dimOut));
+
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, ytBar, loopBar, title, meta, controls, driveNotice, heatPanel),
-      h('div', { class: 'watch-side' }, navPanel, study, notesPanel, subsPanel),
+      h('div', { class: 'watch-main' }, slot, ytBar, loopBar, markBar, title, meta, controls, driveNotice, heatPanel),
+      h('div', { class: 'watch-side', id: 'watch-side' }, pinRightBtn, navPanel, study, notesPanel, subsPanel),
       queuePanel,
     );
   view.replaceChildren(root);
@@ -1165,41 +1342,52 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   } else startPlayer();
 
   // ---------- keyboard shortcuts ----------
+  // Keys come from your settings (Settings › Keyboard shortcuts, js/settings.js).
   function onKey(e) {
     if (inBackground || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     const tag = e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
     if (document.querySelector('dialog[open]')) return;
     const onVideo = tag === 'VIDEO';
-    const key = e.key;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // Keep what the browser does with Space on a button or link, and with
+    // Space and the arrows on an uploaded video's own controls.
+    if (key === ' ' && (onVideo || tag === 'BUTTON' || tag === 'A')) return;
+    if (key.startsWith('Arrow') && onVideo) return;
     const actions = {
-      ' ': () => !onVideo && tag !== 'BUTTON' && tag !== 'A' && togglePlay(),
-      k: () => togglePlay(),
-      ArrowLeft: () => !onVideo && jump(-3),
-      ArrowRight: () => !onVideo && jump(3),
-      '[': () => stepRate(-1),
-      ']': () => stepRate(1),
-      a: setA,
-      b: setB,
-      r: () => setLoop(!loop.on),
-      x: clearLoop,
-      l: () => saveLoop(),
-      ',': () => stepLoop(-1),
-      '.': () => stepLoop(1),
-      i: () => togglePip(),
-      s: () => video.source !== 'drive' && toggleSubtitles(),
-      n: () => go(next),
-      p: () => go(prev),
-      m: () => {
+      playPause: () => togglePlay(),
+      back: () => jump(-3),
+      forward: () => jump(3),
+      slower: () => stepRate(-1),
+      faster: () => stepRate(1),
+      setA,
+      setB,
+      loop: () => setLoop(!loop.on),
+      clearLoop,
+      saveLoop: () => saveLoop(),
+      prevLoop: () => stepLoop(-1),
+      nextLoop: () => stepLoop(1),
+      markMode: () => video.source !== 'drive' && setMarking(!marking),
+      markTap: () => (marking ? markTap() : false),
+      markUndo: () => (marking ? markUndo() : false),
+      pip: () => togglePip(),
+      subtitles: () => video.source !== 'drive' && toggleSubtitles(),
+      next: () => go(next),
+      prev: () => go(prev),
+      note: () => {
         if (player.controllable) {
           player.pause();
           timeInput.value = formatTime(player.getTime());
         }
+        if (settings().focus?.right === 'hidden') setDrawer('right', true);
         noteText.focus();
       },
-      '?': showShortcuts,
+      focus: () => toggleFocus().catch((err) => toast(err.message, 'error')),
+      leftPane: () => setPane('left', settings().focus?.left === 'hidden' ? 'pinned' : 'hidden').catch((err) => toast(err.message, 'error')),
+      rightPane: () => setPane('right', settings().focus?.right === 'hidden' ? 'pinned' : 'hidden').catch((err) => toast(err.message, 'error')),
+      help: showShortcuts,
     };
-    const fn = actions[key.length === 1 ? key.toLowerCase() : key] || actions[key];
+    const fn = actions[keyMap()[key]];
     if (!fn) return;
     const handled = fn();
     if (handled !== false) e.preventDefault();
@@ -1249,27 +1437,16 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
 }
 
 function showShortcuts() {
-  const rows = [
-    ['Space / K', 'Play or pause'],
-    ['← / →', 'Back / forward 3 seconds'],
-    ['[ / ]', 'Slower / faster'],
-    ['A / B', 'Set loop start / end'],
-    ['R', 'Loop on or off'],
-    ['X', 'Clear loop'],
-    ['L', 'Save the current A-B as a loop'],
-    [', / .', 'Previous / next saved loop'],
-    ['I', 'Picture-in-picture or mini player'],
-    ['S', 'Subtitles on or off'],
-    ['M', 'Pause and write a note at this moment'],
-    ['N / P', 'Next / previous video'],
-  ];
+  const keys = shortcutKeys();
+  const rows = ACTIONS.filter((a) => keys[a.id].length).map((a) => [keys[a.id].map(keyLabel), a.label]);
   openModal((close) =>
     h(
       'div',
       { class: 'dialog-body' },
       h('header', { class: 'dialog-header' }, h('h2', {}, 'Keyboard shortcuts'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
-      h('dl', { class: 'kbd-list' }, rows.map(([k, d]) => [h('dt', {}, k.split(' / ').map((x, i) => [i ? ' / ' : '', h('kbd', {}, x)])), h('dd', { style: 'margin:0' }, d)])),
-      h('p', { class: 'hint' }, 'Shortcuts work when the page has focus. After clicking inside the YouTube, Drive or Facebook player, click outside it first. Google Drive videos only support N, P and I.'),
+      h('dl', { class: 'kbd-list' }, rows.map(([k, d]) => [h('dt', {}, k.map((x, i) => [i ? ' / ' : '', h('kbd', {}, x)])), h('dd', { style: 'margin:0' }, d)])),
+      h('p', { class: 'hint' }, 'Shortcuts work when the page has focus. After clicking inside the YouTube, Drive or Facebook player, click outside it first. Google Drive videos only support Next, Previous and picture-in-picture.'),
+      h('p', {}, h('a', { href: '#/settings', onclick: () => close() }, 'Change the keys in Settings › Keyboard shortcuts')),
     ),
   );
 }

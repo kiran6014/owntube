@@ -18,6 +18,13 @@
           l = w < 700 ? 'mobile' : w < 1000 || (touch && w < 1400) ? 'tablet' : 'desktop';
         }
         document.documentElement.dataset.layout = l;
+        // Your text brightness and side panes (js/settings.js), before the page draws.
+        try {
+          var s = JSON.parse(localStorage.getItem('owntube:settings'));
+          var root = document.documentElement;
+          if (s && s.textLevel < 100) { root.style.setProperty('--text-level', s.textLevel + '%'); root.dataset.dim = ''; }
+          if (s && s.focus) { root.dataset.left = s.focus.left; root.dataset.right = s.focus.right; }
+        } catch (e) {}
       })();
     </script>
     <link rel="stylesheet" href="/css/style.css" />
@@ -25,6 +32,7 @@
   <body>
     <a class="skip-link" href="#view">Skip to content</a>
     <header class="topbar">
+      <button id="menu-btn" class="icon-btn menu-btn" type="button" title="Hide the menu" aria-label="Hide the menu" aria-controls="sidebar">☰</button>
       <a class="brand" href="#/library" aria-label="Owntube library">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" /><path d="M10 9.2v5.6L15 12z" fill="var(--bg)" /></svg>
         <span>Owntube</span>
@@ -39,7 +47,8 @@
     </header>
 
     <div class="layout">
-      <nav class="sidebar" aria-label="Library and playlists">
+      <nav class="sidebar" id="sidebar" aria-label="Library and playlists">
+        <button id="pin-left-btn" class="btn small pin-btn" type="button" title="Keep the menu shown on the Watch page">📌 Pin the menu</button>
         <div id="viewing-banner" class="viewing-banner" hidden></div>
         <a class="nav-item" data-nav="home" href="#/home" hidden>
           <span aria-hidden="true">✅</span> My tasks

@@ -59,6 +59,7 @@ export const api = {
   addLoop: (id, body) => request('POST', `/api/videos/${id}/loops`, body),
   updateLoop: (id, loopId, body) => request('PATCH', `/api/videos/${id}/loops/${loopId}`, body),
   deleteLoop: (id, loopId) => request('DELETE', `/api/videos/${id}/loops/${loopId}`),
+  deleteAutoLoops: (id) => request('DELETE', `/api/videos/${id}/loops?auto=1`),
   importData: (data, mode) => request('POST', `/api/import?mode=${mode}`, data),
   updateVideo: (id, body) => request('PATCH', `/api/videos/${id}`, body),
   deleteVideo: (id) => request('DELETE', `/api/videos/${id}`),
@@ -100,6 +101,8 @@ export const api = {
   telegramEnabled: (id, enabled) => request('POST', `/api/admin/telegram/${id}/enabled`, { enabled }, { self: true }),
   telegramTest: (id, token) => request('POST', `/api/admin/telegram/${id}/test`, { token }, { self: true }),
   telegramRemove: (id) => request('DELETE', `/api/admin/telegram/${id}`, null, { self: true }),
+  // Personal settings are always the logged-in person's own (never the library being viewed).
+  saveSettings: (body) => request('PUT', '/api/settings', body, { self: true }),
   autoLoops: (id, body) => request('POST', `/api/videos/${id}/loops/auto`, body),
   ownLibrary: () => request('GET', '/api/library', null, { self: true }),
   /** One child's own library (the Admin only). */
