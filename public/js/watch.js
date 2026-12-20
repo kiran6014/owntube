@@ -355,7 +355,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // controls" brings the native bar back (the player is rebuilt at the same
   // spot); with it on, a loop only has the clear layer to hold the overlay off.
   const ownControls = () => video.source === 'youtube' && !nativeControls;
-  const ytPlay = h('button', { class: 'btn small', type: 'button', title: 'Play or pause (Space)', 'aria-label': 'Play or pause', onclick: () => player?.toggle() }, '▶');
+  const ytPlay = h('button', { class: 'btn small', type: 'button', title: 'Play or pause (Space)', 'aria-label': 'Play or pause', onclick: () => togglePlay() }, '▶');
   const ytTime = h('span', { class: 'yt-time muted' }, '0:00');
   const ytSeek = h('input', { class: 'yt-seek', type: 'range', min: 0, max: 1000, value: 0, step: 1, 'aria-label': 'Position in the video' });
   let seeking = false;
@@ -414,13 +414,19 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // YouTube's own controls back.
   const shield = h('div', { class: 'loop-shield', hidden: true, title: 'Click to pause or play · double-click for full screen' });
   if (video.source === 'youtube') {
-    shield.addEventListener('click', () => player?.toggle());
+    shield.addEventListener('click', () => togglePlay());
     shield.addEventListener('dblclick', () => (document.fullscreenElement ? document.exitFullscreen() : frame.requestFullscreen?.()).catch?.(() => {}));
     frame.append(shield);
   }
   function updateShield() {
     if (video.source !== 'youtube') return;
     shield.hidden = !((ownControls() || loop.on) && !errorShown && !video.locked);
+  }
+  /** Play or pause from our own buttons; a loop that was paused by hand stays paused. */
+  function togglePlay() {
+    if (!player) return;
+    userPausedLoop = !player.isPaused();
+    player.toggle();
   }
   /** Waits between repeats: hold quietly where the player can (YouTube), else pause. */
   function holdPlayer() {
@@ -729,6 +735,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     }
     loop.on = on;
     loop.done = 0;
+    userPausedLoop = false;
     if (loop.waiting) player?.hold?.(false);
     clearTimeout(loop.waiting);
     loop.waiting = null;
@@ -756,6 +763,29 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     updateShield();
   }
   updateLoopUi();
+
+  // Back to A for the next repeat. The loop must keep going by itself: a video
+  // that reached its very end (B at the end) is ENDED, not playing, and a seek
+  // can leave YouTube buffering or paused, so check a moment later and press
+  // play if the person didn't pause it.
+  function restartLoop() {
+    const wasPlaying = !player.isPaused() || Boolean(player.isEnded?.());
+    player.seek(loop.a);
+    if (wasPlaying) {
+      player.play();
+      keepLoopPlaying();
+    }
+  }
+  function keepLoopPlaying() {
+    const check = setTimeout(() => {
+      loopWatchdogs.delete(check);
+      if (loop.on && !loop.waiting && !destroyed && player?.isPaused() && !userPausedLoop) player.play();
+    }, 800);
+    loopWatchdogs.add(check);
+  }
+  const loopWatchdogs = new Set();
+  let userPausedLoop = false; // set by our own pause buttons so the loop doesn't override them
+  cleanups.push(() => loopWatchdogs.forEach(clearTimeout));
 
   const loopTimer = setInterval(() => {
     if (!loop.on || loop.waiting || !player?.controllable) return;
@@ -793,8 +823,9 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           player.hold?.(false);
           player.seek(loop.a);
           player.play();
+          keepLoopPlaying();
         }, loop.gap * 1000);
-      } else player.seek(loop.a);
+      } else restartLoop();
     }
   }, 80);
   cleanups.push(() => {
@@ -1142,8 +1173,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const onVideo = tag === 'VIDEO';
     const key = e.key;
     const actions = {
-      ' ': () => !onVideo && tag !== 'BUTTON' && tag !== 'A' && player.toggle(),
-      k: () => player.toggle(),
+      ' ': () => !onVideo && tag !== 'BUTTON' && tag !== 'A' && togglePlay(),
+      k: () => togglePlay(),
       ArrowLeft: () => !onVideo && jump(-3),
       ArrowRight: () => !onVideo && jump(3),
       '[': () => stepRate(-1),
