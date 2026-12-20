@@ -218,8 +218,6 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const controls = h(
     'div',
     { class: 'controls' },
-    h('button', { class: 'btn', type: 'button', disabled: !prev, title: 'Previous (P)', onclick: () => go(prev) }, '⏮ Previous'),
-    h('button', { class: 'btn', type: 'button', disabled: !next, title: 'Next (N)', onclick: () => go(next) }, 'Next ⏭'),
     video.source !== 'drive' && (video.source === 'youtube' || video.subtitles.length) ? subsBtn : null,
     subSelect,
     pipBtn,
@@ -345,7 +343,162 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       toast(err.message, 'error');
     }
   }
+  // ---------- keep YouTube's own overlay away while a loop plays ----------
+  // YouTube dims the video and shows its title bar, "More videos" and controls
+  // whenever its player is paused, buffering after a seek, or hovered. A loop
+  // seeks every few seconds, so that overlay kept flashing. While a loop plays
+  // on YouTube a clear layer sits over the player: it swallows the hover (so
+  // the overlay stays hidden), a click pauses or plays, a double click goes
+  // full screen. Between repeats (the "pause" setting) the layer is solid
+  // black with a short message instead of YouTube's paused screen. Turn the
+  // loop off (R or Loop) to get YouTube's own controls back.
+  const shield = h(
+    'div',
+    { class: 'loop-shield', hidden: true, title: 'Click to pause or play · double-click for full screen · turn the loop off to use YouTube’s controls' },
+    h('span', { class: 'loop-shield-msg' }),
+  );
+  if (video.source === 'youtube') {
+    shield.addEventListener('click', () => player?.toggle());
+    shield.addEventListener('dblclick', () => (document.fullscreenElement ? document.exitFullscreen() : frame.requestFullscreen?.()).catch?.(() => {}));
+    frame.append(shield);
+  }
+  function updateShield(message = '') {
+    if (video.source !== 'youtube') return;
+    const on = loop.on && !errorShown && !video.locked;
+    shield.hidden = !on;
+    shield.classList.toggle('gap', Boolean(message));
+    shield.firstChild.textContent = message;
+  }
+
+  // ---------- loop timeline under the player ----------
+  // The saved loops as coloured stretches of the video's length; the loop that
+  // is playing has its own colour, an unsaved A-B is outlined. Click a stretch
+  // to play that loop, or anywhere else on the bar to jump there.
+  const loopTrack = h('div', { class: 'loop-track' });
+  const loopHead = h('span', { class: 'loop-playhead', 'aria-hidden': 'true' });
+  const loopBar = h(
+    'div',
+    { class: 'loop-bar', hidden: true },
+    h('span', { class: 'loop-bar-label', 'aria-hidden': 'true' }, 'Loops'),
+    h('div', { class: 'loop-track-wrap' }, loopTrack, loopHead),
+  );
+  let barDuration = 0;
+  loopTrack.addEventListener('click', (e) => {
+    if (e.target !== loopTrack || !barDuration || !player?.controllable) return;
+    const r = loopTrack.getBoundingClientRect();
+    player.seek(((e.clientX - r.left) / r.width) * barDuration);
+  });
+  const pct = (t) => `${Math.min(100, Math.max(0, (t / barDuration) * 100))}%`;
+  function renderLoopBar() {
+    const d = player?.controllable ? Number(player.getDuration?.()) : 0;
+    barDuration = Number.isFinite(d) && d > 0 ? d : 0;
+    const pending = loop.a !== null && loop.b !== null && !video.loops.some((l) => l.id === activeLoopId);
+    loopBar.hidden = !barDuration || (!video.loops.length && !pending);
+    if (loopBar.hidden) return;
+    const segs = video.loops.map((l, i) =>
+      h('button', {
+        class: `loop-seg${l.id === activeLoopId ? ' active' : ''}`,
+        type: 'button',
+        style: `left:${pct(l.a)};width:${pct(l.b - l.a)}`,
+        title: `Loop ${i + 1} · ${formatPrecise(l.a)} – ${formatPrecise(l.b)}${l.label ? ` · ${l.label}` : ''}`,
+        'aria-label': `Play loop ${i + 1}, ${formatPrecise(l.a)} to ${formatPrecise(l.b)}`,
+        onclick: () => playSavedLoop(l),
+      }),
+    );
+    if (pending) segs.push(h('span', { class: 'loop-seg pending', style: `left:${pct(loop.a)};width:${pct(loop.b - loop.a)}`, title: `A-B (not saved) · ${formatPrecise(loop.a)} – ${formatPrecise(loop.b)}` }));
+    loopTrack.replaceChildren(...segs);
+    movePlayhead();
+  }
+  function movePlayhead() {
+    if (loopBar.hidden || !barDuration) return;
+    const t = Number(player?.getTime?.());
+    loopHead.style.left = Number.isFinite(t) ? pct(t) : '0%';
+  }
+  const barTimer = setInterval(() => {
+    // The length is only known once the player has loaded the video.
+    if (!barDuration && player?.controllable && Number(player.getDuration?.()) > 0) renderLoopBar();
+    else movePlayhead();
+  }, 250);
+  cleanups.push(() => clearInterval(barTimer));
+
+  // ---------- nudging a saved loop by half a second ----------
+  const NUDGE = 0.5;
+  const MIN_LOOP = 0.3; // the server refuses shorter loops
+  const saveTimers = new Map();
+  function nudgeLoop(l, which, delta) {
+    if (!player?.controllable) return;
+    const d = Number(player.getDuration?.());
+    const end = Number.isFinite(d) && d > 0 ? d : Infinity;
+    const round = (t) => Math.round(t * 100) / 100;
+    let { a, b } = l;
+    if (which === 'a') a = round(Math.min(Math.max(0, a + delta), b - MIN_LOOP));
+    else b = round(Math.min(Math.max(a + MIN_LOOP, b + delta), end));
+    if (a === l.a && b === l.b) return toast(which === 'a' ? 'A can’t move further that way.' : 'B can’t move further that way.', 'info', 1500);
+    l.a = a;
+    l.b = b;
+    video.loops.sort((x, y) => x.a - y.a);
+    // Play the changed loop: from A when A moved, from just before B when B moved.
+    loop.a = a;
+    loop.b = b;
+    activeLoopId = l.id;
+    if (!loop.on) setLoop(true);
+    loop.done = 0;
+    player.seek(which === 'a' ? a : Math.max(a, b - 1.5));
+    player.play();
+    updateLoopUi();
+    renderLoops();
+    loopsList.querySelector(`[data-nudge="${l.id}:${which}:${delta > 0 ? '+' : '-'}"]`)?.focus();
+    // Save once the clicking stops.
+    clearTimeout(saveTimers.get(l.id));
+    saveTimers.set(
+      l.id,
+      setTimeout(async () => {
+        saveTimers.delete(l.id);
+        try {
+          const { loop: saved } = await api.updateLoop(video.id, l.id, { a: l.a, b: l.b });
+          Object.assign(l, saved);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }, 500),
+    );
+  }
+  cleanups.push(() => {
+    // Leaving the page: save what is still waiting.
+    for (const [id, t] of saveTimers) {
+      clearTimeout(t);
+      const l = video.loops.find((x) => x.id === id);
+      if (l) api.updateLoop(video.id, id, { a: l.a, b: l.b }).catch(() => {});
+    }
+    saveTimers.clear();
+  });
+  const nudgeBtn = (l, i, which, delta) =>
+    h(
+      'button',
+      {
+        class: 'nudge-btn',
+        type: 'button',
+        dataset: { nudge: `${l.id}:${which}:${delta > 0 ? '+' : '-'}` },
+        title: `${which.toUpperCase()} ${delta > 0 ? 'later' : 'earlier'} by ${NUDGE} s`,
+        'aria-label': `Loop ${i + 1}: move ${which.toUpperCase()} ${delta > 0 ? 'later' : 'earlier'} by half a second`,
+        onclick: () => nudgeLoop(l, which, delta),
+      },
+      delta > 0 ? '+' : '−',
+    );
+  const nudges = (l, i) =>
+    h(
+      'span',
+      { class: 'loop-nudge', role: 'group', 'aria-label': `Adjust loop ${i + 1}` },
+      h('span', { class: 'nudge-key' }, 'A'),
+      nudgeBtn(l, i, 'a', -NUDGE),
+      nudgeBtn(l, i, 'a', NUDGE),
+      h('span', { class: 'nudge-key' }, 'B'),
+      nudgeBtn(l, i, 'b', -NUDGE),
+      nudgeBtn(l, i, 'b', NUDGE),
+    );
+
   function renderLoops() {
+    renderLoopBar();
     loopsList.replaceChildren(
       ...video.loops.map((l, i) =>
         h(
@@ -358,6 +511,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
             h('span', { class: 'loop-time' }, `${formatPrecise(l.a)} – ${formatPrecise(l.b)}`),
             h('span', { class: 'loop-label' }, l.label || ''),
           ),
+          nudges(l, i),
           h('button', { class: 'icon-btn', type: 'button', title: 'Rename or adjust', 'aria-label': `Edit loop ${i + 1}`, onclick: () => editSavedLoop(l) }, '✎'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Delete loop', 'aria-label': `Delete loop ${i + 1}`, onclick: () => deleteSavedLoop(l) }, '✕'),
         ),
@@ -539,6 +693,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const count = loop.on && loop.repeat !== Infinity ? ` · ${Math.min(loop.done + 1, loop.repeat)}/${loop.repeat}` : '';
     const n = video.loops.findIndex((l) => l.id === activeLoopId);
     loopStatus.textContent = loop.a === null && loop.b === null ? '' : `${n >= 0 ? `#${n + 1} ` : ''}A ${a} → B ${b}${count}`;
+    renderLoopBar();
+    updateShield();
   }
   updateLoopUi();
 
@@ -556,6 +712,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         loop.done = 0;
         if (following) {
           if (loop.gap > 0) {
+            updateShield('Next loop…');
             player.pause();
             loop.waiting = setTimeout(() => {
               loop.waiting = null;
@@ -570,12 +727,14 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       }
       updateLoopUi();
       if (loop.gap > 0) {
+        updateShield('Next repeat…'); // cover YouTube's paused screen
         player.pause();
         loop.waiting = setTimeout(() => {
           loop.waiting = null;
           if (!loop.on) return;
           player.seek(loop.a);
           player.play();
+          updateShield();
         }, loop.gap * 1000);
       } else player.seek(loop.a);
     }
@@ -797,11 +956,39 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     h('section', { class: 'panel' }, h('h2', {}, playlist ? playlist.name : 'Library', h('span', { class: 'muted' }, ` · ${queue.length}`)), queueList),
   );
 
+  // ---------- previous / next ----------
+  // At the top of the right-hand column, above the study tools and saved loops
+  // (on a phone that column comes right under the video).
+  const stepBtn = (v, dir) =>
+    h(
+      'button',
+      {
+        class: `btn step-btn ${dir}`,
+        type: 'button',
+        disabled: !v,
+        title: dir === 'prev' ? 'Previous video (P)' : 'Next video (N)',
+        onclick: () => go(v),
+      },
+      h('span', { class: 'step-label' }, dir === 'prev' ? '⏮ Previous' : 'Next ⏭'),
+      h('span', { class: 'step-title' }, v ? v.title : dir === 'prev' ? 'This is the first video' : 'This is the last video'),
+    );
+  const navPanel = h(
+    'section',
+    { class: 'panel step-panel', 'aria-label': 'Previous and next video' },
+    h(
+      'div',
+      { class: 'step-head' },
+      h('h2', {}, playlist ? playlist.name : 'Library'),
+      h('span', { class: 'muted' }, `${index + 1} of ${queue.length}`),
+    ),
+    h('div', { class: 'step-btns' }, stepBtn(prev, 'prev'), stepBtn(next, 'next')),
+  );
+
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, title, meta, controls, driveNotice, heatPanel),
-      h('div', { class: 'watch-side' }, study, notesPanel, subsPanel),
+      h('div', { class: 'watch-main' }, slot, loopBar, title, meta, controls, driveNotice, heatPanel),
+      h('div', { class: 'watch-side' }, navPanel, study, notesPanel, subsPanel),
       queuePanel,
     );
   view.replaceChildren(root);
