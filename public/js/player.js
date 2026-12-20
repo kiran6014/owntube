@@ -127,6 +127,7 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     play: () => ready && player.playVideo(),
     pause: () => ready && player.pauseVideo(),
     isPaused: () => !ready || player.getPlayerState() !== 1,
+    isEnded: () => ready && player.getPlayerState() === 0,
     // A silent, almost frozen "pause" for the gap between loop repeats: muted,
     // slowest speed, still playing, so YouTube never shows its paused screen
     // (title bar, dimming, "More videos"). hold(false) puts speed and sound back.
