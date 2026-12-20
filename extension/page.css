@@ -19,3 +19,5 @@ td { padding: 3px 4px; border-bottom: 1px solid #eef0f4; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .popup { width: 340px; padding: 14px; }
 .popup h1 { font-size: 1.05rem; }
+label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 12px 0 0; }
+label.check input { padding: 0; }

@@ -6,6 +6,7 @@ export const DISCLOSURE = [
   'It records only the website’s name (for example khanacademy.org), the minutes spent there and when each visit started and ended, counted while a Chrome window is in front and you are using the computer.',
   'It does not record the pages you open on a website, page titles, what you type, passwords, or what is on the page.',
   'Practice sites with a time limit (set by your parent in Owntube): it shows a reminder when 5, 2 and 1 minutes are left, and closes that site’s tabs when today’s time is up. Your parent is told when it closed them.',
+  'It also hides the title strip, the dimming and the “More videos” box that YouTube draws over videos shown inside Owntube. This only changes how those videos look on your screen: nothing is read from the video or sent anywhere. You can turn it off in the extension’s toolbar popup.',
   'Your parent can see this information. If the extension is turned off or removed, your parent’s dashboard shows that it stopped.',
 ];
 

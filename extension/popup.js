@@ -29,3 +29,8 @@ for (const [domain, s] of rows) {
   td.className = 'num';
   td.textContent = minutes(s);
 }
+
+// Hiding YouTube's overlay (content script youtube-clean.js): on unless switched off here.
+const hide = document.getElementById('hide');
+hide.checked = (await chrome.storage.local.get('hideOverlay')).hideOverlay !== false;
+hide.addEventListener('change', () => chrome.storage.local.set({ hideOverlay: hide.checked }));
