@@ -685,6 +685,12 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: tidier Family page, fun-time minutes clearly shown
+
+- **Child card in clear sections**: a header (name, status, email, counts, last login, the action buttons) and then collapsible blocks for **Tasks**, **🎮 Fun time**, **🌐 Chrome extension**, **Pages this child sees** and **Playlist sharing**. Each block's title line shows its state at a glance (e.g. "2 of 3 done", "23 min saved · open today", "⚠ not reporting lately"); open/closed is remembered per child in this browser, and the extension block opens by itself when something is wrong. Playlist sharing and the earned-playlist choice are tidy tables.
+- **Fun time for the parent**: the saved minutes show in the card header and as a big number in the Fun time block, with the minutes per task and the latest changes (earned, used, changed by you).
+- **Fun time for the child**: the box on *My tasks* shows the minutes saved as a big number, plus what each finished task earns.
+
 ### 2026-12-20: shorter, tidier Dashboard feed (unread, clear, history)
 
 - **What the children added** now shows only **unread** lines by default (switch *Unread only* off to see read ones too). Long lines are cut to two lines (hover for the whole text).

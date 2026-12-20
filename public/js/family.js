@@ -3,7 +3,8 @@
 // The feed of what the children added is on the Dashboard (dashboard.js).
 import { api } from './api.js';
 import { refresh } from './state.js';
-import { h, toast, formDialog, confirmDialog, openModal } from './ui.js';
+import { h, toast, formDialog, confirmDialog, openModal, prefs } from './ui.js';
+import { funMinutes } from './fun.js';
 import { viewAs } from './app.js';
 import { today } from './tracking.js';
 
@@ -174,59 +175,115 @@ function childPanel(u, pageNames, rerender, assignments, fun, ext) {
       label,
     ),
   );
+  const tasksDone = assignments.filter((a) => a.done).length;
+  const funOn = Boolean(fun?.settings.playlistIds.length);
+  const sections = [
+    section(u, 'tasks', 'Tasks', assignments.length ? `${tasksDone} of ${assignments.length} done` : 'none assigned', [
+      h('div', { class: 'sec-bar' }, h('button', { class: 'btn small', type: 'button', onclick: () => assignDialog(u, rerender) }, '＋ Assign')),
+      assignments.length
+        ? h('ul', { class: 'assign-list' }, assignments.map((a) => assignmentRow(a, rerender)))
+        : h('p', { class: 'muted' }, 'Nothing assigned. Assign a video or playlist to watch every day, week or month.'),
+    ], assignments.length > 0),
+    funPanel(u, fun, rerender, funOn),
+    extPanel(u, ext, rerender),
+    section(u, 'pages', 'Pages this child sees', `${u.pages.length} of ${Object.keys(pageNames).length}`, [h('div', { class: 'page-toggles' }, pageBoxes)], false),
+    section(
+      u,
+      'sharing',
+      'Playlist sharing',
+      `${u.playlists.filter((p) => p.shared).length} of ${u.playlists.length} shared`,
+      [
+        h('p', { class: 'hint' }, 'Tick a playlist to let the other children see it (read-only).'),
+        u.playlists.length
+          ? h(
+              'table',
+              { class: 'fam-table' },
+              h('thead', {}, h('tr', {}, h('th', {}, 'Playlist'), h('th', { class: 'num' }, 'Videos'), h('th', { class: 'num' }, 'Shared'))),
+              h(
+                'tbody',
+                {},
+                u.playlists.map((p) =>
+                  h(
+                    'tr',
+                    {},
+                    h('td', { class: 'vt', title: p.name }, p.name),
+                    h('td', { class: 'num' }, String(p.count)),
+                    h(
+                      'td',
+                      { class: 'num' },
+                      h(
+                        'label',
+                        { class: 'switch', title: 'Show this playlist to the other children (read-only)' },
+                        h('input', {
+                          type: 'checkbox',
+                          checked: p.shared,
+                          'aria-label': `Share ${p.name}`,
+                          onchange: async (e) => {
+                            try {
+                              await api.as(u.id).updatePlaylist(p.id, { shared: e.target.checked });
+                              toast(e.target.checked ? `The others can now see “${p.name}”.` : `“${p.name}” is private to ${u.name} again.`);
+                            } catch (err) {
+                              e.target.checked = !e.target.checked;
+                              toast(err.message, 'error');
+                            }
+                          },
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : h('p', { class: 'muted' }, 'No playlists yet.'),
+      ],
+      false,
+    ),
+  ];
   return h(
     'section',
-    { class: 'panel person' },
-    h('h3', {}, u.name, h('span', { class: `tag${u.disabled ? ' off' : ''}` }, u.disabled ? 'turned off' : 'active')),
-    h('p', { class: 'muted', style: 'margin:0' }, `${u.email} · ${u.videos} videos · ${u.playlists.length} playlists · ${u.texts} texts`, u.lastLoginAt ? ` · last login ${when(u.lastLoginAt)}` : ''),
-    h('div', { class: 'controls' },
-      h('button', { class: 'btn primary', type: 'button', onclick: () => viewAs(u.id) }, `Open ${u.name}’s library`),
-      h('button', { class: 'btn', type: 'button', onclick: () => editChild(u, save) }, '✎ Edit'),
-      h('button', { class: 'btn', type: 'button', onclick: () => resetPassword(u, save) }, 'New password'),
-      h('button', { class: `btn${u.disabled ? '' : ' danger'}`, type: 'button', onclick: () => save({ disabled: !u.disabled }, u.disabled ? `${u.name} can log in again.` : `${u.name} is logged out and can’t log in.`) }, u.disabled ? 'Turn on' : 'Turn off'),
+    { class: 'panel person child-card' },
+    h(
+      'header',
+      { class: 'child-head' },
+      h(
+        'div',
+        { class: 'child-id' },
+        h('h3', {}, u.name, h('span', { class: `tag${u.disabled ? ' off' : ''}` }, u.disabled ? 'turned off' : 'active')),
+        h('p', { class: 'muted' }, u.email),
+        h('p', { class: 'muted' }, `${u.videos} videos · ${u.playlists.length} playlists · ${u.texts} texts`, u.lastLoginAt ? ` · last login ${when(u.lastLoginAt)}` : ''),
+      ),
+      funOn
+        ? h(
+            'div',
+            { class: 'fun-chip', title: 'Fun-time minutes saved, ready to use' },
+            h('span', { class: 'fun-chip-num' }, funMinutes(fun.settings.balance)),
+            h('span', { class: 'fun-chip-sub' }, fun.status.unlocked ? '🎮 open today' : `🔒 ${fun.status.left} task${fun.status.left === 1 ? '' : 's'} to do`),
+          )
+        : null,
+      h(
+        'div',
+        { class: 'child-actions' },
+        h('button', { class: 'btn primary', type: 'button', onclick: () => viewAs(u.id) }, `Open ${u.name}’s library`),
+        h('button', { class: 'btn', type: 'button', onclick: () => editChild(u, save) }, '✎ Edit'),
+        h('button', { class: 'btn', type: 'button', onclick: () => resetPassword(u, save) }, 'New password'),
+        h('button', { class: `btn${u.disabled ? '' : ' danger'}`, type: 'button', onclick: () => save({ disabled: !u.disabled }, u.disabled ? `${u.name} can log in again.` : `${u.name} is logged out and can’t log in.`) }, u.disabled ? 'Turn on' : 'Turn off'),
+      ),
     ),
-    h('div', { class: 'controls', style: 'margin-top:6px' }, h('h4', { style: 'margin:0' }, `Tasks · ${assignments.filter((a) => a.done).length} of ${assignments.length} done`), h('button', { class: 'btn small', type: 'button', style: 'margin-left:auto', onclick: () => assignDialog(u, rerender) }, '＋ Assign')),
-    assignments.length
-      ? h('ul', { class: 'assign-list' }, assignments.map((a) => assignmentRow(a, rerender)))
-      : h('p', { class: 'muted', style: 'margin:0' }, 'Nothing assigned. Assign a video or playlist to watch every day, week or month.'),
-    funPanel(u, fun, rerender),
-    extPanel(u, ext, rerender),
-    h('h4', { style: 'margin:6px 0 0' }, 'Pages this child sees'),
-    h('div', { class: 'page-toggles' }, pageBoxes),
-    h('h4', { style: 'margin:6px 0 0' }, 'Playlists · tick to let brothers and sisters see one'),
-    u.playlists.length
-      ? h(
-          'ul',
-          { class: 'share-list' },
-          u.playlists.map((p) =>
-            h(
-              'li',
-              {},
-              h('span', { title: p.name }, p.name),
-              h('span', { class: 'muted' }, `${p.count}`),
-              h(
-                'label',
-                { class: 'switch' },
-                h('input', {
-                  type: 'checkbox',
-                  checked: p.shared,
-                  onchange: async (e) => {
-                    try {
-                      await api.as(u.id).updatePlaylist(p.id, { shared: e.target.checked });
-                      toast(e.target.checked ? `The others can now see “${p.name}”.` : `“${p.name}” is private to ${u.name} again.`);
-                    } catch (err) {
-                      e.target.checked = !e.target.checked;
-                      toast(err.message, 'error');
-                    }
-                  },
-                }),
-                h('span', {}, 'shared'),
-              ),
-            ),
-          ),
-        )
-      : h('p', { class: 'muted', style: 'margin:0' }, 'No playlists yet.'),
+    ...sections.filter(Boolean),
   );
+}
+
+/** A collapsible block of the child card. Open or closed is remembered in this browser. */
+function section(u, key, title, summary, body, openByDefault = true) {
+  const k = `family:${u.id}:${key}`;
+  const el = h(
+    'details',
+    { class: 'fam-sec', open: prefs.get(k, openByDefault) },
+    h('summary', {}, h('span', { class: 'fam-sec-title' }, title), summary ? h('span', { class: 'fam-sec-sum' }, summary) : null),
+    h('div', { class: 'fam-sec-body' }, ...body.filter(Boolean)),
+  );
+  el.addEventListener('toggle', () => prefs.set(k, el.open));
+  return el;
 }
 
 function assignmentRow(a, rerender) {
@@ -359,7 +416,7 @@ async function resetPassword(u, save) {
 }
 
 /** Fun time: which playlists are earned, minutes per task, the balance. */
-function funPanel(u, fun, rerender) {
+function funPanel(u, fun, rerender, on) {
   if (!fun) return null;
   const cfg = fun.settings;
   const st = fun.status;
@@ -374,53 +431,53 @@ function funPanel(u, fun, rerender) {
   };
   const chosen = new Set(cfg.playlistIds);
   const minutes = h('input', { type: 'number', min: 0, max: 240, value: cfg.minutesPerTask, style: 'width:5em', 'aria-label': 'Minutes earned per finished task' });
-  return h(
-    'div',
-    { class: 'fun-admin' },
+  const sum = cfg.playlistIds.length ? `${funMinutes(cfg.balance)} saved · ${st.unlocked ? 'open today' : `locked, ${st.left} task${st.left === 1 ? '' : 's'} to do`}` : 'off';
+  const last = (cfg.log || []).slice(0, 5);
+  const LOG = { earned: 'earned', used: 'used', parent: 'changed by you' };
+  return section(u, 'fun', '🎮 Fun time', sum, [
     h(
       'div',
-      { class: 'controls', style: 'margin:6px 0 0' },
-      h('h4', { style: 'margin:0' }, '🎮 Fun time'),
-      h(
-        'span',
-        { class: 'muted', style: 'margin-left:auto' },
-        cfg.playlistIds.length ? (st.unlocked ? 'open today' : `locked: ${st.left} task${st.left === 1 ? '' : 's'} to do`) : 'off',
-        ` · ${Math.floor(cfg.balance / 60)} min saved`,
-      ),
+      { class: 'fun-balance' },
+      h('div', {}, h('span', { class: 'fun-big' }, funMinutes(cfg.balance)), h('span', { class: 'muted' }, ' saved, ready to use')),
+      h('div', { class: 'muted' }, `Each finished task earns ${cfg.minutesPerTask} min · unused minutes carry over`),
     ),
-    h('p', { class: 'hint', style: 'margin:0' }, 'Tick the playlists that are earned. They open each day once every task above is done; each finished task adds minutes, and unused minutes carry over.'),
+    h('p', { class: 'hint' }, 'Tick the playlists that are earned. They open each day once every task above is done.'),
     fun.candidates.length
       ? h(
-          'ul',
-          { class: 'share-list' },
-          fun.candidates.map((p) =>
-            h(
-              'li',
-              {},
-              h('span', { title: p.name }, p.name, h('small', { class: 'muted' }, ` · ${p.owner === u.name ? 'their own' : 'yours'}${p.assigned ? ', assigned' : ''}`)),
-              h('span', { class: 'muted' }, `${p.count}`),
+          'table',
+          { class: 'fam-table' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Playlist'), h('th', { class: 'num' }, 'Videos'), h('th', { class: 'num' }, 'Earned'))),
+          h(
+            'tbody',
+            {},
+            fun.candidates.map((p) =>
               h(
-                'label',
-                { class: 'switch' },
-                h('input', {
-                  type: 'checkbox',
-                  checked: chosen.has(p.id),
-                  onchange: (e) => {
-                    const ids = e.target.checked ? [...chosen, p.id] : [...chosen].filter((x) => x !== p.id);
-                    act(() => api.funSave(u.id, { playlistIds: ids, day: today() }), e.target.checked ? `“${p.name}” is now fun time for ${u.name}.` : `“${p.name}” is a normal playlist again.`);
-                  },
-                }),
-                h('span', {}, 'earned'),
+                'tr',
+                {},
+                h('td', { class: 'vt', title: p.name }, p.name, h('small', { class: 'muted' }, ` · ${p.owner === u.name ? 'their own' : 'yours'}${p.assigned ? ', assigned' : ''}`)),
+                h('td', { class: 'num' }, String(p.count)),
+                h(
+                  'td',
+                  { class: 'num' },
+                  h('label', { class: 'switch' }, h('input', {
+                    type: 'checkbox',
+                    checked: chosen.has(p.id),
+                    'aria-label': `${p.name} is earned fun time`,
+                    onchange: (e) => {
+                      const ids = e.target.checked ? [...chosen, p.id] : [...chosen].filter((x) => x !== p.id);
+                      act(() => api.funSave(u.id, { playlistIds: ids, day: today() }), e.target.checked ? `“${p.name}” is now fun time for ${u.name}.` : `“${p.name}” is a normal playlist again.`);
+                    },
+                  })),
+                ),
               ),
             ),
           ),
         )
-      : h('p', { class: 'muted', style: 'margin:0' }, 'No playlists to choose: share one of yours (playlist page, “Children can see it”) or let the child make one.'),
+      : h('p', { class: 'muted' }, 'No playlists to choose: share one of yours (playlist page, “Children can see it”) or let the child make one.'),
     h(
       'form',
       {
-        class: 'controls',
-        style: 'margin:4px 0 0',
+        class: 'sec-bar',
         onsubmit: (e) => {
           e.preventDefault();
           act(() => api.funSave(u.id, { minutesPerTask: Number(minutes.value), day: today() }), 'Saved.');
@@ -442,7 +499,10 @@ function funPanel(u, fun, rerender) {
         '± Minutes',
       ),
     ),
-  );
+    last.length
+      ? h('details', { class: 'help' }, h('summary', {}, 'Latest changes'), h('ul', { class: 'assign-list' }, last.map((l) => h('li', {}, h('span', { class: 'muted' }, when(l.at)), h('span', {}, `${LOG[l.kind] || l.kind} ${funMinutes(Math.abs(l.seconds))}`), l.note ? h('span', { class: 'muted' }, l.note) : null))))
+      : null,
+  ], on);
 }
 
 export const EXT_STATE = {
@@ -487,22 +547,15 @@ function extPanel(u, st, rerender) {
     rerender();
   };
   const last = st.lastReportAt ? new Date(st.lastReportAt) : null;
-  return h(
-    'div',
-    { class: 'ext-admin' },
+  const sum = st.linked ? `${st.alert ? '⚠ ' : ''}${EXT_STATE[st.state] || st.state}${last ? ` · last report ${when(st.lastReportAt)}` : ''}` : 'not set up';
+  return section(u, 'ext', '🌐 Chrome extension', sum, [
+    h('p', { class: 'hint' }, 'Records which websites (domain only) and for how long, in Chrome. The child is told so when it starts. See the README for installing it.'),
     h(
       'div',
-      { class: 'controls', style: 'margin:6px 0 0' },
-      h('h4', { style: 'margin:0' }, '🌐 Chrome extension'),
-      h('span', { class: `muted${st.alert ? ' ext-alert' : ''}`, style: 'margin-left:auto' }, st.linked ? `${st.alert ? '⚠ ' : ''}${EXT_STATE[st.state] || st.state}${last ? ` · last report ${when(st.lastReportAt)}` : ''}` : 'not set up'),
-    ),
-    h('p', { class: 'hint', style: 'margin:0' }, 'Records which websites (domain only) and for how long, in Chrome. The child is told so when it starts. See the README for installing it.'),
-    h(
-      'div',
-      { class: 'controls', style: 'margin:4px 0 0' },
+      { class: 'sec-bar' },
       h('button', { class: 'btn small', type: 'button', onclick: make }, st.linked ? 'New token' : 'Make a token'),
       st.linked ? h('button', { class: 'btn small danger', type: 'button', onclick: remove }, 'Disconnect') : null,
       st.linked ? h('span', { class: 'muted' }, `token …${st.tokenHint}${st.version ? ` · v${st.version}` : ''}`) : null,
     ),
-  );
+  ], Boolean(st.alert));
 }

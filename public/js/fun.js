@@ -116,7 +116,7 @@ export async function startFun(videoId, { onAllowed, onDenied, onStop }) {
   onAllowed(res.video, ctl);
 }
 
-/** The fun-time box on "My tasks". */
+/** The fun-time box on "My tasks": the minutes saved are the big number. */
 export function funCard(st) {
   if (!st?.configured) return null;
   const locked = !st.unlocked;
@@ -125,14 +125,20 @@ export function funCard(st) {
     { class: `panel fun-card${locked ? ' locked' : ''}` },
     h('h2', {}, locked ? '🔒 Fun time is locked' : '🎮 Fun time is open'),
     h(
-      'p',
-      {},
-      locked
-        ? `Finish today's tasks to open your fun playlists (${st.left} left). Each finished task earns ${st.minutesPerTask} minutes.`
-        : st.balance > 0
-          ? `You have ${funMinutes(st.balance)} of fun time. Minutes you don't use are kept for tomorrow.`
-          : 'All tasks are done, but you have no fun-time minutes left.',
+      'div',
+      { class: 'fun-card-main' },
+      h('div', { class: 'fun-card-balance', 'aria-label': `Fun time saved: ${funMinutes(st.balance)}` }, h('span', { class: 'fun-big' }, funMinutes(st.balance)), h('span', { class: 'muted' }, 'saved for you')),
+      h(
+        'p',
+        {},
+        locked
+          ? `Finish today's tasks to open your fun playlists (${st.left} left).`
+          : st.balance > 0
+            ? 'Minutes you don’t use are kept for tomorrow.'
+            : 'All tasks are done, but you have no fun-time minutes left.',
+        h('br'),
+        h('span', { class: 'muted' }, `Each finished task earns ${st.minutesPerTask} minutes.`),
+      ),
     ),
-    locked && st.balance > 0 ? h('p', { class: 'muted' }, `Saved for later: ${funMinutes(st.balance)}.`) : null,
   );
 }
