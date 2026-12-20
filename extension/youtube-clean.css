@@ -1,4 +1,4 @@
-/* Owntube Activity 1.3.2: hides what YouTube draws over a video embedded in Owntube.
+/* Owntube Activity 1.3.3: hides what YouTube draws over a video embedded in Owntube.
    Injected by Chrome itself (manifest "css"), so the page's security policy can't block it.
    The rules only apply while youtube-clean.js has set data-owntube-hide="1" on <html>
    (on by default; the popup checkbox turns it off). */
@@ -47,3 +47,26 @@ html[data-owntube-hide="1"] .ytp-embed-overlay {
 }
 
 html[data-owntube-hide="1"] .html5-video-player { cursor: default !important; }
+
+/* 3. Blanket layer (1.3.3), after a working user-made Stylus style: make every link, button,
+      icon and decorated box in the player invisible and unclickable, whatever YouTube calls it.
+      The video and the captions (.caption-window) are left alone. */
+html[data-owntube-hide="1"],
+html[data-owntube-hide="1"] body { background: #000 !important; }
+html[data-owntube-hide="1"] a,
+html[data-owntube-hide="1"] button,
+html[data-owntube-hide="1"] svg,
+html[data-owntube-hide="1"] img {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+html[data-owntube-hide="1"] div:not(.caption-window):not(.caption-window *):not(.ytp-caption-window-container):not(.ytp-caption-window-container *),
+html[data-owntube-hide="1"] div:not(.caption-window):not(.caption-window *)::before,
+html[data-owntube-hide="1"] div:not(.caption-window):not(.caption-window *)::after {
+  background-image: none !important;
+  border-color: transparent !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+html[data-owntube-hide="1"] .ytp-error,
+html[data-owntube-hide="1"] .ytp-error * { opacity: 1 !important; }

@@ -10,7 +10,7 @@ const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), '
 const script = await fs.readFile(path.join(dir, 'youtube-clean.js'), 'utf8');
 
 test('manifest: content script only in YouTube embed frames, version bumped', () => {
-  assert.equal(manifest.version, '1.3.2');
+  assert.equal(manifest.version, '1.3.3');
   const cs = manifest.content_scripts;
   assert.equal(cs.length, 1);
   assert.deepEqual(cs[0].matches, ['https://www.youtube.com/embed/*', 'https://www.youtube-nocookie.com/embed/*']);
