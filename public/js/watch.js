@@ -345,29 +345,29 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   // ---------- keep YouTube's own overlay away while a loop plays ----------
   // YouTube dims the video and shows its title bar, "More videos" and controls
-  // whenever its player is paused, buffering after a seek, or hovered. A loop
-  // seeks every few seconds, so that overlay kept flashing. While a loop plays
-  // on YouTube a clear layer sits over the player: it swallows the hover (so
-  // the overlay stays hidden), a click pauses or plays, a double click goes
-  // full screen. Between repeats (the "pause" setting) the layer is solid
-  // black with a short message instead of YouTube's paused screen. Turn the
-  // loop off (R or Loop) to get YouTube's own controls back.
-  const shield = h(
-    'div',
-    { class: 'loop-shield', hidden: true, title: 'Click to pause or play · double-click for full screen · turn the loop off to use YouTube’s controls' },
-    h('span', { class: 'loop-shield-msg' }),
-  );
+  // when its player is PAUSED (and when the pointer is over it). The old gap
+  // between repeats used pauseVideo(), so the paused screen showed every
+  // repeat. Now a loop on YouTube never pauses: the gap is faked by holding at
+  // the start of the sentence, muted and in the slowest speed (player.hold),
+  // so the picture stays visible and YouTube thinks it is playing.
+  // While a loop is on, a clear layer also sits over the player so that
+  // hovering doesn't bring up YouTube's controls: a click pauses or plays, a
+  // double click goes full screen. Turn the loop off (R or Loop) to get
+  // YouTube's own controls back.
+  const shield = h('div', { class: 'loop-shield', hidden: true, title: 'Click to pause or play · double-click for full screen · turn the loop off to use YouTube’s controls' });
   if (video.source === 'youtube') {
     shield.addEventListener('click', () => player?.toggle());
     shield.addEventListener('dblclick', () => (document.fullscreenElement ? document.exitFullscreen() : frame.requestFullscreen?.()).catch?.(() => {}));
     frame.append(shield);
   }
-  function updateShield(message = '') {
+  function updateShield() {
     if (video.source !== 'youtube') return;
-    const on = loop.on && !errorShown && !video.locked;
-    shield.hidden = !on;
-    shield.classList.toggle('gap', Boolean(message));
-    shield.firstChild.textContent = message;
+    shield.hidden = !(loop.on && !errorShown && !video.locked);
+  }
+  /** Waits between repeats: hold quietly where the player can (YouTube), else pause. */
+  function holdPlayer() {
+    if (player.hold) player.hold(true);
+    else player.pause();
   }
 
   // ---------- loop timeline under the player ----------
@@ -671,6 +671,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     }
     loop.on = on;
     loop.done = 0;
+    if (loop.waiting) player?.hold?.(false);
     clearTimeout(loop.waiting);
     loop.waiting = null;
     if (on) {
@@ -712,10 +713,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         loop.done = 0;
         if (following) {
           if (loop.gap > 0) {
-            updateShield('Next loop…');
-            player.pause();
+            holdPlayer();
             loop.waiting = setTimeout(() => {
               loop.waiting = null;
+              player.hold?.(false);
               playSavedLoop(following);
             }, loop.gap * 1000);
           } else playSavedLoop(following);
@@ -727,14 +728,13 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       }
       updateLoopUi();
       if (loop.gap > 0) {
-        updateShield('Next repeat…'); // cover YouTube's paused screen
-        player.pause();
+        holdPlayer();
         loop.waiting = setTimeout(() => {
           loop.waiting = null;
-          if (!loop.on) return;
+          if (!loop.on) return player.hold?.(false);
+          player.hold?.(false);
           player.seek(loop.a);
           player.play();
-          updateShield();
         }, loop.gap * 1000);
       } else player.seek(loop.a);
     }

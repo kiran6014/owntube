@@ -70,6 +70,7 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
   let ready = false;
   let destroyed = false;
   let pendingRate = null;
+  let held = null; // { rate, muted } while hold() is on
   const lang = languageCode(video.language);
 
   loadYouTubeApi()
@@ -123,6 +124,25 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     play: () => ready && player.playVideo(),
     pause: () => ready && player.pauseVideo(),
     isPaused: () => !ready || player.getPlayerState() !== 1,
+    // A silent, almost frozen "pause" for the gap between loop repeats: muted,
+    // slowest speed, still playing, so YouTube never shows its paused screen
+    // (title bar, dimming, "More videos"). hold(false) puts speed and sound back.
+    hold(on) {
+      if (!ready) return;
+      try {
+        if (on && !held) {
+          held = { rate: player.getPlaybackRate(), muted: player.isMuted() };
+          player.mute();
+          player.setPlaybackRate(0.25);
+        } else if (!on && held) {
+          player.setPlaybackRate(held.rate);
+          if (!held.muted) player.unMute();
+          held = null;
+        }
+      } catch {
+        /* player not ready */
+      }
+    },
     toggle() {
       if (!ready) return;
       if (player.getPlayerState() === 1) player.pauseVideo();
