@@ -691,6 +691,13 @@ test/                Automated tests (node --test)
 - **Fun time for the parent**: the saved minutes show in the card header and as a big number in the Fun time block, with the minutes per task and the latest changes (earned, used, changed by you).
 - **Fun time for the child**: the box on *My tasks* shows the minutes saved as a big number, plus what each finished task earns.
 
+### 2026-12-20: play page — Previous/Next on the right, loop nudges, loop timeline, calmer YouTube loops
+
+- **Previous and Next moved** from the button row under the video to the top of the right-hand column, above the study tools and saved loops (on a phone that column sits right under the video). The buttons show the neighbouring video's title. Shortcuts `P` and `N` are unchanged.
+- **Nudge buttons on saved loops**: **A − +** and **B − +** between the time and the ✎ icon move a loop's start or end by 0.5 s. The loop plays right away so you can hear the result, B can't pass A (the loop stays at least 0.3 s long, the server's minimum), and the change is saved a moment after the last click.
+- **Loop timeline** under the player: every saved loop is a coloured stretch of the video, the loop that is playing has its own colour, an unsaved A-B is outlined, and a line shows the position. Click a stretch to play that loop; click elsewhere on the bar to jump there. Shown for YouTube and uploaded files (Drive can't report time, Facebook can't report length).
+- **Fix: YouTube's hover/paused overlay flashed during A-B loops** (title bar, dimming, "More videos"). While a loop is on, a clear layer covers the YouTube player so hovering no longer brings the overlay up; click pauses/plays, double-click is full screen, and with *Pause between repeats* it shows a black "Next repeat…" screen instead of YouTube's paused screen. Turn the loop off to use YouTube's own controls. The player also asks for `modestbranding` and no annotations. (Not verifiable in the build sandbox, which can't reach YouTube: please check it on your machine.)
+
 ### 2026-12-18: guide to force-install the extension on Windows
 
 - New **[docs/extension-windows-forceinstall.md](docs/extension-windows-forceinstall.md)**: force-installing Owntube Activity on one Windows laptop with the `ExtensionInstallForcelist` registry policy. Explains why Chrome on Windows needs Chrome Enterprise Core (or a domain) for a package from outside the Web Store, then two routes: your own `.crx` with a local `updates.xml`, or an unlisted Web Store item. Address and token from policy, checks in `chrome://policy` and `chrome://extensions`, updates, troubleshooting, extra lock-down policies and removal.
