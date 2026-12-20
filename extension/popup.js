@@ -41,3 +41,18 @@ const { overlayFrames, overlayAt } = await chrome.storage.local.get(['overlayFra
 if (!hide.checked) ov.textContent = 'Hiding is switched off.';
 else if (!overlayFrames) ov.textContent = 'Not seen yet: open a YouTube video in Owntube (reload that page) and look here again. If it stays empty, Chrome may have switched the extension off after the update: check chrome://extensions.';
 else ov.textContent = `Running: it started in ${overlayFrames} YouTube video frame${overlayFrames === 1 ? '' : 's'}, last at ${new Date(overlayAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+
+// For troubleshooting: copy the shape (tags, class names, shown/hidden, sizes; no text) of the
+// YouTube player on the current tab, so it can be pasted back to whoever maintains Owntube.
+document.getElementById('inspect').addEventListener('click', async () => {
+  const out = document.getElementById('inspect-result');
+  out.textContent = '';
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const r = await chrome.tabs.sendMessage(tab.id, { type: 'owntube-inspect' });
+    await navigator.clipboard.writeText(r.report);
+    out.textContent = `Copied (${r.report.split('\n').length} lines). Paste it into the chat.`;
+  } catch {
+    out.textContent = 'No YouTube video found on this tab. Open Owntube, play a video, then try again.';
+  }
+});

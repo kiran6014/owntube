@@ -21,3 +21,4 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .popup h1 { font-size: 1.05rem; }
 label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 12px 0 0; }
 label.check input { padding: 0; }
+.popup button.plain { padding: 6px 10px; font-size: 0.85rem; }

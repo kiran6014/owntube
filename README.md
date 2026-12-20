@@ -685,6 +685,15 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-20: extension 1.3.2: hide everything over the video, whatever YouTube calls it
+
+- The popup said *Running* but YouTube's title strip, the "Plus de vidéos" teaser, the YouTube logo, the link icon and the pause button were still on the video: the script ran, but the **class names** I had listed did not match YouTube's current embed. 1.3.2 hides by structure instead: inside the player (`.html5-video-player`) **only the video and the captions are kept**; every other box is hidden, whatever it is called. YouTube's error messages (`.ytp-error`) are kept so a "video unavailable" is still explained. The old list of known names stays as a second layer.
+- The rules now live in `extension/youtube-clean.css`, injected by Chrome itself through the manifest (`content_scripts[].css`), so YouTube's page security policy can't block them (it can block a style element added by script). The script only sets or removes `data-owntube-hide` on the page's `<html>` according to the popup checkbox.
+- **Troubleshooting button** in the popup: *Copy what the YouTube player contains* copies the shape of the player (tag and class names, shown or hidden, sizes; **no text**) so you can paste it back if something is still visible. Open the Owntube tab with the video playing, click the extension's icon, press the button.
+- The match patterns `youtube.com/embed/*` and `youtube-nocookie.com/embed/*` ignore the query string (`?enablejsapi=1&origin=…`), so the embed URLs Owntube creates are covered; the "frames" counter counts every frame the script starts in. I did not add a wider `youtube.com/*` pattern: it would ask for access to youtube.com pages you browse, without evidence that it is needed.
+- Tests: the CSS rules (all gated by the switch), the switch following the checkbox, the counter, silent frames; and the real extension in Chromium against a stand-in embed page with a strict security policy and made-up class names: unknown overlay boxes hidden, video and captions kept, popup checkbox turns it off and on.
+- Updating: `chrome://extensions` → **Reload**; then reload the Owntube tab.
+
 ### 2026-12-20: extension 1.3.1: more overlay boxes hidden, and a check that it runs
 
 - The extension's overlay hiding (1.3.0) now also covers the video title (`.ytp-title`, shown over the thumbnail when a video loads or after you press Previous/Next), the big play button, cards and suggested-action boxes, the channel watermark, end-screen tiles and `ytp-ce-*` elements, the share and watch-later buttons, and it re-adds its style if YouTube ever drops it.

@@ -1,45 +1,27 @@
 // Content script for YouTube's embedded player (the frame Owntube shows its
-// YouTube videos in). It only hides boxes YouTube draws on top of the video:
-// the title strip, the dimmed gradients, the control bar, the "More videos"
-// panel that appears on pause, end-screen cards and the centre flash. It
-// reads nothing from the page and sends nothing anywhere. Turn it off with the
-// checkbox in the extension's toolbar popup (stored as `hideOverlay`).
+// YouTube videos in). The hiding itself is youtube-clean.css (injected by
+// Chrome through the manifest); this script only switches it on or off by
+// setting data-owntube-hide="1" on <html>, according to the checkbox in the
+// extension's toolbar popup (stored as `hideOverlay`, on unless false).
+// It reads nothing from the video or the page's content and sends nothing
+// anywhere. It also answers the popup's "Copy what the player contains"
+// button with the shape of the player's HTML (tag names, class names and
+// whether each box is shown), never any text.
 (() => {
-  const STYLE_ID = 'owntube-activity-hide-overlay';
-  const CSS = `
-    .ytp-chrome-top, .ytp-chrome-bottom, .ytp-gradient-top, .ytp-gradient-bottom,
-    .ytp-pause-overlay, .ytp-pause-overlay-container, .ytp-endscreen-content, [class*="ytp-endscreen"],
-    .ytp-ce-element, [class*="ytp-ce-"], .ytp-suggested-action, .ytp-cards-teaser, .ytp-cards-button,
-    .ytp-title, .ytp-title-channel, .ytp-title-beacon, .ytp-show-cards-title, .ytp-player-content,
-    .ytp-iv-video-content, .ytp-impression-link, .ytp-watermark, .ytp-videowall-still,
-    .ytp-bezel, .ytp-bezel-text-wrapper, .ytp-large-play-button, .ytp-popup, .ytp-contextmenu,
-    .ytp-share-button, .ytp-watch-later-button, .ytp-copylink-button, .ytp-pause-overlay-controls {
-      display: none !important;
-    }
-    .html5-video-player { cursor: default !important; }
-  `;
+  const ATTR = 'data-owntube-hide';
+  const root = document.documentElement;
 
   function apply(on) {
-    const existing = document.getElementById(STYLE_ID);
-    if (on && !existing) {
-      const el = document.createElement('style');
-      el.id = STYLE_ID;
-      el.textContent = CSS;
-      (document.head || document.documentElement).append(el);
-    } else if (!on && existing) {
-      existing.remove();
-    }
+    if (on) root.setAttribute(ATTR, '1');
+    else root.removeAttribute(ATTR);
   }
-
-  // YouTube builds its player after the page loads; keep the style in place if it
-  // ever drops it (it is only ever removed by the popup switch).
-  let wanted = true;
-  new MutationObserver(() => {
-    if (wanted && !document.getElementById(STYLE_ID)) apply(true);
-  }).observe(document.documentElement, { childList: true, subtree: true });
-
-  // On by default: only an explicit false turns it off.
+  let wanted = true; // on by default: only an explicit false turns it off
   apply(true);
+  // If the page ever drops the attribute, put it back.
+  new MutationObserver(() => {
+    if (wanted && root.getAttribute(ATTR) !== '1') apply(true);
+  }).observe(root, { attributes: true, attributeFilter: [ATTR] });
+
   try {
     chrome.storage.local.get(['hideOverlay', 'overlayFrames']).then((r) => {
       wanted = r.hideOverlay !== false;
@@ -55,5 +37,29 @@
     });
   } catch {
     /* storage not available in this frame: stay on */
+  }
+
+  /** One line per element: indentation, tag.classes, whether it is shown, and its size. No text. */
+  function describe(el, depth, lines) {
+    if (lines.length > 250 || depth > 3) return;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const cls = String(el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).join('.');
+    lines.push(`${'  '.repeat(depth)}${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${cls ? `.${cls}` : ''} [${cs.display === 'none' ? 'hidden' : 'shown'}] ${Math.round(r.width)}x${Math.round(r.height)}`);
+    for (const child of el.children) describe(child, depth + 1, lines);
+  }
+
+  try {
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (msg?.type !== 'owntube-inspect') return false;
+      const player = document.querySelector('.html5-video-player') || document.getElementById('movie_player');
+      if (!player) return false; // not the player's frame: stay silent so that frame can answer
+      const lines = [`frame: ${location.origin}${location.pathname.replace(/\/embed\/[^/]+/, '/embed/…')}`, `hiding: ${root.getAttribute(ATTR) === '1' ? 'on' : 'off'}`];
+      describe(player, 0, lines);
+      sendResponse({ report: lines.join('\n') });
+      return false;
+    });
+  } catch {
+    /* no messaging in this frame */
   }
 })();
