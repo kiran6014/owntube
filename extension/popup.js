@@ -34,3 +34,10 @@ for (const [domain, s] of rows) {
 const hide = document.getElementById('hide');
 hide.checked = (await chrome.storage.local.get('hideOverlay')).hideOverlay !== false;
 hide.addEventListener('change', () => chrome.storage.local.set({ hideOverlay: hide.checked }));
+
+// Proof that the content script runs: it counts every YouTube video frame it starts in.
+const ov = document.getElementById('overlay-state');
+const { overlayFrames, overlayAt } = await chrome.storage.local.get(['overlayFrames', 'overlayAt']);
+if (!hide.checked) ov.textContent = 'Hiding is switched off.';
+else if (!overlayFrames) ov.textContent = 'Not seen yet: open a YouTube video in Owntube (reload that page) and look here again. If it stays empty, Chrome may have switched the extension off after the update: check chrome://extensions.';
+else ov.textContent = `Running: it started in ${overlayFrames} YouTube video frame${overlayFrames === 1 ? '' : 's'}, last at ${new Date(overlayAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;

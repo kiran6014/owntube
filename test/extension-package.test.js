@@ -16,7 +16,7 @@ test('extension ID from the private key: 32 letters a–p, same key same ID', ()
 });
 
 test('update manifest names the ID, version and package', () => {
-  const xml = updateManifest('a'.repeat(32), '1.3.0', 'file:///C:/OwntubeExtension/owntube-activity.crx');
+  const xml = updateManifest('a'.repeat(32), '1.3.1', 'file:///C:/OwntubeExtension/owntube-activity.crx');
   assert.match(xml, /<app appid='a{32}'>/);
-  assert.match(xml, /codebase='file:\/\/\/C:\/OwntubeExtension\/owntube-activity.crx' version='1.3.0'/);
+  assert.match(xml, /codebase='file:\/\/\/C:\/OwntubeExtension\/owntube-activity.crx' version='1.3.1'/);
 });
