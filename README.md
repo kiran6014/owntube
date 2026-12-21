@@ -428,7 +428,7 @@ These loops are marked as *auto* loops, like the ones from ⚡ Auto loops: **�
 
 ### Saved loops
 
-Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep the current loop. The toolbar buttons are icons; hover one to see its name. The list shows the newest loop at the bottom; **⇣ / ⇡** puts the newest at the top instead. Loop numbers always follow the video's time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
+Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep the current loop. The toolbar buttons are icons; hover one to see its name. The list follows the video's time order, so a loop you add lands where it belongs; the order button (**⏱ / ⇣ / ⇡**) switches to newest-added at the bottom or at the top. Loop numbers always follow the video's time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
 
 - Click a saved loop to play it with your repeat and pause settings. `⏮`/`⏭` (or `,`/`.`) go to the previous/next saved loop.
 - **✎** renames a loop or adjusts its times (for example `1:23.4`). **✕** deletes it.
@@ -753,6 +753,10 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: saved loops sort by video time again
+
+- New loops you add by hand were listed at the bottom (the "newest at the bottom" sort). The default is now **video time order (⏱)**; the order button cycles time, newest at the bottom, newest at the top. Anyone who had picked ⇡ keeps it; everyone else gets time order.
 
 ### 2026-12-21: loops verified mark and library filter
 
