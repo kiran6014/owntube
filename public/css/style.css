@@ -160,6 +160,7 @@ select.chip { padding-right: 26px; }
   position: absolute; right: 6px; top: 6px; background: var(--accent-2); color: #111;
   font-size: 0.72rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; line-height: 1.4; white-space: nowrap;
 }
+.loops-badge.verified { background: #4caf7a; }
 .card-body { display: flex; gap: 6px; align-items: flex-start; }
 .card-text { flex: 1; min-width: 0; }
 .card-title {

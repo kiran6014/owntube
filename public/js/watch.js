@@ -391,6 +391,26 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   setSort(newestTop);
   const loopsList = h('ol', { class: 'loops' });
   const loopCount = h('span', { class: 'muted' });
+  // ✓ = "I checked these loops by hand". Shows in the library and can be filtered there.
+  const verifyBtn = h('button', { class: 'btn small icon', type: 'button', onclick: async () => {
+    try {
+      const { video: v } = await api.setLoopsVerified(video.id, !video.loopsVerified);
+      // The page may hold an older copy than the library list (it is replaced on refresh): set both.
+      for (const x of new Set([video, videoById(video.id)])) if (x) { if (v.loopsVerified) x.loopsVerified = v.loopsVerified; else delete x.loopsVerified; }
+      paintVerify();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  } }, '✓');
+  function paintVerify() {
+    const on = !!video.loopsVerified;
+    verifyBtn.setAttribute('aria-pressed', String(on));
+    verifyBtn.classList.toggle('primary', on);
+    const t = on ? 'Loops verified. Click to mark them as not checked.' : 'Mark these loops as verified (you checked them)';
+    verifyBtn.title = t;
+    verifyBtn.setAttribute('aria-label', t);
+  }
+  paintVerify();
   const savedLoopsSection = h(
     'div',
     { class: 'saved-loops' },
@@ -406,6 +426,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
         video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
+        verifyBtn,
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
       ),
     ),

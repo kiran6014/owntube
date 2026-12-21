@@ -193,6 +193,26 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   assert.ok(Math.max(...tops390) - Math.min(...tops390) < 10, `one line on a phone (${tops390})`);
   if (shots) await page.screenshot({ path: path.join(shots, 'watch-390.png'), fullPage: true });
 
+  // ---- loops verified: one click on the watch page, shown and filterable in the library ----
+  await page.click('.saved-loops-actions button[aria-label^="Mark these loops"]');
+  await page.waitForSelector('.saved-loops-actions button[aria-pressed="true"]');
+  await page.goto(`${base}/#/library`);
+  await page.waitForSelector('.card');
+  assert.match(await page.$eval('.card:has(a[aria-label="Play Une leçon de français"]) .loops-badge', (e) => e.textContent), /^🔁 \d+ ✓$/);
+  const others = await add('cdefghijklm', 'Pas vérifiée');
+  await post(`/api/videos/${others.id}/loops`, { a: 1, b: 4, label: 'x' });
+  await page.reload();
+  await page.waitForSelector('.card');
+  const shown = async (v) => {
+    await page.selectOption('select[aria-label="Filter by loop status"]', v);
+    return (await page.$$eval('.card-title', (e) => e.map((x) => x.textContent))).sort();
+  };
+  assert.deepEqual(await shown('verified'), ['Une leçon de français']);
+  assert.deepEqual(await shown('check'), ['Pas vérifiée']);
+  assert.deepEqual(await shown('none'), ['Sans boucles']);
+  assert.equal((await shown('all')).length, 3);
+  if (shots) await page.screenshot({ path: path.join(shots, 'verified-filter.png'), clip: { x: 0, y: 0, width: 1400, height: 400 } });
+
   assert.deepEqual(errors, [], 'no page errors');
   await browser.close();
   server.close();

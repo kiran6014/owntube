@@ -467,6 +467,8 @@ Only the videos you choose are run, and only YouTube videos of the parent's libr
 
 **A stretch with no captions.** Sometimes YouTube writes no captions for a minute or two inside the chapter. The 60-second guard then skips the video and says "A loop would be 121 s long". In the loop helper, tick *Save loops around missing captions* (off by default, per run): the loops before and after the hole are saved, the hole stays uncovered, and the report lists it (for example 7:47–9:34) so you can fill it by hand with tap-to-mark or ✎.
 
+**Marking loops as verified.** After you have checked (and fixed) a video's loops, press **✓** in the *Saved loops* toolbar on the watch page, or use **⋮ › ✓ Loops: mark as verified** on its library card. The thumbnail badge then shows 🔁 12 ✓ in green. On the Library page the *loop status* menu filters by **✓ Loops verified**, **🔁 Loops to check** (has loops, not verified yet) and **No loops**. Verifying is only a mark you set: editing loops later does not remove it, and the auto loops run never sets or clears it.
+
 Captions often come a little early or late. **Settings › Auto loops from YouTube captions** has *Move every loop boundary by (seconds)* for new loops (default 0); for loops already made, use **⇆ Shift loops** under Saved loops on a video.
 
 **Videos with no French captions.** Some of these videos have only an English (auto-generated) caption track, because YouTube heard the whole video as English: the track then holds the French lines, as YouTube spelled them, and the English translation, mixed. Owntube uses that track when there is no French one, tells French and English lines apart by their words, and makes one loop per **French line plus its English line**, ending at the end of the English line (or where the next French line starts, if that is earlier, because YouTube keeps a caption on screen after the voice has stopped). Where YouTube didn't catch the French lines at all (often in the second half of such videos), the loop runs from the end of the English line before to the end of this one, so the spoken French is inside it. The chapter's intro (“Now, let's listen to the story with translation…”) is skipped; if a chapter has no such intro, its first loop starts at its first caption line. Many such videos have **only English lines** in the track (no French at all): then each loop runs from the end of the English line before to the end of this English line, so the spoken French is inside it. A video with fewer than 3 English lines in the chapter is shown as a problem and nothing is saved. The report says *from the English captions* for these videos; always do a dry run first.
@@ -751,6 +753,10 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: loops verified mark and library filter
+
+- ✓ button on the watch page (and a card menu item) marks a video's loops as checked by hand; the thumbnail badge turns green with ✓. New *loop status* filter on the Library: verified / to check / no loops. The mark is kept in export and import.
 
 ### 2026-12-21: loop helper retries slow captions
 

@@ -71,7 +71,10 @@ export function thumbnail(video, { badge = true, tag = 'div', ...props } = {}) {
   if (video.duration) wrap.append(h('span', { class: 'duration' }, formatTime(video.duration)));
   // Marks videos that have saved loops, so they stand out from plain playlist videos.
   const loops = video.loops?.length || 0;
-  if (loops) wrap.append(h('span', { class: 'loops-badge', title: `${loops} saved loop${loops > 1 ? 's' : ''}` }, `🔁 ${loops}`));
+  if (loops) {
+    const ok = !!video.loopsVerified;
+    wrap.append(h('span', { class: `loops-badge${ok ? ' verified' : ''}`, title: `${loops} saved loop${loops > 1 ? 's' : ''}${ok ? ', checked by you' : ', not checked yet'}` }, `🔁 ${loops}${ok ? ' ✓' : ''}`));
+  }
   return wrap;
 }
 

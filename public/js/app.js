@@ -23,7 +23,9 @@ const view = h('div', { class: 'page-host' });
 main.append(watchHost, view);
 const searchInput = document.getElementById('search');
 let watching = null; // { key, videoId, listId, destroy, background, foreground, isBackground }
-let filters = { source: 'all', language: prefs.get('languageFilter', 'all') };
+let filters = { source: 'all', language: prefs.get('languageFilter', 'all'), loops: prefs.get('loopsFilter', 'all') };
+/** Loop status of a video: 'verified', 'check' (has loops, not checked yet) or 'none'. */
+const loopStatus = (v) => (!v.loops?.length ? 'none' : v.loopsVerified ? 'verified' : 'check');
 
 // ---------- routing ----------
 function parseRoute() {
@@ -302,7 +304,7 @@ function renderLibrary() {
   const langs = languages();
   if (filters.language !== 'all' && !langs.includes(filters.language)) filters.language = 'all';
   const videos = state.videos.filter(
-    (v) => (filters.source === 'all' || v.source === filters.source) && (filters.language === 'all' || v.language === filters.language) && matchesSearch(v, q),
+    (v) => (filters.source === 'all' || v.source === filters.source) && (filters.language === 'all' || v.language === filters.language) && (filters.loops === 'all' || loopStatus(v) === filters.loops) && matchesSearch(v, q),
   );
 
   const chip = (value, label) =>
@@ -313,6 +315,11 @@ function renderLibrary() {
     { class: 'page-header' },
     h('h1', {}, viewingChild() ? `${state.actor.name}’s library` : 'Library'),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by source' }, chip('all', 'All'), chip('youtube', 'YouTube'), chip('drive', 'Google Drive'), chip('facebook', 'Facebook'), chip('upload', 'Uploaded')),
+    h(
+      'select',
+      { class: 'chip', 'aria-label': 'Filter by loop status', onchange: (e) => { filters.loops = e.target.value; prefs.set('loopsFilter', filters.loops); renderLibrary(); } },
+      [['all', 'All loop states'], ['verified', '✓ Loops verified'], ['check', '🔁 Loops to check'], ['none', 'No loops']].map(([v, l]) => h('option', { value: v, selected: v === filters.loops }, l)),
+    ),
     langs.length
       ? h(
           'select',
@@ -397,10 +404,21 @@ function videoMenu(v) {
     item('▶ Play', () => (location.hash = `#/watch/${v.id}`)),
     item('＋ Add to playlist…', () => addToPlaylistDialog([v.id])),
     item('✎ Rename', () => editVideo(v)),
+    v.loops?.length ? item(v.loopsVerified ? '↩ Loops: mark as not checked' : '✓ Loops: mark as verified', () => toggleVerified(v)) : null,
     v.url ? item(`↗ ${OPEN_LABEL[v.source]}`, () => window.open(v.url, '_blank', 'noopener')) : null,
     item('🗑 Delete', () => deleteVideo(v)),
   );
   return h('div', { class: 'menu' }, btn, list);
+}
+
+async function toggleVerified(v) {
+  try {
+    await api.setLoopsVerified(v.id, !v.loopsVerified);
+    await refresh();
+    toast(v.loopsVerified ? 'Marked as not checked.' : 'Loops marked as verified.');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 function editVideo(v) {

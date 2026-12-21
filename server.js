@@ -720,6 +720,11 @@ export async function createApp(options = {}) {
           v.title = t;
         }
         if (req.body.language !== undefined) v.language = cleanLang(req.body.language);
+        // "Loops verified": the person checked this video's saved loops by hand.
+        if (req.body.loopsVerified !== undefined) {
+          if (req.body.loopsVerified === true) v.loopsVerified = new Date().toISOString();
+          else delete v.loopsVerified;
+        }
         return v;
       });
       // A fun-time video stays locked for the child after renaming it.
