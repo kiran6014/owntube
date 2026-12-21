@@ -66,12 +66,20 @@ function askYouTube(video, languages) {
 // ---------- page ----------
 let overview = null;
 let videos = [];
+let playlists = [];
 let loadError = null;
+// Your choice survives the page redrawing (when the YouTube tab connects, a run ends…).
+const chosen = new Set();
+let listFilter = ''; // '' = all playlists, '-' = in no playlist, or a playlist id
+let onlyNew = true;
 
 async function load() {
   try {
-    [overview, { videos }] = await Promise.all([call('GET', '/api/admin/auto-loops'), call('GET', '/api/library')]);
-    videos = videos.filter((v) => v.source === 'youtube');
+    let lib;
+    [overview, lib] = await Promise.all([call('GET', '/api/admin/auto-loops'), call('GET', '/api/library')]);
+    videos = lib.videos.filter((v) => v.source === 'youtube');
+    playlists = lib.playlists || [];
+    for (const id of [...chosen]) if (!videos.some((v) => v.id === id && !(v.loops || []).length)) chosen.delete(id);
     loadError = null;
   } catch (err) {
     loadError = err;
@@ -98,29 +106,72 @@ function connectPanel() {
 }
 
 let form = null;
+function shownVideos() {
+  const inList = new Set(playlists.flatMap((p) => p.videoIds || []));
+  const pl = playlists.find((p) => p.id === listFilter);
+  return videos.filter((v) => {
+    if (listFilter === '-' ? inList.has(v.id) : pl ? !(pl.videoIds || []).includes(v.id) : false) return false;
+    return !onlyNew || !(v.loops || []).length;
+  });
+}
+
 function controls() {
-  const waiting = overview.waiting;
-  const all = h('input', { type: 'radio', name: 'which', value: 'all', checked: true });
-  const one = h('input', { type: 'radio', name: 'which', value: 'one' });
-  const pick = h(
-    'select',
-    { 'aria-label': 'Video', onchange: () => (one.checked = true) },
-    videos.map((v) => h('option', { value: v.id }, `${v.title}${(v.loops || []).length ? ` (has ${v.loops.length} loops)` : ''}`)),
-  );
+  const report = new Map(overview.report.map((r) => [r.videoId, r]));
   const dry = h('input', { type: 'checkbox', checked: !overview.runs.length });
-  const skipped = h('input', { type: 'checkbox' });
   const start = h('button', { class: 'btn primary', type: 'submit', disabled: !connected || running }, running ? 'Running…' : 'Start');
   const stop = h('button', { class: 'btn', type: 'button', hidden: !running, onclick: () => (stopAsked = true) }, 'Stop after this video');
-  form = { all, one, pick, dry, skipped, start, stop };
+  const count = h('span', { class: 'muted' });
+  const list = h('ul', { class: 'pick-list' });
+  const sync = () => {
+    count.textContent = `${chosen.size} video(s) chosen`;
+    start.textContent = running ? 'Running…' : chosen.size ? `Start (${chosen.size})` : 'Start';
+    start.disabled = !connected || running || !chosen.size;
+  };
+  const draw = () => {
+    const shown = shownVideos();
+    list.replaceChildren(
+      ...shown.map((v) => {
+        const has = (v.loops || []).length;
+        const r = report.get(v.id);
+        const box = h('input', { type: 'checkbox', checked: chosen.has(v.id), disabled: Boolean(has) && !dry.checked });
+        box.addEventListener('change', () => {
+          if (box.checked) chosen.add(v.id);
+          else chosen.delete(v.id);
+          sync();
+        });
+        const note = has ? `has ${has} loops` : r?.status === 'skipped' ? `skipped before: ${r.reason}` : r?.status === 'failed' ? `problem before: ${r.reason}` : '';
+        return h('li', {}, h('label', { class: 'switch' }, box, h('span', {}, v.title, note ? h('span', { class: 'muted' }, ` · ${note}`) : null)));
+      }),
+    );
+    if (!shown.length) list.append(h('li', { class: 'muted' }, 'No videos here.'));
+  };
+  const setAll = (on) => {
+    for (const v of shownVideos()) if (!(v.loops || []).length) (on ? chosen.add(v.id) : chosen.delete(v.id));
+    draw();
+    sync();
+  };
+  const pick = h(
+    'select',
+    { 'aria-label': 'Playlist', onchange: () => ((listFilter = pick.value), draw()) },
+    h('option', { value: '' }, `All videos (${videos.length})`),
+    playlists.map((p) => h('option', { value: p.id, selected: listFilter === p.id }, `Playlist: ${p.name || p.title || 'Untitled'}`)),
+    h('option', { value: '-', selected: listFilter === '-' }, 'Not in any playlist'),
+  );
+  pick.value = listFilter;
+  const newOnly = h('input', { type: 'checkbox', checked: onlyNew, onchange: () => ((onlyNew = newOnly.checked), draw()) });
+  dry.addEventListener('change', draw);
+  form = { dry, chosen };
+  draw();
+  sync();
   return h(
     'form',
     { class: 'panel', onsubmit: (e) => (e.preventDefault(), runIt()) },
     h('h2', {}, 'Make loops'),
-    h('p', { class: 'muted' }, `Uses the chapter whose title contains “${overview.settings.chapterMatch.join('” or “')}”, one loop per caption line (${overview.settings.languages.join(', ')} captions). Videos that already have loops are never changed.`),
-    h('label', { class: 'switch' }, all, h('span', {}, `All waiting YouTube videos (${waiting})`)),
-    h('label', { class: 'switch' }, one, h('span', {}, 'One video: '), pick),
+    h('p', { class: 'muted' }, `Choose the videos. Each needs a description with chapters; the chapter whose title contains “${overview.settings.chapterMatch.join('” or “')}” is used, one loop per caption line (${overview.settings.languages.join(', ')} captions). Videos that already have loops are never changed.`),
+    h('div', { class: 'controls' }, pick, h('label', { class: 'switch' }, newOnly, h('span', {}, 'Only videos without loops'))),
+    h('div', { class: 'controls' }, h('button', { class: 'btn small', type: 'button', onclick: () => setAll(true) }, 'Choose all shown'), h('button', { class: 'btn small', type: 'button', onclick: () => setAll(false) }, 'Clear'), count),
+    list,
     h('label', { class: 'switch' }, dry, h('span', {}, h('b', {}, 'Dry run'), ': show the loops, save nothing')),
-    h('label', { class: 'switch' }, skipped, h('span', {}, `Also try videos skipped before (${overview.waitingWithSkipped - waiting})`)),
     h('div', { class: 'controls' }, start, stop),
   );
 }
@@ -165,7 +216,7 @@ async function runIt() {
     summary.textContent = 'This window is no longer connected to a YouTube tab. Open a video on youtube.com, click the “Owntube loops” bookmark there again, then press Start.';
     return;
   }
-  const body = { dry: f.dry.checked, includeSkipped: f.skipped.checked, ...(f.one.checked ? { videoId: f.pick.value } : {}) };
+  const body = { dry: f.dry.checked, videoIds: [...chosen] };
   let run;
   try {
     run = await call('POST', '/api/admin/auto-loops/runs', body);

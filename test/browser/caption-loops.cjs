@@ -55,6 +55,11 @@ window.__muted = () => muted;
   const mine = (await post('/api/videos/youtube', { url: 'https://www.youtube.com/watch?v=ddddddddddd', title: 'My own loops' })).video;
   await post(`/api/videos/${mine.id}/loops`, { a: 3, b: 7, label: 'mine' });
 
+  // The three story videos are in a playlist; the one with your own loops and one more are not.
+  const pl = (await post('/api/playlists', { name: 'French stories' })).playlist;
+  await post(`/api/playlists/${pl.id}/videos`, { videoIds: Object.values(ids) });
+  const outside = (await post('/api/videos/youtube', { url: 'https://www.youtube.com/watch?v=eeeeeeeeeee', title: 'Outside the playlist' })).video;
+
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
   const [name, value] = cookie.split('=');
@@ -83,7 +88,7 @@ window.__muted = () => muted;
   await page.waitForSelector('#caption-loops .bookmarklet');
   const href = await page.getAttribute('#caption-loops .bookmarklet', 'href');
   assert.match(href, /^javascript:/);
-  assert.match(await page.textContent('#caption-loops'), /3 YouTube video\(s\) waiting/);
+  assert.match(await page.textContent('#caption-loops'), /4 YouTube video\(s\) waiting/);
   if (shots) await page.locator('#caption-loops').screenshot({ path: path.join(shots, 'settings-panel.png') });
 
   // On "YouTube": click the bookmark.
@@ -97,9 +102,19 @@ window.__muted = () => muted;
   await helper.waitForSelector('text=Connected to your YouTube tab');
   assert.match(await yt.textContent('body'), /Owntube loop helper: connected/);
 
+  // Nothing is chosen at first: Start is off. Choose by playlist.
+  assert.equal(await helper.isDisabled('button:has-text("Start")'), true);
+  await helper.selectOption('select[aria-label="Playlist"]', { label: 'Playlist: French stories' });
+  const rows = await helper.textContent('.pick-list');
+  assert.match(rows, /Driving story/);
+  assert.doesNotMatch(rows, /Outside the playlist/);
+  assert.doesNotMatch(rows, /My own loops/);
+  await helper.click('button:has-text("Choose all shown")');
+  assert.match(await helper.textContent('body'), /3 video\(s\) chosen/);
+  if (shots) await helper.screenshot({ path: path.join(shots, 'helper-choose.png'), fullPage: true });
   // Dry run (ticked by default before the first run).
   assert.equal(await helper.isChecked('text=Dry run'), true);
-  await helper.click('button:has-text("Start")');
+  await helper.click('button:has-text("Start (3)")');
   await helper.waitForSelector('text=Dry run finished', { timeout: 30000 });
   const dryText = await helper.textContent('.runlist');
   assert.match(dryText, /Driving story.*43 loops \(3:33–11:33\), not saved/s);
@@ -115,7 +130,7 @@ window.__muted = () => muted;
 
   // Real run.
   await helper.uncheck('text=Dry run');
-  await helper.click('button:has-text("Start")');
+  await helper.click('button:has-text("Start (3)")');
   await helper.waitForSelector('text=/Finished: 1 video/', { timeout: 30000 });
   const runText = await helper.textContent('.runlist');
   assert.match(runText, /Driving story.*43 loops saved/s);
@@ -137,6 +152,7 @@ window.__muted = () => muted;
   await page.waitForSelector('#caption-loops details');
   await page.click('#caption-loops summary');
   const panel = await page.textContent('#caption-loops');
+  assert.ok(!/Outside the playlist/.test(panel), 'a video outside the chosen playlist was not run');
   assert.match(panel, /✅ loops saved.*Driving story.*43 loops, 3:33–11:33/s);
   assert.match(panel, /⏭ skipped.*No chapters/s);
   assert.match(panel, /⚠️ problem.*English only/s);
@@ -144,7 +160,7 @@ window.__muted = () => muted;
 
   // The YouTube tab is closed: Start says so and starts nothing (no backup).
   await yt.close();
-  await helper.click('button:has-text("Start")');
+  await helper.click('button:has-text("Start (")');
   await helper.waitForSelector('text=/no longer connected to a YouTube tab/');
   assert.equal((await fs.readdir(path.join(dataDir, 'backups', 'auto-loops'))).length, 1);
 
