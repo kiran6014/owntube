@@ -196,9 +196,9 @@ function resultRow(video, r) {
   const icon = { done: '✅', preview: '👀', skipped: '⏭', failed: '⚠️' }[r.status] || '•';
   const what =
     r.status === 'done'
-      ? `${r.loops} loops saved (${clock(r.chapter.start)}–${clock(r.chapter.end)})`
+      ? `${r.loops} loops saved (${clock(r.chapter.start)}–${clock(r.chapter.end)})${r.mode === 'english-track' ? ', from the English captions' : ''}`
       : r.status === 'preview'
-        ? `${r.loops} loops (${clock(r.chapter.start)}–${clock(r.chapter.end)}), not saved`
+        ? `${r.loops} loops (${clock(r.chapter.start)}–${clock(r.chapter.end)})${r.mode === 'english-track' ? ', from the English captions' : ''}, not saved`
         : r.reason;
   const list = r.preview?.length
     ? h('details', {}, h('summary', {}, `Show the ${r.preview.length} loops`), h('ol', { class: 'preview' }, r.preview.map((l) => h('li', {}, h('b', {}, `${clock(l.a)}–${clock(l.b)}`), l.label))))
@@ -241,7 +241,8 @@ async function runIt() {
     const row = h('li', {}, `⏳ ${v.title}`);
     results.append(row);
     row.scrollIntoView({ block: 'nearest' });
-    const got = await askYouTube(v, run.settings.languages);
+    // French first; videos with only an English track (YouTube heard English) are then paired by lib/autoloops.js.
+    const got = await askYouTube(v, [...new Set([...run.settings.languages, 'en'])]);
     silent = got.noAnswer ? silent + 1 : 0;
     if (silent >= 2) {
       // Reloaded or moved to another page: the bookmark's part is gone. Don't wait a minute per video.

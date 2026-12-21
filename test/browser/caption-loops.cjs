@@ -118,7 +118,7 @@ window.__muted = () => muted;
   await helper.waitForSelector('text=Dry run finished', { timeout: 30000 });
   const dryText = await helper.textContent('.runlist');
   assert.match(dryText, /Driving story.*43 loops \(3:33–11:33\), not saved/s);
-  assert.match(dryText, /English only.*no fr captions/s);
+  assert.match(dryText, /English only.*No captions came from YouTube/s);
   assert.match(dryText, /No chapters.*no chapter list/s);
   await helper.click('text=Show the 43 loops');
   assert.match(await helper.textContent('.preview'), /3:39–3:53/);
