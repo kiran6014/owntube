@@ -377,18 +377,21 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       : 'Continue mode: each loop starts where the one before ends (moving a B moves the next loop’s A). Click to turn on.';
   }
   setChain(chain);
-  // The list's order: newest at the bottom (default) or at the top. The numbers stay in time order.
-  let newestTop = prefs.get('loopSort', 'bottom') === 'top';
-  const sortBtn = h('button', { class: 'btn small icon', type: 'button', onclick: () => { setSort(!newestTop); renderLoops(); } });
-  function setSort(top) {
-    newestTop = top;
-    prefs.set('loopSort', top ? 'top' : 'bottom');
-    sortBtn.textContent = top ? '⇡' : '⇣';
-    sortBtn.setAttribute('aria-pressed', String(top));
-    sortBtn.setAttribute('aria-label', top ? 'Newest loops at the top: show newest at the bottom' : 'Newest loops at the bottom: show newest at the top');
-    sortBtn.title = top ? 'Newest at the top. Click for newest at the bottom.' : 'Newest at the bottom. Click for newest at the top.';
+  // The list's order: by video time (default), or by when each loop was made, newest at the bottom or the top.
+  // The numbers always follow the video's time order.
+  const SORTS = ['time', 'bottom', 'top'];
+  const SORT_LABEL = { time: ['⏱', 'In video time order (loops you add land where they belong)'], bottom: ['⇣', 'Newest added at the bottom'], top: ['⇡', 'Newest added at the top'] };
+  let sortMode = SORTS.includes(prefs.get('loopSort', 'time')) ? prefs.get('loopSort', 'time') : 'time';
+  const sortBtn = h('button', { class: 'btn small icon', type: 'button', onclick: () => { setSort(SORTS[(SORTS.indexOf(sortMode) + 1) % SORTS.length]); renderLoops(); } });
+  function setSort(mode) {
+    sortMode = mode;
+    prefs.set('loopSort', mode);
+    const next = SORT_LABEL[SORTS[(SORTS.indexOf(mode) + 1) % SORTS.length]][1];
+    sortBtn.textContent = SORT_LABEL[mode][0];
+    sortBtn.title = `${SORT_LABEL[mode][1]}. Click for: ${next.toLowerCase()}.`;
+    sortBtn.setAttribute('aria-label', `Loop order: ${SORT_LABEL[mode][1]}. Click to change.`);
   }
-  setSort(newestTop);
+  setSort(sortMode);
   const loopsList = h('ol', { class: 'loops' });
   const loopCount = h('span', { class: 'muted' });
   // ✓ = "I checked these loops by hand". Shows in the library and can be filtered there.
@@ -906,8 +909,9 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const created = (l) => String(l.createdAt || '');
   function displayOrder() {
     const items = video.loops.map((l, i) => [l, i]);
+    if (sortMode === 'time') return items;
     items.sort(([x, i], [y, j]) => (created(x) < created(y) ? -1 : created(x) > created(y) ? 1 : i - j));
-    return newestTop ? items.reverse() : items;
+    return sortMode === 'top' ? items.reverse() : items;
   }
   function renderLoops() {
     renderLoopBar();
