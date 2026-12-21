@@ -334,6 +334,19 @@ test('shift: moves loops later or earlier, own loops only when asked', async () 
   for (const seconds of [0, 6, 'x']) assert.equal((await call('POST', `/api/videos/${v.id}/loops/shift`, { seconds })).status, 400);
 });
 
+test('loops verified: mark, unmark and survive export/import', async () => {
+  const v = await add('jjjjjjjjjjj', 'Verify me');
+  assert.equal(v.loopsVerified, undefined);
+  let r = (await call('PATCH', `/api/videos/${v.id}`, { loopsVerified: true })).data.video;
+  assert.match(r.loopsVerified, /^\d{4}-/);
+  const lib = (await call('GET', '/api/library')).data;
+  assert.ok(lib.videos.find((x) => x.id === v.id).loopsVerified);
+  const out = (await call('GET', '/api/export')).data;
+  assert.ok(out.videos.find((x) => x.id === v.id).loopsVerified);
+  r = (await call('PATCH', `/api/videos/${v.id}`, { loopsVerified: false })).data.video;
+  assert.equal(r.loopsVerified, undefined);
+});
+
 test('the shift setting moves every new loop', () => {
   const day = JSON.parse(readFileSync(new URL('./fixtures/perfect-day.json', import.meta.url), 'utf8'));
   const plain = planVideo(day);
