@@ -1,0 +1,382 @@
+{
+ "note": "YouTube json3 auto captions (newer style, with capitals and two pieces per screen) of chapter 2 of an A1-A2 French story video, read in the browser on 2026-12-21. Text shortened.",
+ "description": "00:00 Listen and learn French with Subtitles\n03:25 Listen and practice French with English Translation\n12:00 Listen French story for beginners faster\n15:14 Learn French vocabulary and answer questions",
+ "duration": 1107,
+ "cues": [
+  {
+   "a": 197.56,
+   "b": 202.68,
+   "text": "C'est ma vraie …"
+  },
+  {
+   "a": 200.04,
+   "b": 205.68,
+   "text": "mais bon peut-être …"
+  },
+  {
+   "a": 202.68,
+   "b": 205.68,
+   "text": "meilleur."
+  },
+  {
+   "a": 212.84,
+   "b": 216.439,
+   "text": "Ma journée parfaite."
+  },
+  {
+   "a": 219.239,
+   "b": 222.799,
+   "text": "Je m'appelle Liam."
+  },
+  {
+   "a": 225.239,
+   "b": 229,
+   "text": "J'ai 24 ans."
+  },
+  {
+   "a": 232.28,
+   "b": 238.36,
+   "text": "Aujourd'hui, je veux …"
+  },
+  {
+   "a": 234.92,
+   "b": 238.36,
+   "text": "journée parfaite."
+  },
+  {
+   "a": 247.84,
+   "b": 252.079,
+   "text": "Je me réveille …"
+  },
+  {
+   "a": 256.6,
+   "b": 260.56,
+   "text": "Je me sens …"
+  },
+  {
+   "a": 265.16,
+   "b": 269.72,
+   "text": "Je prends une …"
+  },
+  {
+   "a": 274.199,
+   "b": 279.199,
+   "text": "Puis je prépare …"
+  },
+  {
+   "a": 284.08,
+   "b": 289.199,
+   "text": "Je mange des …"
+  },
+  {
+   "a": 293.88,
+   "b": 298.56,
+   "text": "et bois du …"
+  },
+  {
+   "a": 303.52,
+   "b": 306.52,
+   "text": "Délicieux."
+  },
+  {
+   "a": 308.28,
+   "b": 313.72,
+   "text": "Après le petit …"
+  },
+  {
+   "a": 319.88,
+   "b": 323.72,
+   "text": "Le temps est …"
+  },
+  {
+   "a": 327.28,
+   "b": 332.36,
+   "text": "Je monte mon …"
+  },
+  {
+   "a": 337.6,
+   "b": 344.199,
+   "text": "J'écoute de la …"
+  },
+  {
+   "a": 340.88,
+   "b": 344.199,
+   "text": "l'air frais."
+  },
+  {
+   "a": 352.8,
+   "b": 359.56,
+   "text": "Plus tard, je …"
+  },
+  {
+   "a": 356.12,
+   "b": 359.56,
+   "text": "dans le parc."
+  },
+  {
+   "a": 365.6,
+   "b": 371.8,
+   "text": "relax parch."
+  },
+  {
+   "a": 367.8,
+   "b": 371.8,
+   "text": "Je lis un …"
+  },
+  {
+   "a": 372.08,
+   "b": 375.08,
+   "text": "L'après-midi,"
+  },
+  {
+   "a": 380.039,
+   "b": 384.52,
+   "text": "je prends ma …"
+  },
+  {
+   "a": 388.599,
+   "b": 392.599,
+   "text": "et je vais …"
+  },
+  {
+   "a": 395.72,
+   "b": 399.88,
+   "text": "Mon ami Jack …"
+  },
+  {
+   "a": 401.8,
+   "b": 409.84,
+   "text": "Ja."
+  },
+  {
+   "a": 404.44,
+   "b": 409.84,
+   "text": "Nous jouons au …"
+  },
+  {
+   "a": 415.919,
+   "b": 419.599,
+   "text": "Nous courons beaucoup"
+  },
+  {
+   "a": 421.759,
+   "b": 426.479,
+   "text": "et frappons la …"
+  },
+  {
+   "a": 431.319,
+   "b": 434.84,
+   "text": "C'est très amusant."
+  },
+  {
+   "a": 438.08,
+   "b": 444.08,
+   "text": "Après le match, …"
+  },
+  {
+   "a": 440.759,
+   "b": 444.08,
+   "text": "petit café."
+  },
+  {
+   "a": 451.879,
+   "b": 457.4,
+   "text": "Nous déjeunons et …"
+  },
+  {
+   "a": 460.28,
+   "b": 468.56,
+   "text": "lunch about life."
+  },
+  {
+   "a": 463.599,
+   "b": 468.56,
+   "text": "Ensuite, je rentre …"
+  },
+  {
+   "a": 472.52,
+   "b": 479.159,
+   "text": "Je prépare le …"
+  },
+  {
+   "a": 476.159,
+   "b": 479.159,
+   "text": "légumes."
+  },
+  {
+   "a": 487.639,
+   "b": 492.039,
+   "text": "Je mets de …"
+  },
+  {
+   "a": 495.84,
+   "b": 499.96,
+   "text": "et j'apprécie cuisiner."
+  },
+  {
+   "a": 503.44,
+   "b": 508.68,
+   "text": "Le soir, je …"
+  },
+  {
+   "a": 517.36,
+   "b": 520.959,
+   "text": "Je mets mes …"
+  },
+  {
+   "a": 525.32,
+   "b": 531.72,
+   "text": "je joue à …"
+  },
+  {
+   "a": 529.08,
+   "b": 531.72,
+   "text": "amis."
+  },
+  {
+   "a": 539.839,
+   "b": 543,
+   "text": "Nous ri."
+  },
+  {
+   "a": 546.399,
+   "b": 550.56,
+   "text": "C'est ma journée …"
+  },
+  {
+   "a": 555.399,
+   "b": 559.839,
+   "text": "Ça a l'air …"
+  },
+  {
+   "a": 563.2,
+   "b": 566.2,
+   "text": "Mais"
+  },
+  {
+   "a": 566.56,
+   "b": 571.56,
+   "text": "je me réveille …"
+  },
+  {
+   "a": 575.32,
+   "b": 581.12,
+   "text": "[Musique]"
+  },
+  {
+   "a": 578,
+   "b": 581.12,
+   "text": "C'est lundi,"
+  },
+  {
+   "a": 582.68,
+   "b": 586.48,
+   "text": "je saute du …"
+  },
+  {
+   "a": 588.519,
+   "b": 592.2,
+   "text": "Je n'ai pas …"
+  },
+  {
+   "a": 594.36,
+   "b": 598.8,
+   "text": "Je mange rapidement …"
+  },
+  {
+   "a": 604.519,
+   "b": 608.2,
+   "text": "Je cours au …"
+  },
+  {
+   "a": 611.2,
+   "b": 615.839,
+   "text": "Je travaille du …"
+  },
+  {
+   "a": 619.54,
+   "b": 625.72,
+   "text": "[Musique]"
+  },
+  {
+   "a": 620.92,
+   "b": 625.72,
+   "text": "Je suis assis …"
+  },
+  {
+   "a": 631,
+   "b": 635.2,
+   "text": "et bois trop …"
+  },
+  {
+   "a": 639.24,
+   "b": 642.6,
+   "text": "Pas de vélo,"
+  },
+  {
+   "a": 644.36,
+   "b": 647.8,
+   "text": "pas de tennis."
+  },
+  {
+   "a": 650.399,
+   "b": 656.279,
+   "text": "Le soir, je …"
+  },
+  {
+   "a": 663.56,
+   "b": 666.48,
+   "text": "Je ne cuisine …"
+  },
+  {
+   "a": 667.8,
+   "b": 674.32,
+   "text": "Coque,"
+  },
+  {
+   "a": 669.2,
+   "b": 674.32,
+   "text": "je mange des …"
+  },
+  {
+   "a": 680,
+   "b": 685.32,
+   "text": "Ensuite, je m'assois …"
+  },
+  {
+   "a": 690.36,
+   "b": 695.24,
+   "text": "et je regarde …"
+  },
+  {
+   "a": 700.8,
+   "b": 704.519,
+   "text": "C'est ma vraie …"
+  },
+  {
+   "a": 707.399,
+   "b": 712.8,
+   "text": "Mais bon, peut-être …"
+  },
+  {
+   "a": 709.8,
+   "b": 712.8,
+   "text": "meilleur."
+  },
+  {
+   "a": 717.519,
+   "b": 720.519,
+   "text": "Saturday."
+  },
+  {
+   "a": 728.48,
+   "b": 735.16,
+   "text": "Ma journée parfaite."
+  },
+  {
+   "a": 731,
+   "b": 737.8,
+   "text": "Je m'appelle Liam, …"
+  }
+ ]
+}

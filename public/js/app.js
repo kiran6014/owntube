@@ -13,6 +13,7 @@ import { renderTelegram } from './telegram-page.js';
 import { renderPractice, resumePractice } from './practice.js';
 import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook } from './settings.js';
 import { personalPanels } from './settings-page.js';
+import { captionLoopsPanel } from './auto-loops-panel.js';
 
 const main = document.getElementById('view');
 // The watch page lives in its own box so it can keep playing (as a mini player)
@@ -761,6 +762,7 @@ function renderSettings() {
       { class: 'settings' },
       layoutPanel,
       ...personalPanels(),
+      captionLoopsPanel(),
       passwordPanel(),
       h(
         'section',
