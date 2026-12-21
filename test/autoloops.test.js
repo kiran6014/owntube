@@ -301,6 +301,24 @@ test('English lines only (the real track of a "Le nouveau voisin" video): a loop
   for (let i = 1; i < plan.loops.length; i++) assert.equal(plan.loops[i].a, plan.loops[i - 1].b);
 });
 
+test('YouTube wrote no captions for two minutes: skipped, or loops saved around the hole when asked', () => {
+  const v = JSON.parse(readFileSync(new URL('./fixtures/vivre-son-reve.json', import.meta.url), 'utf8'));
+  const skipped = planVideo(v);
+  assert.equal(skipped.code, 'gap');
+  assert.match(skipped.reason, /121 s long \(from 7:47\)/);
+  const cut = planVideo(v, { cutGaps: true });
+  assert.equal(cut.ok, true, cut.reason);
+  assert.equal(cut.loops.length, 55);
+  assert.deepEqual(cut.gaps, [{ a: 466.92, b: 574.4 }]);
+  const i = cut.loops.findIndex((l) => l.a === 574.4);
+  assert.deepEqual(cut.loops[i - 1], { a: 459.88, b: 466.92, label: 'And' });
+  assert.equal(cut.loops[0].a, 260); // no intro in the chapter: starts at the chapter start
+  assert.equal(cut.loops.at(-1).b, 932);
+  // The same for a French track: a loop stops where its own line stops on screen.
+  const fr = chapterLoops([{ a: 0, b: 3, text: 'un' }, { a: 10, b: 13, text: 'deux' }, { a: 15, b: 18, text: 'trois' }, { a: 120, b: 123, text: 'quatre' }, { a: 130, b: 133, text: 'cinq' }], { start: 0, end: 140 }, { minLoopSeconds: 3, cutAfter: 60 });
+  assert.deepEqual(fr.map((l) => [l.a, l.b]), [[0, 10], [10, 15], [15, 18], [120, 130], [130, 140]]);
+});
+
 test('shift: moves loops later or earlier, own loops only when asked', async () => {
   const v = await add('iiiiiiiiiii', 'Shift me');
   const mine = (await call('POST', `/api/videos/${v.id}/loops`, { a: 10, b: 14, label: 'mine' })).data.loop;
@@ -335,6 +353,24 @@ test('a run saves loops from an English-only track and says so', async () => {
   assert.equal(r.status, 'done');
   assert.equal(r.loops, 60);
   assert.equal(r.mode, 'english-track');
+  await call('POST', `/api/admin/auto-loops/runs/${run.runId}/finish`, {});
+});
+
+test('a run can save loops around a stretch without captions, and reports it', async () => {
+  const v = JSON.parse(readFileSync(new URL('./fixtures/vivre-son-reve.json', import.meta.url), 'utf8'));
+  const vid = await add('kkkkkkkkkkk', 'Vivre son rêve');
+  let run = (await call('POST', '/api/admin/auto-loops/runs', { videoIds: [vid.id] })).data;
+  const payload = { description: v.description, duration: v.duration, cues: v.cues, track: v.track };
+  const no = (await call('POST', `/api/admin/auto-loops/runs/${run.runId}/videos/${vid.id}`, payload)).data;
+  assert.equal(no.status, 'failed');
+  assert.equal(no.code, 'gap');
+  await call('POST', `/api/admin/auto-loops/runs/${run.runId}/finish`, {});
+  run = (await call('POST', '/api/admin/auto-loops/runs', { videoIds: [vid.id], cutGaps: true })).data;
+  assert.equal(run.cutGaps, true);
+  const yes = (await call('POST', `/api/admin/auto-loops/runs/${run.runId}/videos/${vid.id}`, payload)).data;
+  assert.equal(yes.status, 'done');
+  assert.equal(yes.loops, 55);
+  assert.deepEqual(yes.gaps, [{ a: 466.92, b: 574.4 }]);
   await call('POST', `/api/admin/auto-loops/runs/${run.runId}/finish`, {});
 });
 

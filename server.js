@@ -990,7 +990,7 @@ export async function createApp(options = {}) {
     '/api/admin/auto-loops/runs',
     autoWrap(async (req, res) => {
       const b = req.body || {};
-      res.status(201).json(await autoLoops.startRun({ dry: b.dry === true, videoId: typeof b.videoId === 'string' ? b.videoId : '', videoIds: Array.isArray(b.videoIds) ? b.videoIds.slice(0, 2000) : null, includeSkipped: b.includeSkipped === true }));
+      res.status(201).json(await autoLoops.startRun({ dry: b.dry === true, videoId: typeof b.videoId === 'string' ? b.videoId : '', videoIds: Array.isArray(b.videoIds) ? b.videoIds.slice(0, 2000) : null, includeSkipped: b.includeSkipped === true, cutGaps: b.cutGaps === true }));
     }),
   );
   app.post(

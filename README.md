@@ -465,6 +465,8 @@ Owntube can make the loops for you, for all such videos in one go. It takes the 
 
 Only the videos you choose are run, and only YouTube videos of the parent's library without loops (the list shows those; *Only videos without loops* can be turned off to see the rest, which can only be dry-run). Not every video needs chapters: videos without a chapter list are just skipped. A video is **skipped** when its description has no chapter list or no chapter with those words (tick *Also try videos skipped before* after you change the words), and shown as a **problem** when it has no French captions, a caption line seems to be missing (a loop would be over 60 seconds), or there are fewer than 3 lines. Problem videos are tried again next time. The Settings panel lists what each video got and opens the log.
 
+**A stretch with no captions.** Sometimes YouTube writes no captions for a minute or two inside the chapter. The 60-second guard then skips the video and says "A loop would be 121 s long". In the loop helper, tick *Save loops around missing captions* (off by default, per run): the loops before and after the hole are saved, the hole stays uncovered, and the report lists it (for example 7:47–9:34) so you can fill it by hand with tap-to-mark or ✎.
+
 Captions often come a little early or late. **Settings › Auto loops from YouTube captions** has *Move every loop boundary by (seconds)* for new loops (default 0); for loops already made, use **⇆ Shift loops** under Saved loops on a video.
 
 **Videos with no French captions.** Some of these videos have only an English (auto-generated) caption track, because YouTube heard the whole video as English: the track then holds the French lines, as YouTube spelled them, and the English translation, mixed. Owntube uses that track when there is no French one, tells French and English lines apart by their words, and makes one loop per **French line plus its English line**, ending at the end of the English line (or where the next French line starts, if that is earlier, because YouTube keeps a caption on screen after the voice has stopped). Where YouTube didn't catch the French lines at all (often in the second half of such videos), the loop runs from the end of the English line before to the end of this one, so the spoken French is inside it. The chapter's intro (“Now, let's listen to the story with translation…”) is skipped; if a chapter has no such intro, its first loop starts at its first caption line. Many such videos have **only English lines** in the track (no French at all): then each loop runs from the end of the English line before to the end of this English line, so the spoken French is inside it. A video with fewer than 3 English lines in the chapter is shown as a problem and nothing is saved. The report says *from the English captions* for these videos; always do a dry run first.
@@ -749,6 +751,10 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: save loops around a stretch without captions
+
+- Loop helper has a new box, *Save loops around missing captions* (off by default). When YouTube wrote no captions for part of a chapter, the loops on both sides are saved and the missing stretch is reported instead of the whole video being skipped.
 
 ### 2026-12-21: English-only caption tracks
 
