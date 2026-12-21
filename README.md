@@ -467,7 +467,7 @@ Only the videos you choose are run, and only YouTube videos of the parent's libr
 
 Captions often come a little early or late. **Settings › Auto loops from YouTube captions** has *Move every loop boundary by (seconds)* for new loops (default 0); for loops already made, use **⇆ Shift loops** under Saved loops on a video.
 
-**Videos with no French captions.** Some of these videos have only an English (auto-generated) caption track, because YouTube heard the whole video as English: the track then holds the French lines, as YouTube spelled them, and the English translation, mixed. Owntube uses that track when there is no French one, tells French and English lines apart by their words, and makes one loop per **French line plus its English line**, ending at the end of the English line (or where the next French line starts, if that is earlier, because YouTube keeps a caption on screen after the voice has stopped). Where YouTube didn't catch the French lines at all (often in the second half of such videos), the loop runs from the end of the English line before to the end of this one, so the spoken French is inside it. The chapter's intro (“Now, let's listen to the story with translation…”) is skipped; if a chapter has no such intro, its first loop starts at its first caption line. If the English track has no French lines, or no English lines, the video is shown as a problem (“don't mix French and English lines”) and nothing is saved. The report says *from the English captions* for these videos; always do a dry run first.
+**Videos with no French captions.** Some of these videos have only an English (auto-generated) caption track, because YouTube heard the whole video as English: the track then holds the French lines, as YouTube spelled them, and the English translation, mixed. Owntube uses that track when there is no French one, tells French and English lines apart by their words, and makes one loop per **French line plus its English line**, ending at the end of the English line (or where the next French line starts, if that is earlier, because YouTube keeps a caption on screen after the voice has stopped). Where YouTube didn't catch the French lines at all (often in the second half of such videos), the loop runs from the end of the English line before to the end of this one, so the spoken French is inside it. The chapter's intro (“Now, let's listen to the story with translation…”) is skipped; if a chapter has no such intro, its first loop starts at its first caption line. Many such videos have **only English lines** in the track (no French at all): then each loop runs from the end of the English line before to the end of this English line, so the spoken French is inside it. A video with fewer than 3 English lines in the chapter is shown as a problem and nothing is saved. The report says *from the English captions* for these videos; always do a dry run first.
 
 Before a run saves anything, a copy of `data/library.json` is put in `data/backups/auto-loops/`, and each video's result is written to `data/logs/auto-loops.log`.
 
@@ -749,6 +749,10 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: English-only caption tracks
+
+- Videos whose English track has **no French lines at all** (only the English translation lines) now get loops too: each loop runs from the end of the English line before to the end of this English line, so the spoken French is inside it. The intro (“Now, let's listen…”) and the next chapter's intro shown a few seconds early are skipped, and the `>>` speaker marks are dropped. Only a chapter with fewer than 3 English lines is a problem.
 
 ### 2026-12-21: auto loops for videos that have only English captions
 

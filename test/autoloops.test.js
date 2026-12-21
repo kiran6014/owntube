@@ -272,9 +272,33 @@ test('only an English track: each loop is a French line and its English line, en
   for (let i = 1; i < plan.loops.length; i++) assert.equal(plan.loops[i].a, plan.loops[i - 1].b);
   // A French track is still read line by line, as before.
   assert.equal(planVideo({ ...v, track: { lang: 'fr', kind: 'asr' } }).mode, 'chapter-lines');
-  // An English track that is only English (a plain translation) is not paired.
-  const onlyEn = v.cues.filter((c) => guessLanguage(c.text) !== 'fr');
-  assert.equal(planVideo({ ...v, cues: onlyEn }).code, 'not-bilingual');
+  // Only English lines (YouTube didn't write the French down at all): every loop ends at the end of
+  // its English line and starts where the one before ended, so the spoken French is inside it.
+  const onlyEn = planVideo({ ...v, cues: v.cues.filter((c) => guessLanguage(c.text) !== 'fr' && !['personnes.', 'ligne.', 'jours.', 'endroits.'].includes(c.text)) });
+  assert.equal(onlyEn.ok, true, onlyEn.reason);
+  assert.equal(onlyEn.loops.length, 60);
+  assert.deepEqual(onlyEn.loops[0], { a: 286.4, b: 293.84, label: 'A surprise visit.' });
+  assert.deepEqual(onlyEn.loops[1], { a: 293.84, b: 301.16, label: 'My name is Amelia.' });
+  assert.equal(onlyEn.loops.at(-1).b, 837);
+  // Too few English lines to be a story.
+  assert.equal(planVideo({ ...v, cues: v.cues.filter((c) => guessLanguage(c.text) === 'en').slice(0, 2) }).code, 'not-bilingual');
+});
+
+test('English lines only (the real track of a "Le nouveau voisin" video): a loop per English line', () => {
+  const v = JSON.parse(readFileSync(new URL('./fixtures/le-nouveau-voisin.json', import.meta.url), 'utf8'));
+  const plan = planVideo(v);
+  assert.equal(plan.ok, true, plan.reason);
+  assert.equal(plan.mode, 'english-track');
+  assert.equal(plan.loops.length, 74);
+  // The "Now let's listen…" intro is skipped; the first loop is the French title and its English line.
+  assert.deepEqual(plan.loops[0], { a: 253, b: 259.56, label: 'The new neighbor.' });
+  // ">> " speaker marks are dropped, and each loop starts where the one before ended.
+  assert.deepEqual(plan.loops[1], { a: 259.56, b: 265.64, label: 'My name is Paula.' });
+  // A one-word cue shown together with the line before it (“P” / “step.”) belongs to that line.
+  assert.deepEqual(plan.loops.find((l) => l.a === 480.6), { a: 480.6, b: 497.48, label: 'But then I hear other … P' });
+  // The next chapter's intro (“Finally, we will listen…”) shown a few seconds early is left out.
+  assert.deepEqual(plan.loops.at(-1), { a: 887.08, b: 899.6, label: 'can turn into a …' });
+  for (let i = 1; i < plan.loops.length; i++) assert.equal(plan.loops[i].a, plan.loops[i - 1].b);
 });
 
 test('shift: moves loops later or earlier, own loops only when asked', async () => {
