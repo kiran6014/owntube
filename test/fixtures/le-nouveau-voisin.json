@@ -1,0 +1,431 @@
+{
+ "note": "English (auto-generated) caption track of an A1-A2 French story video, read in the browser on 2026-12-21: only the English translation lines were captured (no French at all). Text shortened to the first words of each cue.",
+ "description": "00:00 Listen and learn French with Subtitles\n04:03 Listen and practice French with English Translation\n15:00 Listen French story for beginners faster\n18:51 Learn French vocabulary and answer questions",
+ "duration": 1340,
+ "track": {
+  "lang": "en",
+  "kind": "asr"
+ },
+ "cues": [
+  {
+   "a": 243.52,
+   "b": 247.68,
+   "text": ">> Now let's listen to …"
+  },
+  {
+   "a": 245.68,
+   "b": 250,
+   "text": "translation."
+  },
+  {
+   "a": 247.68,
+   "b": 253,
+   "text": "Try to listen and repeat …"
+  },
+  {
+   "a": 250,
+   "b": 253,
+   "text": "presenter."
+  },
+  {
+   "a": 256.16,
+   "b": 259.56,
+   "text": "The new neighbor."
+  },
+  {
+   "a": 262.08,
+   "b": 265.64,
+   "text": ">> My name is Paula."
+  },
+  {
+   "a": 272.32,
+   "b": 277.16,
+   "text": ">> I work at a …"
+  },
+  {
+   "a": 284.88,
+   "b": 288.84,
+   "text": "Today is a hard day."
+  },
+  {
+   "a": 292.08,
+   "b": 295.8,
+   "text": ">> I have many emails."
+  },
+  {
+   "a": 298.8,
+   "b": 302.12,
+   "text": "Many calls"
+  },
+  {
+   "a": 307.04,
+   "b": 311.08,
+   "text": ">> and no time for …"
+  },
+  {
+   "a": 318,
+   "b": 322.68,
+   "text": ">> I feel tired and …"
+  },
+  {
+   "a": 328.56,
+   "b": 332.68,
+   "text": "I just want to go …"
+  },
+  {
+   "a": 336.24,
+   "b": 340.12,
+   "text": ">> Eat and sleep."
+  },
+  {
+   "a": 345.92,
+   "b": 349.96,
+   "text": ">> The work day is …"
+  },
+  {
+   "a": 353.76,
+   "b": 357.64,
+   "text": "I get off the bus"
+  },
+  {
+   "a": 364.08,
+   "b": 367.96,
+   "text": ">> and walk to my …"
+  },
+  {
+   "a": 374.48,
+   "b": 379.16,
+   "text": ">> I live in a …"
+  },
+  {
+   "a": 383.84,
+   "b": 387.88,
+   "text": "I open the front door"
+  },
+  {
+   "a": 393.84,
+   "b": 397.72,
+   "text": ">> and it's dark inside."
+  },
+  {
+   "a": 401.6,
+   "b": 405.16,
+   "text": ">> There are no lights."
+  },
+  {
+   "a": 410.32,
+   "b": 414.76,
+   "text": "The elevator is not working."
+  },
+  {
+   "a": 416.64,
+   "b": 419.96,
+   "text": ">> I sigh."
+  },
+  {
+   "a": 429.44,
+   "b": 434.2,
+   "text": "The power is out again. …"
+  },
+  {
+   "a": 438.8,
+   "b": 442.76,
+   "text": ">> I take a deep …"
+  },
+  {
+   "a": 449.6,
+   "b": 453.96,
+   "text": "and start to walk up …"
+  },
+  {
+   "a": 458.72,
+   "b": 463,
+   "text": "I live on the sixth …"
+  },
+  {
+   "a": 468,
+   "b": 471.88,
+   "text": ">> The stairs are quiet."
+  },
+  {
+   "a": 476.64,
+   "b": 480.6,
+   "text": ">> I hear my own …"
+  },
+  {
+   "a": 490.24,
+   "b": 497.48,
+   "text": "But then I hear other …"
+  },
+  {
+   "a": 494.48,
+   "b": 497.48,
+   "text": "P"
+  },
+  {
+   "a": 501.28,
+   "b": 506.04,
+   "text": ">> step"
+  },
+  {
+   "a": 503.04,
+   "b": 506.04,
+   "text": "step."
+  },
+  {
+   "a": 510.24,
+   "b": 514.44,
+   "text": ">> Slow and soft."
+  },
+  {
+   "a": 518.4,
+   "b": 521.96,
+   "text": ">> I feel nervous."
+  },
+  {
+   "a": 527.28,
+   "b": 531.24,
+   "text": "Someone is behind me."
+  },
+  {
+   "a": 534.88,
+   "b": 538.44,
+   "text": ">> I walk faster."
+  },
+  {
+   "a": 541.6,
+   "b": 545.08,
+   "text": ">> Then I stop."
+  },
+  {
+   "a": 549.76,
+   "b": 553.36,
+   "text": ">> The sound also stops."
+  },
+  {
+   "a": 556.96,
+   "b": 561,
+   "text": "My heart beats fast."
+  },
+  {
+   "a": 562.16,
+   "b": 565.48,
+   "text": ">> I think"
+  },
+  {
+   "a": 567.12,
+   "b": 570.76,
+   "text": ">> is this a thief?"
+  },
+  {
+   "a": 572.56,
+   "b": 575.8,
+   "text": ">> A stranger?"
+  },
+  {
+   "a": 579.92,
+   "b": 583.88,
+   "text": "a dangerous person."
+  },
+  {
+   "a": 586.72,
+   "b": 590.44,
+   "text": ">> I take my bag."
+  },
+  {
+   "a": 594.16,
+   "b": 597.88,
+   "text": ">> I hold it tight."
+  },
+  {
+   "a": 606,
+   "b": 612.04,
+   "text": ">> I turn around and …"
+  },
+  {
+   "a": 620.08,
+   "b": 625.24,
+   "text": ">> At the same moment, …"
+  },
+  {
+   "a": 629.6,
+   "b": 633.48,
+   "text": ">> I see a young …"
+  },
+  {
+   "a": 638,
+   "b": 643.32,
+   "text": "He holds his head and …"
+  },
+  {
+   "a": 640.32,
+   "b": 643.32,
+   "text": ">> \"If"
+  },
+  {
+   "a": 648.32,
+   "b": 651.88,
+   "text": "what was that for?\""
+  },
+  {
+   "a": 655.12,
+   "b": 658.44,
+   "text": ">> I freeze."
+  },
+  {
+   "a": 661.68,
+   "b": 665.4,
+   "text": "He is not a thief."
+  },
+  {
+   "a": 668.32,
+   "b": 671.96,
+   "text": ">> He wears jeans."
+  },
+  {
+   "a": 681.76,
+   "b": 685.08,
+   "text": "He says"
+  },
+  {
+   "a": 686.08,
+   "b": 689.56,
+   "text": ">> I live here."
+  },
+  {
+   "a": 694.48,
+   "b": 698.44,
+   "text": ">> I just moved in …"
+  },
+  {
+   "a": 703.92,
+   "b": 707.72,
+   "text": ">> I feel so embarrassed."
+  },
+  {
+   "a": 712.16,
+   "b": 716.44,
+   "text": "I'm sorry. I say,"
+  },
+  {
+   "a": 723.92,
+   "b": 728.84,
+   "text": ">> I thought you were …"
+  },
+  {
+   "a": 731.12,
+   "b": 734.36,
+   "text": ">> No problem."
+  },
+  {
+   "a": 738.4,
+   "b": 742.36,
+   "text": "This is my welcome gift."
+  },
+  {
+   "a": 748.08,
+   "b": 752.92,
+   "text": ">> He smiles and shows …"
+  },
+  {
+   "a": 755.36,
+   "b": 758.84,
+   "text": ">> Then he says,"
+  },
+  {
+   "a": 760.64,
+   "b": 764.28,
+   "text": ">> \"Want a slice?"
+  },
+  {
+   "a": 771.68,
+   "b": 775.96,
+   "text": "I think I owe you …"
+  },
+  {
+   "a": 779.2,
+   "b": 782.52,
+   "text": ">> Maybe dinner."
+  },
+  {
+   "a": 787.2,
+   "b": 791.08,
+   "text": ">> I still feel shy."
+  },
+  {
+   "a": 791.2,
+   "b": 794.2,
+   "text": "Valent"
+  },
+  {
+   "a": 798.4,
+   "b": 801.64,
+   "text": "warm inside."
+  },
+  {
+   "a": 811.2,
+   "b": 816.04,
+   "text": "And now we sit on …"
+  },
+  {
+   "a": 820.8,
+   "b": 824.52,
+   "text": ">> and share the pizza."
+  },
+  {
+   "a": 830.24,
+   "b": 834.44,
+   "text": ">> We talk for a …"
+  },
+  {
+   "a": 836.56,
+   "b": 839.56,
+   "text": "Oh,"
+  },
+  {
+   "a": 843.76,
+   "b": 848.68,
+   "text": ">> it turns out we …"
+  },
+  {
+   "a": 853.28,
+   "b": 857.24,
+   "text": ">> We like the same …"
+  },
+  {
+   "a": 863.76,
+   "b": 867.6,
+   "text": ">> and we both love …"
+  },
+  {
+   "a": 872.96,
+   "b": 877.08,
+   "text": "I forget my bad day."
+  },
+  {
+   "a": 882.56,
+   "b": 887.08,
+   "text": "Sometimes a scary moment"
+  },
+  {
+   "a": 894.24,
+   "b": 899.6,
+   "text": ">> can turn into a …"
+  },
+  {
+   "a": 897.44,
+   "b": 902.16,
+   "text": "Finally, we will listen to …"
+  },
+  {
+   "a": 899.6,
+   "b": 907.16,
+   "text": "again without subtitles and without"
+  },
+  {
+   "a": 902.16,
+   "b": 907.16,
+   "text": "translation and answer the questions."
+  }
+ ]
+}
