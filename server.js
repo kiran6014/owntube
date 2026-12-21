@@ -29,6 +29,7 @@ import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, clea
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { parseCues, loopsFrom } from './lib/transcript.js';
+import { AutoLoops, AutoLoopsError } from './lib/autoloops-runner.js';
 import { readSettings, mergeSettings } from './lib/settings.js';
 import { telegramConfig } from './lib/telegram.js';
 import { BotManager, BotError } from './lib/bots.js';
@@ -57,6 +58,7 @@ const MAX_TITLE = 200;
 const MAX_NOTE = 2000;
 const MAX_LOOPS = 500;
 const MAX_IMPORT_MB = 25;
+const LOOP_HELPER_FILES = new Set(['/loop-helper.html', '/js/loop-helper.js', '/css/style.css']);
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -89,6 +91,8 @@ export async function createApp(options = {}) {
   // existed simply becomes the Admin's. Children's libraries live in data/users/.
   const store = await new Store(path.join(dataDir, 'library.json')).load();
   const accounts = await new Accounts(path.join(dataDir, 'accounts.json')).load();
+  // Auto loops from YouTube captions (Admin's library; lib/autoloops-runner.js).
+  const autoLoops = await new AutoLoops({ dataDir, library: store, log: options.log || console }).load();
   const family = await new Family({ dataDir, accounts, adminStore: store }).load();
   const tracker = new Tracker(dataDir);
   const fun = await new FunTime(dataDir).load();
@@ -271,6 +275,10 @@ export async function createApp(options = {}) {
       if (isLocal(req) || hasToken(req)) return next();
       if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Enter the Owntube PIN first. Reload the page.' });
       if (req.path === '/favicon.svg') return next();
+      // The loop helper opens from a YouTube page, and the PIN cookie (SameSite=Strict)
+      // is not sent when another site opens a page. These files hold no personal data;
+      // the page's own requests to /api/ do carry the cookie and are checked as usual.
+      if (LOOP_HELPER_FILES.has(req.path)) return next();
       res.status(401).type('html').send(pinPage());
     });
   }
@@ -924,6 +932,56 @@ export async function createApp(options = {}) {
       });
       res.json({ ok: true });
     }),
+  );
+
+  // ---------- auto loops from YouTube captions (Admin only, under /api/admin) ----------
+  // The loop helper page (public/loop-helper.html) gets each video's description and
+  // captions from the YouTube tab it was opened from, and sends them here.
+  const autoWrap = (fn) =>
+    wrap(async (req, res) => {
+      try {
+        await fn(req, res);
+      } catch (err) {
+        if (err instanceof AutoLoopsError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    });
+  app.get(
+    '/api/admin/auto-loops',
+    autoWrap(async (req, res) => res.json(autoLoops.overview())),
+  );
+  app.get(
+    '/api/admin/auto-loops/log',
+    autoWrap(async (req, res) => res.type('text').send((await autoLoops.readLog(300)) || '(nothing logged yet)')),
+  );
+  app.put(
+    '/api/admin/auto-loops/settings',
+    autoWrap(async (req, res) => res.json({ settings: await autoLoops.saveSettings(req.body || {}) })),
+  );
+  app.post(
+    '/api/admin/auto-loops/runs',
+    autoWrap(async (req, res) => {
+      const b = req.body || {};
+      res.status(201).json(await autoLoops.startRun({ dry: b.dry === true, videoId: typeof b.videoId === 'string' ? b.videoId : '', includeSkipped: b.includeSkipped === true }));
+    }),
+  );
+  app.post(
+    '/api/admin/auto-loops/runs/:runId/videos/:videoId',
+    autoWrap(async (req, res) => {
+      const b = req.body || {};
+      const payload = {
+        description: typeof b.description === 'string' ? b.description.slice(0, 20000) : '',
+        duration: Number(b.duration) > 0 ? Number(b.duration) : null,
+        cues: Array.isArray(b.cues) ? b.cues : [],
+        track: b.track,
+        error: typeof b.error === 'string' ? b.error : '',
+      };
+      res.json(await autoLoops.submit(String(req.params.runId), String(req.params.videoId), payload));
+    }),
+  );
+  app.post(
+    '/api/admin/auto-loops/runs/:runId/finish',
+    autoWrap(async (req, res) => res.json({ run: await autoLoops.finishRun(String(req.params.runId), { stopped: req.body?.stopped === true, note: typeof req.body?.note === 'string' ? req.body.note : '' }) })),
   );
 
   // ---------- export / import (Admin only) ----------
@@ -2231,7 +2289,7 @@ export async function createApp(options = {}) {
   bots.prepare(['admin', ...accounts.children.map((u) => u.id)]);
   const telegram = bots.importers.get('admin') || null; // the parent's bot (tests use it)
 
-  return { app, store, accounts, family, tracker, fun, extension, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, autoLoops, accounts, family, tracker, fun, extension, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */

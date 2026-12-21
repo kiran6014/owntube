@@ -904,3 +904,18 @@ html[data-route='watch'][data-right='hidden'] .watch-side .pin-btn { display: bl
 .key-btn.capturing { border-color: var(--accent-2); }
 .pane-choice { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; padding: 8px 12px; display: grid; gap: 4px; }
 .pane-choice legend { padding: 0 4px; font-weight: 600; }
+
+/* ---------- loop helper window (loop-helper.html) ---------- */
+body.loop-helper { padding: 16px; max-width: 760px; margin: 0 auto; }
+.loop-helper h1 { font-size: 1.2rem; margin: 0 0 8px; }
+.loop-helper .panel { margin-bottom: 12px; }
+.loop-helper .runlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.loop-helper .runlist li { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.loop-helper .runlist .why { font-size: 0.88rem; }
+.loop-helper .preview { font-size: 0.86rem; margin: 6px 0 0; padding-left: 0; list-style: none; max-height: 260px; overflow: auto; }
+.loop-helper .preview li { border: 0; padding: 1px 0; }
+.loop-helper .preview b { font-variant-numeric: tabular-nums; margin-right: 6px; }
+.auto-loops-report { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; max-height: 320px; overflow: auto; font-size: 0.9rem; }
+.auto-loops-report li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.bookmarklet { display: inline-block; padding: 6px 12px; border-radius: 8px; border: 1px dashed var(--accent); color: var(--text); text-decoration: none; font-weight: 600; cursor: grab; }
+.loop-helper form .switch { display: flex; margin: 6px 0; }

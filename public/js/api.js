@@ -104,6 +104,8 @@ export const api = {
   // Personal settings are always the logged-in person's own (never the library being viewed).
   saveSettings: (body) => request('PUT', '/api/settings', body, { self: true }),
   autoLoops: (id, body) => request('POST', `/api/videos/${id}/loops/auto`, body),
+  captionLoops: () => request('GET', '/api/admin/auto-loops', null, { self: true }),
+  saveCaptionLoopSettings: (body) => request('PUT', '/api/admin/auto-loops/settings', body, { self: true }),
   ownLibrary: () => request('GET', '/api/library', null, { self: true }),
   /** One child's own library (the Admin only). */
   libraryOf: (userId) => request('GET', '/api/library', null, { as: userId }),

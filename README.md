@@ -117,6 +117,9 @@ data/
 ├── telegram-bots.json  ← bots set up on the Telegram page, with their tokens (keep this folder private)
 ├── telegram/<id>.json  ← number of the last message read, per page bot
 ├── library-before-import-….json ← made when an import replaces the library
+├── auto-loops.json     ← auto loops from YouTube captions: chapter words, caption languages, what each video got, recent runs
+├── logs/auto-loops.log ← one line per video and run of the auto loops (kept to about 1 MB)
+├── backups/auto-loops/ ← library.json as it was before each auto loops run (last 14)
 ├── uploads/            ← your uploaded video files
 ├── thumbnails/         ← thumbnails captured from uploaded videos
 └── subtitles/          ← subtitle files (.srt is converted to .vtt)
@@ -440,6 +443,31 @@ Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep 
 
 Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sentences join the next one, and a stretch without punctuation is cut after about 20 seconds. Each loop is named after its sentence. Auto loops sit next to your own loops; **Replace the auto loops made before** swaps only the automatic ones. Not available for Google Drive videos (their player can't be controlled).
 
+### Auto loops from YouTube captions (many videos at once)
+
+For YouTube videos whose description lists chapters, like
+
+```
+00:00 Listen and learn French with Subtitles
+03:33 Listen and practice French with English Translation
+11:33 Listen French story for beginners faster
+```
+
+Owntube can make the loops for you, for all such videos in one go. It takes the chapter whose title contains **English Translation** (you can change the words) and saves **one loop per caption line** in it: from the line's start to the next line's start, the last one ending where the chapter ends. In these videos each line is one slide, with the French spoken and the English on screen, so every loop holds both. Tags like `[Musique]` are not loops, and newer YouTube captions that show a long line in two pieces at once count as one line.
+
+**Videos that already have loops are never changed**, and nothing else in a video is touched. Loops made this way are marked as auto loops, like ⚡ Auto loops.
+
+1. On **Settings › Auto loops from YouTube captions**, drag **🔁 Owntube loops** to your browser's bookmarks bar (once, in Chrome or Edge on your computer).
+2. Open any video on **www.youtube.com** and click that bookmark. A small *Owntube loop helper* window opens and says it is connected to the YouTube tab. (Allow pop-ups for youtube.com if the browser asks.)
+3. Choose **All waiting YouTube videos** or **One video**, tick **Dry run** to see the loops without saving anything, and press **Start**. Leave both windows open: the YouTube tab loads each video (muted), reads its captions and description, and the helper shows what each video got, about 10 seconds per video.
+4. When the loops look right, untick **Dry run** and press **Start** again.
+
+*Waiting* means a YouTube video in your (the parent's) library with no loops that wasn't done or skipped before. A video is **skipped** when its description has no chapter list or no chapter with those words (tick *Also try videos skipped before* after you change the words), and shown as a **problem** when it has no French captions, a caption line seems to be missing (a loop would be over 60 seconds), or there are fewer than 3 lines. Problem videos are tried again next time. The Settings panel lists what each video got and opens the log.
+
+Before a run saves anything, a copy of `data/library.json` is put in `data/backups/auto-loops/`, and each video's result is written to `data/logs/auto-loops.log`.
+
+Why a bookmark and not a nightly job on the server: since 2025 YouTube only hands captions to its own player (with a token the player makes in the browser), and it blocks caption requests from servers. The bookmark lets the YouTube page in your own browser read them. Only the caption text and the description go to Owntube; the video and its sound are not downloaded.
+
 ### Mini player and picture-in-picture
 
 **On other pages.** When you open the library, a playlist or Settings while a video is on, it keeps playing in a **mini player** in the corner. **↑ Back to video** returns to the full watch page (the video keeps playing, nothing reloads), **⇆** moves it to the other corner, and **✕** stops it. With **Autoplay next** on, the next video in the playlist starts in the mini player too. Turn this off with **Mini player on other pages** under the video.
@@ -635,6 +663,7 @@ Copying the whole `data/` folder is still the simplest complete backup.
 
 **YouTube**
 
+- **Auto loops from YouTube captions** need a computer browser (Chrome or Edge) with the bookmark, the YouTube tab open while it runs, and French captions on the video (YouTube's auto captions are fine). They can't run on their own at night: YouTube no longer gives captions to servers. They read YouTube's own pages, so a YouTube change can break them; the dry run shows it before anything is saved. Loop names are YouTube's auto spelling ("voitur"); the times are what matters, and ✎ fixes a name.
 - Videos stream from YouTube, so you need an internet connection, and YouTube's own rules apply (ads, region blocks, age restrictions). Age-restricted videos usually can't play embedded; use the **Watch on YouTube** link.
 - The subtitle on/off switch starts the player with captions on or off, in the video's language when available. Switching while a video plays relies on a YouTube player feature that isn't officially documented. If it ever stops working, the **CC** button inside YouTube's player always works.
 
@@ -715,6 +744,17 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: auto loops from YouTube captions, for many videos at once
+
+- **🔁 Owntube loops bookmark + loop helper window**: for every YouTube video in the parent's library that has no loops yet, finds the description chapter whose title contains “English Translation” (changeable on Settings) and saves one loop per caption line in that chapter, from the line's start to the next line's start; the last loop ends at the chapter's end. See *Studying with the player › Auto loops from YouTube captions*.
+- **Videos that already have loops are never touched**, also when loops are added while a run is going. Loops made this way are marked auto.
+- **Dry run** (shows every loop, saves nothing), **one video** or **all waiting videos**, **stop after this video**.
+- Before a run saves anything, `data/library.json` is copied to `data/backups/auto-loops/` (last 14 kept). Each result goes to `data/logs/auto-loops.log`, and the Settings panel shows what each video got (loops saved, skipped and why, problem and why).
+- Checks before saving: the chapter must be inside the video (copied descriptions sometimes list chapters past the end), at least 3 lines, and no loop over 60 seconds (a missing caption line). Tags like `[Musique]` are left out; newer captions' two-piece lines and stray English words count with their slide; loops under 3 seconds join the one before.
+- Not a nightly server job: YouTube now gives captions only to its own player in a browser and blocks servers (checked on 2026-12-21), so the captions are read by the YouTube page in your browser. Nothing is downloaded but caption text and the description.
+- The helper page (`/loop-helper.html`) opens without the PIN, since another site opens it and the PIN cookie isn't sent then; it holds no personal data and its requests still need the PIN and the parent's login.
+- New: `lib/autoloops.js`, `lib/autoloops-runner.js`, `public/loop-helper.html`, `public/js/loop-helper.js`, `public/js/loop-bookmarklet.js`, `public/js/auto-loops-panel.js`, tests `test/autoloops.test.js` (with captions of two real videos as fixtures) and `node test/browser/caption-loops.cjs [screenshot-folder]` (needs Playwright). The player, loop bar and ⚡ Auto loops dialog are unchanged.
 
 ### 2026-12-20: loop badge, continue mode, CC stays off, tidier saved loops
 
