@@ -142,6 +142,12 @@ window.__muted = () => muted;
   assert.match(panel, /⚠️ problem.*English only/s);
   if (shots) await page.locator('#caption-loops').screenshot({ path: path.join(shots, 'settings-report.png') });
 
+  // The YouTube tab is closed: Start says so and starts nothing (no backup).
+  await yt.close();
+  await helper.click('button:has-text("Start")');
+  await helper.waitForSelector('text=/no longer connected to a YouTube tab/');
+  assert.equal((await fs.readdir(path.join(dataDir, 'backups', 'auto-loops'))).length, 1);
+
   assert.deepEqual(errors, []);
   await browser.close();
   server.close();
