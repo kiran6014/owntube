@@ -406,10 +406,41 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
         video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
+        h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
       ),
     ),
     loopsList,
   );
+  /** Moves every loop boundary by some seconds (for loops whose times are a little early or late). */
+  async function shiftLoopsDialog() {
+    if (!(video.loops || []).length) return toast('This video has no saved loops yet.', 'info');
+    const SHIFT_KEY = 'owntube:loopShift';
+    const amount = h('input', { type: 'number', step: 0.1, min: -5, max: 5, value: localStorage.getItem(SHIFT_KEY) || '0.5', style: 'max-width:7em', 'aria-label': 'Seconds' });
+    const onlyAuto = h('input', { type: 'checkbox', checked: (video.loops || []).some((l) => l.auto) });
+    const choice = await openModal((close) =>
+      h(
+        'form',
+        { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ seconds: Number(amount.value), onlyAuto: onlyAuto.checked }); } },
+        h('header', { class: 'dialog-header' }, h('h2', {}, 'Shift loops'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
+        h('label', { class: 'field' }, h('span', {}, 'Move every loop start and end by (seconds)'), amount),
+        h('p', { class: 'hint' }, 'A plus number moves them later (for example +0.5 when each loop cuts the end of a sentence), a minus number earlier. You can shift again or press Shift loops with the opposite number to undo.'),
+        h('label', { class: 'switch' }, onlyAuto, h('span', {}, 'Only the auto loops (your own loops stay)')),
+        h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, 'Shift loops')),
+      ),
+    );
+    if (!choice) return;
+    if (!Number.isFinite(choice.seconds) || choice.seconds === 0 || Math.abs(choice.seconds) > 5) return toast('Use a number between -5 and 5, not 0.', 'error');
+    try {
+      const r = await api.shiftLoops(video.id, choice);
+      localStorage.setItem(SHIFT_KEY, String(choice.seconds));
+      video.loops = r.loops;
+      renderLoops();
+      toast(`${r.moved} loop(s) moved by ${choice.seconds > 0 ? '+' : ''}${choice.seconds} s.`);
+      refresh().catch(() => {});
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
   /** One loop per sentence from a subtitle file or a pasted transcript with times. */
   async function autoLoopsDialog() {
     const text = h('textarea', { rows: 8, spellcheck: 'false', placeholder: '0:01\nBonjour à tous.\n0:04\nAujourd’hui on parle de…\n\n(or paste the contents of a .srt / .vtt file)' });

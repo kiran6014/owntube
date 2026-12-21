@@ -244,6 +244,32 @@ test('only the chosen videos are run, and never one that has loops', async () =>
   assert.match(none.data.error, /None of the chosen videos/);
 });
 
+test('shift: moves loops later or earlier, own loops only when asked', async () => {
+  const v = await add('iiiiiiiiiii', 'Shift me');
+  const mine = (await call('POST', `/api/videos/${v.id}/loops`, { a: 10, b: 14, label: 'mine' })).data.loop;
+  const auto = (await call('POST', `/api/videos/${v.id}/loops`, { a: 0.2, b: 5, label: 'auto', auto: true })).data.loop;
+  let r = (await call('POST', `/api/videos/${v.id}/loops/shift`, { seconds: 0.5 })).data;
+  assert.equal(r.moved, 1);
+  assert.deepEqual(r.loops.find((l) => l.id === auto.id), { ...auto, a: 0.7, b: 5.5 });
+  assert.deepEqual(r.loops.find((l) => l.id === mine.id), mine);
+  r = (await call('POST', `/api/videos/${v.id}/loops/shift`, { seconds: -1, onlyAuto: false })).data;
+  assert.equal(r.moved, 2);
+  assert.equal(r.loops.find((l) => l.id === auto.id).a, 0); // not before the start
+  assert.equal(r.loops.find((l) => l.id === mine.id).a, 9);
+  for (const seconds of [0, 6, 'x']) assert.equal((await call('POST', `/api/videos/${v.id}/loops/shift`, { seconds })).status, 400);
+});
+
+test('the shift setting moves every new loop', () => {
+  const day = JSON.parse(readFileSync(new URL('./fixtures/perfect-day.json', import.meta.url), 'utf8'));
+  const plain = planVideo(day);
+  const later = planVideo(day, { shiftSeconds: 0.5 });
+  assert.equal(later.loops.length, plain.loops.length);
+  assert.equal(later.loops[0].a, plain.loops[0].a + 0.5);
+  assert.equal(later.loops[5].b, Math.round((plain.loops[5].b + 0.5) * 100) / 100);
+  assert.equal(cleanSettings({ shiftSeconds: 9 }).shiftSeconds, 0);
+  assert.equal(cleanSettings({ shiftSeconds: -0.5 }).shiftSeconds, -0.5);
+});
+
 test('loops added during a run win: the video is left alone', async () => {
   const v = await add('ddddddddddd', 'Race');
   const run = (await call('POST', '/api/admin/auto-loops/runs', { videoId: v.id })).data;

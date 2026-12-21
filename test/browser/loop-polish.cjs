@@ -85,6 +85,21 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   assert.ok(Math.max(...tops) - Math.min(...tops) < 10, `toolbar on one line (${tops})`);
   for (const name of ['Previous saved loop', 'Next saved loop', 'Save A-B', 'Auto loops', 'Mark sentences']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1, name);
 
+  // ---- shift loops (2026-12-21): +0.5 s on every auto loop, from the dialog ----
+  assert.equal(await page.getByRole('button', { name: 'Shift loops', exact: true }).count(), 1);
+  const startsBefore = (await get(`/api/library`)).videos.find((v) => v.id === video.id).loops.map((l) => l.a);
+  await page.getByRole('button', { name: 'Shift loops', exact: true }).click();
+  await page.waitForSelector('.dialog-header:has-text("Shift loops")');
+  assert.equal(await page.inputValue('input[aria-label="Seconds"]'), '0.5');
+  if (shots) await page.screenshot({ path: path.join(shots, 'shift-dialog.png') });
+  await page.click('button[type=submit]:has-text("Shift loops")');
+  await page.waitForSelector('text=/30 loop\\(s\\) moved by \\+0.5 s/');
+  const startsAfter = (await get(`/api/library`)).videos.find((v) => v.id === video.id).loops.map((l) => l.a);
+  assert.deepEqual(startsAfter, startsBefore.map((a) => Math.round((a + 0.5) * 100) / 100));
+  await post(`/api/videos/${video.id}/loops/shift`, { seconds: -0.5 }); // back, for the checks below
+  await page.reload();
+  await page.waitForSelector('.loop-bar:not([hidden])');
+
   // ---- 6. Repeats: three small buttons side by side, choices on click ----
   const pickTops = await page.$$eval('.pick-btn', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   assert.equal(pickTops.length, 3);

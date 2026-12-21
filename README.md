@@ -433,6 +433,7 @@ Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep 
 - Click a saved loop to play it with your repeat and pause settings. `⏮`/`⏭` (or `,`/`.`) go to the previous/next saved loop.
 - **✎** renames a loop or adjusts its times (for example `1:23.4`). **✕** deletes it.
 - **⛓ Continue mode** keeps loops back to back: moving a loop's B moves the next loop's A with it (and moving A moves the B before), and after Save A-B the next A starts at that B. Use it to fix loops made from inaccurate subtitles.
+- **⇆ Shift loops** moves every loop start and end by some seconds (for example +0.5 when loops cut the end of sentences; a minus number moves them earlier). It asks first whether your own loops move too, and the last number is remembered in this browser.
 - Videos with saved loops carry a **🔁 number** badge on their thumbnail in the Library and playlists. Clicking a loop on the bar under the video scrolls the list to it.
 - Under *Repeats*, **⏭ › Then next saved loop** lets you work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **⏹ Then stop** pauses the video when the repeats are done.
 
@@ -463,6 +464,8 @@ Owntube can make the loops for you, for all such videos in one go. It takes the 
 4. When the loops look right, untick **Dry run** and press **Start** again.
 
 Only the videos you choose are run, and only YouTube videos of the parent's library without loops (the list shows those; *Only videos without loops* can be turned off to see the rest, which can only be dry-run). Not every video needs chapters: videos without a chapter list are just skipped. A video is **skipped** when its description has no chapter list or no chapter with those words (tick *Also try videos skipped before* after you change the words), and shown as a **problem** when it has no French captions, a caption line seems to be missing (a loop would be over 60 seconds), or there are fewer than 3 lines. Problem videos are tried again next time. The Settings panel lists what each video got and opens the log.
+
+Captions often come a little early or late. **Settings › Auto loops from YouTube captions** has *Move every loop boundary by (seconds)* for new loops (default 0); for loops already made, use **⇆ Shift loops** under Saved loops on a video.
 
 Before a run saves anything, a copy of `data/library.json` is put in `data/backups/auto-loops/`, and each video's result is written to `data/logs/auto-loops.log`.
 
@@ -744,6 +747,11 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: shift loops on demand
+
+- **⇆ Shift loops** in Saved loops: moves every loop start and end of the video by a number of seconds you type (+ later, − earlier; default +0.5, remembered). Only the auto loops move unless you untick the box. Loops never start before 0.
+- **Settings › Auto loops from YouTube captions**: *Move every loop boundary by* sets a shift for new loops (−5 to +5 s, default 0), so a run can make loops already shifted.
 
 ### 2026-12-21: choose which videos get auto loops
 
