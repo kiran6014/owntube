@@ -76,15 +76,26 @@ function owntubeLoopHelper(OWNTUBE) {
     const track = pickTrack(tracks, langs);
     if (!track) return { ...info, error: `This video has no ${langs.join('/')} captions on YouTube.` };
     p.loadModule('captions');
-    p.setOption('captions', 'track', track.kind ? { languageCode: track.languageCode, kind: track.kind } : { languageCode: track.languageCode });
-    // The player asks for the captions itself (with its token); use that address.
-    let url = null;
-    for (let i = 0; i < 80 && !url; i++) {
-      await sleep(250);
-      url = performance
+    const want = track.kind ? { languageCode: track.languageCode, kind: track.kind } : { languageCode: track.languageCode };
+    const seen = () =>
+      performance
         .getEntriesByType('resource')
         .map((e) => e.name)
         .find((n) => n.includes('/api/timedtext') && n.includes(`v=${youtubeId}`) && n.includes(`lang=${track.languageCode}`));
+    // The player asks for the captions itself (with its token); use that address.
+    // If it does not within a few seconds, switch the track off and on again, up to 4 times.
+    let url = null;
+    for (let attempt = 0; attempt < 4 && !url; attempt++) {
+      if (attempt > 0) {
+        p.setOption('captions', 'track', {});
+        await sleep(600);
+        p.loadModule('captions');
+      }
+      p.setOption('captions', 'track', want);
+      for (let i = 0; i < 40 && !url; i++) {
+        await sleep(250);
+        url = seen();
+      }
     }
     p.pauseVideo();
     if (!url) return { ...info, error: 'The YouTube player did not load the captions in time.' };
