@@ -40,12 +40,14 @@ async function fill(body) {
   const link = h('a', { class: 'bookmarklet', href: loopBookmarklet(), title: 'Drag me to your bookmarks bar', onclick: (e) => (e.preventDefault(), toast('Drag this button to your bookmarks bar, then click it on a YouTube video page.', 'info')) }, '🔁 Owntube loops');
   const match = h('input', { type: 'text', value: o.settings.chapterMatch.join(', '), 'aria-label': 'Chapter title words' });
   const langs = h('input', { type: 'text', value: o.settings.languages.join(', '), 'aria-label': 'Caption languages', style: 'max-width:10em' });
+  const shift = h('input', { type: 'number', step: 0.1, min: -5, max: 5, value: o.settings.shiftSeconds, style: 'max-width:7em', 'aria-label': 'Shift in seconds' });
   const save = async (e) => {
     e.preventDefault();
     try {
-      const { settings } = await api.saveCaptionLoopSettings({ chapterMatch: match.value.split(','), languages: langs.value.split(',') });
+      const { settings } = await api.saveCaptionLoopSettings({ chapterMatch: match.value.split(','), languages: langs.value.split(','), shiftSeconds: Number(shift.value) || 0 });
       match.value = settings.chapterMatch.join(', ');
       langs.value = settings.languages.join(', ');
+      shift.value = settings.shiftSeconds;
       toast('Saved.');
     } catch (err) {
       toast(err.message, 'error');
@@ -70,6 +72,7 @@ async function fill(body) {
       { class: 'import-form', onsubmit: save },
       h('label', { class: 'field' }, h('span', {}, 'Chapter title contains (comma between choices)'), match),
       h('label', { class: 'field' }, h('span', {}, 'Caption language(s)'), langs),
+      h('label', { class: 'field' }, h('span', {}, 'Move every loop boundary by (seconds, + later, − earlier; 0 = as the captions say)'), shift),
       h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'submit' }, 'Save')),
     ),
     h('p', {}, h('b', {}, `${o.waiting} YouTube video(s) waiting`), ' (no loops yet, not done or skipped before).', last ? ` Last run ${when(last.endedAt)}${last.dry ? ' (dry run)' : ''}: ${last.done} with loops, ${last.skipped} skipped, ${last.failed} with a problem.` : ' No run yet.'),

@@ -893,6 +893,34 @@ export async function createApp(options = {}) {
     }),
   );
 
+  // Move every boundary of a video's loops by some seconds (+ later, - earlier).
+  // By default only the auto loops; loops you made yourself stay unless asked.
+  app.post(
+    '/api/videos/:id/loops/shift',
+    wrap(async (req, res) => {
+      const secs = Number(req.body?.seconds);
+      if (!Number.isFinite(secs) || secs === 0 || Math.abs(secs) > 5) throw new HttpError(400, 'Give a shift between -5 and 5 seconds (not 0).');
+      const onlyAuto = req.body?.onlyAuto !== false;
+      const r = await req.store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        let moved = 0;
+        for (const l of v.loops || []) {
+          if (onlyAuto && !l.auto) continue;
+          const a = Math.max(0, Math.round((l.a + secs) * 100) / 100);
+          const b = Math.round((l.b + secs) * 100) / 100;
+          if (b - a < 0.3) continue;
+          l.a = a;
+          l.b = b;
+          moved += 1;
+        }
+        v.loops = v.loops || [];
+        v.loops.sort((x, y) => x.a - y.a);
+        return { moved, loops: v.loops };
+      });
+      res.json(r);
+    }),
+  );
+
   app.patch(
     '/api/videos/:id/loops/:loopId',
     wrap(async (req, res) => {
