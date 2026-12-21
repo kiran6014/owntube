@@ -58,7 +58,7 @@ async function fill(body) {
       {},
       h('li', {}, 'Drag this to your bookmarks bar (once, in Chrome or Edge on your computer): ', link),
       h('li', {}, 'Open any video on www.youtube.com and click the bookmark. A small Owntube window opens.'),
-      h('li', {}, 'Try a ', h('b', {}, 'Dry run'), ' first: it shows the loops without saving. Then press Start for all waiting videos and leave both windows open. Each video takes about 10 seconds.'),
+      h('li', {}, 'Try a ', h('b', {}, 'Dry run'), ' first: it shows the loops without saving. Then choose the videos you want (by playlist or one by one) and press Start, and leave both windows open. Each video takes about 10 seconds.'),
     ),
     h(
       'p',

@@ -459,10 +459,10 @@ Owntube can make the loops for you, for all such videos in one go. It takes the 
 
 1. On **Settings › Auto loops from YouTube captions**, drag **🔁 Owntube loops** to your browser's bookmarks bar (once, in Chrome or Edge on your computer).
 2. Open any video on **www.youtube.com** and click that bookmark. A small *Owntube loop helper* window opens and says it is connected to the YouTube tab. (Allow pop-ups for youtube.com if the browser asks.)
-3. Choose **All waiting YouTube videos** or **One video**, tick **Dry run** to see the loops without saving anything, and press **Start**. Leave both windows open: the YouTube tab loads each video (muted), reads its captions and description, and the helper shows what each video got, about 10 seconds per video.
+3. **Choose the videos**: pick a playlist (or *All videos*, or *Not in any playlist*), press **Choose all shown** or tick videos one by one, tick **Dry run** to see the loops without saving anything, and press **Start**. Leave both windows open: the YouTube tab loads each video (muted), reads its captions and description, and the helper shows what each video got, about 10 seconds per video.
 4. When the loops look right, untick **Dry run** and press **Start** again.
 
-*Waiting* means a YouTube video in your (the parent's) library with no loops that wasn't done or skipped before. A video is **skipped** when its description has no chapter list or no chapter with those words (tick *Also try videos skipped before* after you change the words), and shown as a **problem** when it has no French captions, a caption line seems to be missing (a loop would be over 60 seconds), or there are fewer than 3 lines. Problem videos are tried again next time. The Settings panel lists what each video got and opens the log.
+Only the videos you choose are run, and only YouTube videos of the parent's library without loops (the list shows those; *Only videos without loops* can be turned off to see the rest, which can only be dry-run). Not every video needs chapters: videos without a chapter list are just skipped. A video is **skipped** when its description has no chapter list or no chapter with those words (tick *Also try videos skipped before* after you change the words), and shown as a **problem** when it has no French captions, a caption line seems to be missing (a loop would be over 60 seconds), or there are fewer than 3 lines. Problem videos are tried again next time. The Settings panel lists what each video got and opens the log.
 
 Before a run saves anything, a copy of `data/library.json` is put in `data/backups/auto-loops/`, and each video's result is written to `data/logs/auto-loops.log`.
 
@@ -744,6 +744,10 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: choose which videos get auto loops
+
+- The loop helper no longer runs every waiting video: **you choose them**, by playlist (*All videos*, one playlist, or *Not in any playlist*) with **Choose all shown** / **Clear**, or by ticking videos one by one. Start shows how many are chosen. Your choice stays while the page redraws. Videos that already have loops can't be chosen for a real run.
 
 ### 2026-12-21: loop helper notices a lost YouTube tab
 

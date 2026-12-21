@@ -230,6 +230,20 @@ test('a run saves loops only on videos without loops, with a backup, log and rep
   await call('POST', `/api/admin/auto-loops/runs/${again.runId}/finish`, { stopped: true });
 });
 
+test('only the chosen videos are run, and never one that has loops', async () => {
+  const a = await add('fffffffffff', 'Chosen');
+  const b = await add('ggggggggggg', 'Not chosen');
+  const c = await add('hhhhhhhhhhh', 'Chosen but has loops');
+  await call('POST', `/api/videos/${c.id}/loops`, { a: 1, b: 4 });
+  const run = (await call('POST', '/api/admin/auto-loops/runs', { videoIds: [a.id, c.id, 'nope'] })).data;
+  assert.deepEqual(run.videos.map((v) => v.id), [a.id]);
+  assert.equal((await call('POST', `/api/admin/auto-loops/runs/${run.runId}/videos/${b.id}`, { description: fixture.description, cues: fixture.cues })).status, 400);
+  await call('POST', `/api/admin/auto-loops/runs/${run.runId}/finish`, { stopped: true });
+  const none = await call('POST', '/api/admin/auto-loops/runs', { videoIds: [c.id] });
+  assert.equal(none.status, 400);
+  assert.match(none.data.error, /None of the chosen videos/);
+});
+
 test('loops added during a run win: the video is left alone', async () => {
   const v = await add('ddddddddddd', 'Race');
   const run = (await call('POST', '/api/admin/auto-loops/runs', { videoId: v.id })).data;
