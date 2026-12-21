@@ -467,6 +467,8 @@ Only the videos you choose are run, and only YouTube videos of the parent's libr
 
 Captions often come a little early or late. **Settings › Auto loops from YouTube captions** has *Move every loop boundary by (seconds)* for new loops (default 0); for loops already made, use **⇆ Shift loops** under Saved loops on a video.
 
+**Videos with no French captions.** Some of these videos have only an English (auto-generated) caption track, because YouTube heard the whole video as English: the track then holds the French lines, as YouTube spelled them, and the English translation, mixed. Owntube uses that track when there is no French one, tells French and English lines apart by their words, and makes one loop per **French line plus its English line**, ending at the end of the English line (or where the next French line starts, if that is earlier, because YouTube keeps a caption on screen after the voice has stopped). Where YouTube didn't catch the French lines at all (often in the second half of such videos), the loop runs from the end of the English line before to the end of this one, so the spoken French is inside it. The chapter's intro (“Now, let's listen to the story with translation…”) is skipped; if a chapter has no such intro, its first loop starts at its first caption line. If the English track has no French lines, or no English lines, the video is shown as a problem (“don't mix French and English lines”) and nothing is saved. The report says *from the English captions* for these videos; always do a dry run first.
+
 Before a run saves anything, a copy of `data/library.json` is put in `data/backups/auto-loops/`, and each video's result is written to `data/logs/auto-loops.log`.
 
 Why a bookmark and not a nightly job on the server: since 2025 YouTube only hands captions to its own player (with a token the player makes in the browser), and it blocks caption requests from servers. The bookmark lets the YouTube page in your own browser read them. Only the caption text and the description go to Owntube; the video and its sound are not downloaded.
@@ -747,6 +749,10 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-21: auto loops for videos that have only English captions
+
+- When a video has no French caption track but an English one (YouTube heard French and English as English), the loop helper now uses that track: one loop per French line plus its English line, ending at the end of the English line. French lines missing from the captions are still inside their loop. The chapter's “Now, let's listen…” intro is skipped. Videos whose English track isn't a mix of French and English lines are shown as problems. No need to add the bookmark again; the helper asks the YouTube tab for English captions after French ones.
 
 ### 2026-12-21: shift loops on demand
 

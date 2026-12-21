@@ -90,7 +90,7 @@ async function fill(body) {
                 {},
                 h('span', {}, STATUS[r.status] || r.status),
                 h('b', {}, r.title),
-                h('span', { class: 'muted' }, r.status === 'done' ? `${r.loops} loops, ${clock(r.chapter?.start)}–${clock(r.chapter?.end)}` : r.reason, ' · ', when(r.at)),
+                h('span', { class: 'muted' }, r.status === 'done' ? `${r.loops} loops, ${clock(r.chapter?.start)}–${clock(r.chapter?.end)}${r.mode === 'english-track' ? ' (English captions)' : ''}` : r.reason, ' · ', when(r.at)),
               ),
             ),
           ),

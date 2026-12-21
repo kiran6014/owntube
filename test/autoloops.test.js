@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
 import { loginAsAdmin } from './helpers.js';
-import { parseChapters, pickChapter, chapterLoops, planVideo, cuesFromJson3, cleanSettings, DEFAULT_SETTINGS } from '../lib/autoloops.js';
+import { parseChapters, pickChapter, chapterLoops, planVideo, cuesFromJson3, cleanSettings, guessLanguage, DEFAULT_SETTINGS } from '../lib/autoloops.js';
 
 const fixture = JSON.parse(await fs.readFile(new URL('./fixtures/driving-story.json', import.meta.url), 'utf8'));
 
@@ -244,6 +244,39 @@ test('only the chosen videos are run, and never one that has loops', async () =>
   assert.match(none.data.error, /None of the chosen videos/);
 });
 
+test('tells French and English lines apart', () => {
+  assert.equal(guessLanguage('Je m\'appelle Amelia.'), 'fr');
+  assert.equal(guessLanguage('Une visite surprise.'), 'fr');
+  assert.equal(guessLanguage('Il dit "Surprise."'), 'fr');
+  assert.equal(guessLanguage('A surprise visit.'), 'en');
+  assert.equal(guessLanguage('He sends me photos, too.'), 'en');
+  assert.equal(guessLanguage('I live in England.'), 'en');
+  assert.equal(guessLanguage('À la maison, j\'étudie de nouveaux mots.'), 'fr');
+  assert.equal(guessLanguage('personnes.'), null); // a single word: goes with the line before
+});
+
+test('only an English track: each loop is a French line and its English line, ending at the English line', () => {
+  const v = JSON.parse(readFileSync(new URL('./fixtures/une-visite-surprise.json', import.meta.url), 'utf8'));
+  const plan = planVideo(v);
+  assert.equal(plan.ok, true, plan.reason);
+  assert.equal(plan.mode, 'english-track');
+  assert.equal(plan.loops.length, 60);
+  // Starts after the "Now, let's listen to the story with translation…" intro, at the first French line.
+  assert.deepEqual(plan.loops[0], { a: 283.04, b: 290.24, label: 'Une visite surprise. — A surprise visit.' });
+  // French line, then its English line; the loop ends where the next French line starts.
+  assert.deepEqual(plan.loops[21], { a: 488.12, b: 496.48, label: 'Il est occupé au travail. — He is busy at work.' });
+  // Second half: the French isn't in the captions. The loop runs from the end of the English line before to the end of this one.
+  assert.deepEqual(plan.loops.find((l) => l.label === 'She smiles and listens.'), { a: 603.76, b: 614.16, label: 'She smiles and listens.' });
+  // The last loop stops at the chapter end (13:57).
+  assert.equal(plan.loops.at(-1).b, 837);
+  for (let i = 1; i < plan.loops.length; i++) assert.equal(plan.loops[i].a, plan.loops[i - 1].b);
+  // A French track is still read line by line, as before.
+  assert.equal(planVideo({ ...v, track: { lang: 'fr', kind: 'asr' } }).mode, 'chapter-lines');
+  // An English track that is only English (a plain translation) is not paired.
+  const onlyEn = v.cues.filter((c) => guessLanguage(c.text) !== 'fr');
+  assert.equal(planVideo({ ...v, cues: onlyEn }).code, 'not-bilingual');
+});
+
 test('shift: moves loops later or earlier, own loops only when asked', async () => {
   const v = await add('iiiiiiiiiii', 'Shift me');
   const mine = (await call('POST', `/api/videos/${v.id}/loops`, { a: 10, b: 14, label: 'mine' })).data.loop;
@@ -268,6 +301,17 @@ test('the shift setting moves every new loop', () => {
   assert.equal(later.loops[5].b, Math.round((plain.loops[5].b + 0.5) * 100) / 100);
   assert.equal(cleanSettings({ shiftSeconds: 9 }).shiftSeconds, 0);
   assert.equal(cleanSettings({ shiftSeconds: -0.5 }).shiftSeconds, -0.5);
+});
+
+test('a run saves loops from an English-only track and says so', async () => {
+  const v = JSON.parse(readFileSync(new URL('./fixtures/une-visite-surprise.json', import.meta.url), 'utf8'));
+  const vid = await add('jjjjjjjjjjj', 'Une visite surprise');
+  const run = (await call('POST', '/api/admin/auto-loops/runs', { videoIds: [vid.id] })).data;
+  const r = (await call('POST', `/api/admin/auto-loops/runs/${run.runId}/videos/${vid.id}`, { description: v.description, duration: v.duration, cues: v.cues, track: v.track })).data;
+  assert.equal(r.status, 'done');
+  assert.equal(r.loops, 60);
+  assert.equal(r.mode, 'english-track');
+  await call('POST', `/api/admin/auto-loops/runs/${run.runId}/finish`, {});
 });
 
 test('loops added during a run win: the video is left alone', async () => {

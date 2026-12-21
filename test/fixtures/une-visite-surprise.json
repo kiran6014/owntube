@@ -1,0 +1,556 @@
+{
+ "note": "English (auto-generated) caption track of an A1-A2 French story video, read in the browser on 2026-12-21: YouTube heard the French and the English translation and wrote both into the one English track (the French lines stop being caught after about 10 minutes). Text shortened to the first words of each cue.",
+ "description": "00:00 Listen and learn French with Subtitles\n04:30 Listen and practice French with English Translation\n13:57 Listen French story for beginners faster\n17:03 Learn French vocabulary and answer questions",
+ "duration": 1263,
+ "track": {
+  "lang": "en-US",
+  "kind": "asr"
+ },
+ "cues": [
+  {
+   "a": 264.04,
+   "b": 267.48,
+   "text": "Il me sourit."
+  },
+  {
+   "a": 265.68,
+   "b": 271.08,
+   "text": "Je n'y crois pas."
+  },
+  {
+   "a": 267.48,
+   "b": 274.36,
+   "text": "Nous avons tous les deux …"
+  },
+  {
+   "a": 271.08,
+   "b": 276.44,
+   "text": "Je me sens très heureuse."
+  },
+  {
+   "a": 274.36,
+   "b": 278.48,
+   "text": "Now, let's listen to the …"
+  },
+  {
+   "a": 276.44,
+   "b": 280.8,
+   "text": "translation."
+  },
+  {
+   "a": 278.48,
+   "b": 283.04,
+   "text": "Try to listen and repeat …"
+  },
+  {
+   "a": 280.8,
+   "b": 286.4,
+   "text": "presenter."
+  },
+  {
+   "a": 283.04,
+   "b": 286.4,
+   "text": "Une visite surprise."
+  },
+  {
+   "a": 287.72,
+   "b": 293.84,
+   "text": "A surprise visit."
+  },
+  {
+   "a": 290.24,
+   "b": 293.84,
+   "text": "Je m'appelle Amelia."
+  },
+  {
+   "a": 295.52,
+   "b": 301.16,
+   "text": "My name is Amelia."
+  },
+  {
+   "a": 297.8,
+   "b": 301.16,
+   "text": "Je vis en Angleterre."
+  },
+  {
+   "a": 303.08,
+   "b": 306.96,
+   "text": "I live in England."
+  },
+  {
+   "a": 305.04,
+   "b": 309.88,
+   "text": "J'aime rencontrer de nouvelles"
+  },
+  {
+   "a": 306.96,
+   "b": 309.88,
+   "text": "personnes."
+  },
+  {
+   "a": 313.6,
+   "b": 319.36,
+   "text": "I like meeting new people."
+  },
+  {
+   "a": 316.52,
+   "b": 321.92,
+   "text": "Un jour, je trouve un …"
+  },
+  {
+   "a": 319.36,
+   "b": 321.92,
+   "text": "ligne."
+  },
+  {
+   "a": 326.88,
+   "b": 334.56,
+   "text": "One day, I find a …"
+  },
+  {
+   "a": 330.56,
+   "b": 334.56,
+   "text": "Il s'appelle Lucas."
+  },
+  {
+   "a": 336.16,
+   "b": 341.64,
+   "text": "His name is Lucas."
+  },
+  {
+   "a": 338.4,
+   "b": 341.64,
+   "text": "Il vit en France."
+  },
+  {
+   "a": 342.68,
+   "b": 349.36,
+   "text": "He lives in France."
+  },
+  {
+   "a": 345.12,
+   "b": 349.36,
+   "text": "Nous commençons à nous écrire."
+  },
+  {
+   "a": 352.08,
+   "b": 356.56,
+   "text": "We start writing to each …"
+  },
+  {
+   "a": 354.4,
+   "b": 359.12,
+   "text": "Nous envoyons des messages tous …"
+  },
+  {
+   "a": 356.56,
+   "b": 359.12,
+   "text": "jours."
+  },
+  {
+   "a": 362.92,
+   "b": 369.32,
+   "text": "We send messages every day."
+  },
+  {
+   "a": 365.84,
+   "b": 369.32,
+   "text": "Nous parlons de nos vies."
+  },
+  {
+   "a": 372.16,
+   "b": 379.24,
+   "text": "We talk about our lives."
+  },
+  {
+   "a": 374.88,
+   "b": 379.24,
+   "text": "Il aime la musique et …"
+  },
+  {
+   "a": 382.44,
+   "b": 390.56,
+   "text": "He likes music and football."
+  },
+  {
+   "a": 385.88,
+   "b": 390.56,
+   "text": "J'aime la musique et les …"
+  },
+  {
+   "a": 393.68,
+   "b": 401.24,
+   "text": "I like music and travel."
+  },
+  {
+   "a": 396.76,
+   "b": 401.24,
+   "text": "Nous avons beaucoup de choses …"
+  },
+  {
+   "a": 405.44,
+   "b": 410.8,
+   "text": "We have many things in …"
+  },
+  {
+   "a": 408.24,
+   "b": 413.4,
+   "text": "Le weekend, je me promène …"
+  },
+  {
+   "a": 410.8,
+   "b": 413.4,
+   "text": "endroits."
+  },
+  {
+   "a": 418.36,
+   "b": 422.8,
+   "text": "On weekends, I go for …"
+  },
+  {
+   "a": 420.88,
+   "b": 426.76,
+   "text": "places."
+  },
+  {
+   "a": 422.8,
+   "b": 426.76,
+   "text": "Je vais au parc et …"
+  },
+  {
+   "a": 429.52,
+   "b": 436.64,
+   "text": "I go to the park …"
+  },
+  {
+   "a": 432.84,
+   "b": 436.64,
+   "text": "Je prends beaucoup de photos."
+  },
+  {
+   "a": 438.6,
+   "b": 444.92,
+   "text": "I take many photos."
+  },
+  {
+   "a": 441.28,
+   "b": 444.92,
+   "text": "Je les envoie à Lucas."
+  },
+  {
+   "a": 447.36,
+   "b": 453.64,
+   "text": "I send them to Lucas."
+  },
+  {
+   "a": 449.64,
+   "b": 453.64,
+   "text": "Il m'envoie aussi des photos."
+  },
+  {
+   "a": 456.76,
+   "b": 462.52,
+   "text": "He sends me photos, too."
+  },
+  {
+   "a": 459.44,
+   "b": 462.52,
+   "text": "Je vois sa ville."
+  },
+  {
+   "a": 463.6,
+   "b": 469.6,
+   "text": "I see his city."
+  },
+  {
+   "a": 465.72,
+   "b": 469.6,
+   "text": "Elle est belle et ensoleillée."
+  },
+  {
+   "a": 472.92,
+   "b": 481.12,
+   "text": "It is sunny and beautiful."
+  },
+  {
+   "a": 475.92,
+   "b": 481.12,
+   "text": "Mais parfois, Lucas n'est pas …"
+  },
+  {
+   "a": 485.04,
+   "b": 492.08,
+   "text": "But sometimes Lucas is not …"
+  },
+  {
+   "a": 488.12,
+   "b": 492.08,
+   "text": "Il est occupé au travail."
+  },
+  {
+   "a": 494.2,
+   "b": 500.16,
+   "text": "He is busy at work."
+  },
+  {
+   "a": 496.48,
+   "b": 500.16,
+   "text": "Je me sens un peu …"
+  },
+  {
+   "a": 502.4,
+   "b": 509.24,
+   "text": "I feel a little sad."
+  },
+  {
+   "a": 505,
+   "b": 509.24,
+   "text": "Un jour, je vais dans …"
+  },
+  {
+   "a": 512.56,
+   "b": 519.44,
+   "text": "One day, I go to …"
+  },
+  {
+   "a": 515.48,
+   "b": 519.44,
+   "text": "Je veux apprendre le français."
+  },
+  {
+   "a": 521.84,
+   "b": 528.12,
+   "text": "I want to learn French."
+  },
+  {
+   "a": 524.04,
+   "b": 528.12,
+   "text": "J'achète un petit dictionnaire."
+  },
+  {
+   "a": 531,
+   "b": 539.2,
+   "text": "I buy a small dictionary."
+  },
+  {
+   "a": 534.04,
+   "b": 539.2,
+   "text": "À la maison, j'étudie de …"
+  },
+  {
+   "a": 542.72,
+   "b": 550.04,
+   "text": "At home, I study new …"
+  },
+  {
+   "a": 546,
+   "b": 550.04,
+   "text": "Je m'entraîne tous les jours."
+  },
+  {
+   "a": 552.56,
+   "b": 560.4,
+   "text": "I practice every day."
+  },
+  {
+   "a": 555,
+   "b": 560.4,
+   "text": "Parfois, je fais des erreurs …"
+  },
+  {
+   "a": 564.68,
+   "b": 572.88,
+   "text": "Sometimes I make funny mistakes."
+  },
+  {
+   "a": 567.76,
+   "b": 572.88,
+   "text": "Un jour, je rencontre mon …"
+  },
+  {
+   "a": 576.88,
+   "b": 584.2,
+   "text": "One day, I meet my …"
+  },
+  {
+   "a": 580.08,
+   "b": 584.2,
+   "text": "Nous nous asseyons dans un …"
+  },
+  {
+   "a": 586.92,
+   "b": 594.92,
+   "text": "We sit in a cafe."
+  },
+  {
+   "a": 589.4,
+   "b": 594.92,
+   "text": "Je lui parle de Lucas …"
+  },
+  {
+   "a": 596.88,
+   "b": 603.76,
+   "text": "I tell her"
+  },
+  {
+   "a": 599.52,
+   "b": 603.76,
+   "text": ">> I tell her about …"
+  },
+  {
+   "a": 610.36,
+   "b": 614.16,
+   "text": "She smiles and listens."
+  },
+  {
+   "a": 622.8,
+   "b": 626.52,
+   "text": "She tells me to find …"
+  },
+  {
+   "a": 633.08,
+   "b": 636.4,
+   "text": "I think it is a …"
+  },
+  {
+   "a": 640.44,
+   "b": 643.4,
+   "text": "Time passes."
+  },
+  {
+   "a": 648.8,
+   "b": 652.28,
+   "text": "We talk more and more."
+  },
+  {
+   "a": 659.04,
+   "b": 662.72,
+   "text": "I feel very close to …"
+  },
+  {
+   "a": 667.72,
+   "b": 670.56,
+   "text": "I want to meet him."
+  },
+  {
+   "a": 675.2,
+   "b": 678.4,
+   "text": "I think about France."
+  },
+  {
+   "a": 683.28,
+   "b": 686.52,
+   "text": "I want to visit his …"
+  },
+  {
+   "a": 693.56,
+   "b": 696.88,
+   "text": "I decide to make a …"
+  },
+  {
+   "a": 700.84,
+   "b": 703.72,
+   "text": "I do not tell him."
+  },
+  {
+   "a": 708.08,
+   "b": 711.2,
+   "text": "It is my secret."
+  },
+  {
+   "a": 720.32,
+   "b": 723.92,
+   "text": "I go to an airline …"
+  },
+  {
+   "a": 728.64,
+   "b": 731.56,
+   "text": "I buy a ticket."
+  },
+  {
+   "a": 736.8,
+   "b": 739.8,
+   "text": "I feel excited."
+  },
+  {
+   "a": 746.04,
+   "b": 749.28,
+   "text": "The day of the trip …"
+  },
+  {
+   "a": 752.88,
+   "b": 756.12,
+   "text": "I pack my suitcase."
+  },
+  {
+   "a": 761.4,
+   "b": 764.4,
+   "text": "I am ready to go."
+  },
+  {
+   "a": 768.2,
+   "b": 771.2,
+   "text": "I take my bag."
+  },
+  {
+   "a": 775.6,
+   "b": 778.52,
+   "text": "I walk to the door."
+  },
+  {
+   "a": 782.4,
+   "b": 785.24,
+   "text": "I open the door."
+  },
+  {
+   "a": 787.88,
+   "b": 790.6,
+   "text": "And I stop."
+  },
+  {
+   "a": 794.08,
+   "b": 796.92,
+   "text": "Lucas is there."
+  },
+  {
+   "a": 802.68,
+   "b": 806.12,
+   "text": "He says, \"Surprise!\""
+  },
+  {
+   "a": 809.32,
+   "b": 812.28,
+   "text": "He smiles at me."
+  },
+  {
+   "a": 815.48,
+   "b": 818.44,
+   "text": "I cannot believe it."
+  },
+  {
+   "a": 826.28,
+   "b": 829.72,
+   "text": "We both have the same …"
+  },
+  {
+   "a": 835.36,
+   "b": 839.88,
+   "text": "I feel very happy."
+  },
+  {
+   "a": 837.8,
+   "b": 842.36,
+   "text": "Finally, we will listen to …"
+  },
+  {
+   "a": 839.88,
+   "b": 847.04,
+   "text": "again without subtitles and without"
+  },
+  {
+   "a": 842.36,
+   "b": 847.04,
+   "text": "translation and answer the questions."
+  }
+ ]
+}
