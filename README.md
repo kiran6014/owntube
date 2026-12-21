@@ -745,6 +745,11 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-21: loop helper notices a lost YouTube tab
+
+- **Start** in the loop helper now checks first that the YouTube tab is still there. If it was closed or went to another site, it says to click the bookmark on a YouTube page again, and nothing starts (no backup is made).
+- During a run, if the YouTube tab stops answering for two videos in a row (it was reloaded or moved to another page), the run stops and says why, instead of waiting a minute on every remaining video.
+
 ### 2026-12-21: auto loops from YouTube captions, for many videos at once
 
 - **🔁 Owntube loops bookmark + loop helper window**: for every YouTube video in the parent's library that has no loops yet, finds the description chapter whose title contains “English Translation” (changeable on Settings) and saves one loop per caption line in that chapter, from the line's start to the next line's start; the last loop ends at the chapter's end. See *Studying with the player › Auto loops from YouTube captions*.

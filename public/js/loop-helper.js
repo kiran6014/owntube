@@ -56,7 +56,7 @@ function askYouTube(video, languages) {
     if (!opener || opener.closed) return resolve({ error: 'The YouTube tab was closed.' });
     const timer = setTimeout(() => {
       pending = null;
-      resolve({ error: 'The YouTube tab did not answer in time.' });
+      resolve({ error: 'The YouTube tab did not answer in time.', noAnswer: true });
     }, VIDEO_TIMEOUT_MS);
     pending = { id: video.id, resolve, timer };
     opener.postMessage({ owntube: 'fetch', id: video.id, youtubeId: video.youtubeId, title: video.title, languages }, YOUTUBE);
@@ -158,6 +158,13 @@ function resultRow(video, r) {
 async function runIt() {
   if (running || !connected) return;
   const f = form;
+  // The YouTube tab went away (closed, or left YouTube): say so before anything starts.
+  if (!opener || opener.closed) {
+    connected = false;
+    render();
+    summary.textContent = 'This window is no longer connected to a YouTube tab. Open a video on youtube.com, click the “Owntube loops” bookmark there again, then press Start.';
+    return;
+  }
   const body = { dry: f.dry.checked, includeSkipped: f.skipped.checked, ...(f.one.checked ? { videoId: f.pick.value } : {}) };
   let run;
   try {
@@ -173,16 +180,24 @@ async function runIt() {
   summary.textContent = run.videos.length ? `${run.dry ? 'Dry run' : 'Run'}: ${run.videos.length} video(s).${run.backup ? ` A copy of your library was saved first (${run.backup}).` : ''}` : 'No videos are waiting.';
   const counts = { done: 0, preview: 0, skipped: 0, failed: 0 };
   let note = '';
+  let silent = 0; // videos in a row the YouTube tab didn't answer for
   for (const [i, v] of run.videos.entries()) {
     if (stopAsked) break;
     if (!opener || opener.closed) {
-      note = 'the YouTube tab was closed';
+      note = 'the YouTube tab was closed or left YouTube; click the bookmark on a YouTube page again';
       break;
     }
     const row = h('li', {}, `⏳ ${v.title}`);
     results.append(row);
     row.scrollIntoView({ block: 'nearest' });
     const got = await askYouTube(v, run.settings.languages);
+    silent = got.noAnswer ? silent + 1 : 0;
+    if (silent >= 2) {
+      // Reloaded or moved to another page: the bookmark's part is gone. Don't wait a minute per video.
+      row.remove();
+      note = 'the YouTube tab stopped answering; click the bookmark there again';
+      break;
+    }
     let r;
     try {
       r = await call('POST', `/api/admin/auto-loops/runs/${run.runId}/videos/${v.id}`, {
