@@ -72,6 +72,7 @@ let loadError = null;
 const chosen = new Set();
 let listFilter = ''; // '' = all playlists, '-' = in no playlist, or a playlist id
 let onlyNew = true;
+let cutGaps = false;
 
 async function load() {
   try {
@@ -172,6 +173,7 @@ function controls() {
     h('div', { class: 'controls' }, h('button', { class: 'btn small', type: 'button', onclick: () => setAll(true) }, 'Choose all shown'), h('button', { class: 'btn small', type: 'button', onclick: () => setAll(false) }, 'Clear'), count),
     list,
     h('label', { class: 'switch' }, dry, h('span', {}, h('b', {}, 'Dry run'), ': show the loops, save nothing')),
+    h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: cutGaps, onchange: (e) => (cutGaps = e.target.checked) }), h('span', {}, 'If YouTube has no captions for a stretch (a loop would be over 60 s), save the loops around it and leave that stretch for you to fill in')),
     h('div', { class: 'controls' }, start, stop),
   );
 }
@@ -200,10 +202,11 @@ function resultRow(video, r) {
       : r.status === 'preview'
         ? `${r.loops} loops (${clock(r.chapter.start)}–${clock(r.chapter.end)})${r.mode === 'english-track' ? ', from the English captions' : ''}, not saved`
         : r.reason;
+  const gapNote = r.gaps?.length ? ` No loops yet for ${r.gaps.map((g) => `${clock(g.a)}–${clock(g.b)}`).join(', ')} (no captions there).` : '';
   const list = r.preview?.length
     ? h('details', {}, h('summary', {}, `Show the ${r.preview.length} loops`), h('ol', { class: 'preview' }, r.preview.map((l) => h('li', {}, h('b', {}, `${clock(l.a)}–${clock(l.b)}`), l.label))))
     : null;
-  return h('li', {}, h('div', {}, `${icon} `, h('b', {}, video.title)), h('div', { class: 'why muted' }, what), list);
+  return h('li', {}, h('div', {}, `${icon} `, h('b', {}, video.title)), h('div', { class: 'why muted' }, what, gapNote), list);
 }
 
 async function runIt() {
@@ -216,7 +219,7 @@ async function runIt() {
     summary.textContent = 'This window is no longer connected to a YouTube tab. Open a video on youtube.com, click the “Owntube loops” bookmark there again, then press Start.';
     return;
   }
-  const body = { dry: f.dry.checked, videoIds: [...chosen] };
+  const body = { dry: f.dry.checked, videoIds: [...chosen], cutGaps };
   let run;
   try {
     run = await call('POST', '/api/admin/auto-loops/runs', body);
