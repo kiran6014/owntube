@@ -381,11 +381,12 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // The numbers always follow the video's time order.
   const SORTS = ['time', 'bottom', 'top'];
   const SORT_LABEL = { time: ['⏱', 'In video time order (loops you add land where they belong)'], bottom: ['⇣', 'Newest added at the bottom'], top: ['⇡', 'Newest added at the top'] };
-  let sortMode = SORTS.includes(prefs.get('loopSort', 'time')) ? prefs.get('loopSort', 'time') : 'time';
-  const sortBtn = h('button', { class: 'btn small icon', type: 'button', onclick: () => { setSort(SORTS[(SORTS.indexOf(sortMode) + 1) % SORTS.length]); renderLoops(); } });
+  let sortMode = SORTS.includes(prefs.get('loopOrder', 'time')) ? prefs.get('loopOrder', 'time') : 'time';
+  const sortBtn = h('button', { class: 'btn small icon', type: 'button', onclick: () => { touched = true; setSort(SORTS[(SORTS.indexOf(sortMode) + 1) % SORTS.length]); renderLoops(); } });
+  let touched = false;
   function setSort(mode) {
     sortMode = mode;
-    prefs.set('loopSort', mode);
+    if (touched) prefs.set('loopOrder', mode); // only a click is a choice; the old 'loopSort' key held the old default for everyone
     const next = SORT_LABEL[SORTS[(SORTS.indexOf(mode) + 1) % SORTS.length]][1];
     sortBtn.textContent = SORT_LABEL[mode][0];
     sortBtn.title = `${SORT_LABEL[mode][1]}. Click for: ${next.toLowerCase()}.`;

@@ -178,6 +178,9 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await page.reload();
   await page.waitForSelector('.loop-item');
   const firstLast = async () => page.$$eval('.loop-item .loop-play', (els) => [els[0].title, els[els.length - 1].title]);
+  await page.evaluate(() => localStorage.setItem('owntube:loopSort', 'bottom')); // what the old version stored for everyone
+  await page.reload();
+  await page.waitForSelector('.loop-item');
   // Default: video time order, so a loop added by hand lands where it belongs (here first, at 0:02).
   assert.match((await firstLast())[0], /Made last/, 'time order by default');
   assert.equal(await page.textContent('.loop-item:first-child .loop-num'), '1', 'numbers follow time order');
@@ -188,7 +191,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await page.reload();
   await page.waitForSelector('.loop-item');
   assert.match((await firstLast())[0], /Made last/, 'remembered after reload');
-  await page.evaluate(() => localStorage.removeItem('owntube:loopSort'));
+  await page.evaluate(() => localStorage.removeItem('owntube:loopOrder'));
 
   // ---- phone width: toolbar still one line ----
   await page.setViewportSize({ width: 390, height: 844 });

@@ -756,7 +756,7 @@ test/                Automated tests (node --test)
 
 ### 2026-12-21: saved loops sort by video time again
 
-- New loops you add by hand were listed at the bottom (the "newest at the bottom" sort). The default is now **video time order (⏱)**; the order button cycles time, newest at the bottom, newest at the top. Anyone who had picked ⇡ keeps it; everyone else gets time order.
+- New loops you add by hand were listed at the bottom (the "newest at the bottom" sort). The default is now **video time order (⏱)**; the order button cycles time, newest at the bottom, newest at the top. Everyone starts in time order again (the old setting was saved automatically, so it is ignored); a choice you make with the button is remembered.
 
 ### 2026-12-21: loops verified mark and library filter
 
