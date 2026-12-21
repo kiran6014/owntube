@@ -752,6 +752,10 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-21: loop helper retries slow captions
+
+- When the YouTube player did not ask for the captions within 10 seconds ("did not load the captions in time"), the helper now switches the caption track off and on again and waits, up to 4 tries, before giving up.
+
 ### 2026-12-21: save loops around a stretch without captions
 
 - Loop helper has a new box, *Save loops around missing captions* (off by default). When YouTube wrote no captions for part of a chapter, the loops on both sides are saved and the missing stretch is reported instead of the whole video being skipped.
