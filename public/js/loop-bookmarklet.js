@@ -55,9 +55,17 @@ function owntubeLoopHelper(OWNTUBE) {
     return null;
   };
 
+  // Caption addresses the player has asked for in this tab. It keeps captions it
+  // already loaded and doesn't ask again (a dry run, or you watched the video).
+  const known = [];
+  const remember = () => {
+    for (const e of performance.getEntriesByType('resource')) if (e.name.includes('/api/timedtext') && !known.includes(e.name)) known.push(e.name);
+  };
+
   async function grab(youtubeId, langs) {
     const p = player();
     if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(5000);
+    remember();
     performance.clearResourceTimings();
     p.mute();
     p.loadVideoById(youtubeId);
@@ -77,11 +85,13 @@ function owntubeLoopHelper(OWNTUBE) {
     if (!track) return { ...info, error: `This video has no ${langs.join('/')} captions on YouTube.` };
     p.loadModule('captions');
     const want = track.kind ? { languageCode: track.languageCode, kind: track.kind } : { languageCode: track.languageCode };
-    const seen = () =>
-      performance
-        .getEntriesByType('resource')
-        .map((e) => e.name)
-        .find((n) => n.includes('/api/timedtext') && n.includes(`v=${youtubeId}`) && n.includes(`lang=${track.languageCode}`));
+    const isIt = (n) => n.includes('/api/timedtext') && n.includes(`v=${youtubeId}`) && n.includes(`lang=${track.languageCode}`);
+    const seen = () => performance.getEntriesByType('resource').map((e) => e.name).find(isIt);
+    const advert = () => p.classList.contains('ad-showing');
+    // Captions only load once the video itself plays: start it, and sit out any advert.
+    const play = () => p.playVideo && p.playVideo();
+    play();
+    for (let i = 0; i < 240 && advert(); i++) await sleep(250);
     // The player asks for the captions itself (with its token); use that address.
     // If it does not within a few seconds, switch the track off and on again, up to 4 times.
     let url = null;
@@ -91,14 +101,24 @@ function owntubeLoopHelper(OWNTUBE) {
         await sleep(600);
         p.loadModule('captions');
       }
+      play();
       p.setOption('captions', 'track', want);
       for (let i = 0; i < 40 && !url; i++) {
         await sleep(250);
         url = seen();
+        // Nothing new after 2 s: use the address from the last time this video played here.
+        if (!url && i >= 8) url = [...known].reverse().find(isIt) || null;
       }
     }
+    remember();
+    const playing = !p.getPlayerState || p.getPlayerState() === 1;
     p.pauseVideo();
-    if (!url) return { ...info, error: 'The YouTube player did not load the captions in time.' };
+    if (!url) {
+      let why = 'Reload the YouTube tab, open a different video there, click the bookmark again and retry.';
+      if (advert()) why = 'An advert was still playing in the YouTube tab. Try again when it has finished.';
+      else if (!playing) why = 'The video did not start playing: click the YouTube tab, press play once, then retry.';
+      return { ...info, error: `The YouTube player did not load the captions in time. ${why}` };
+    }
     const u = new URL(url);
     u.searchParams.set('fmt', 'json3');
     const res = await fetch(u.toString(), { credentials: 'include' });

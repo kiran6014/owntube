@@ -31,8 +31,15 @@ p.getPlayerResponse = () => {
     captions: { playerCaptionsTracklistRenderer: { captionTracks: v.tracks.map((t) => ({ ...t, baseUrl: '/api/timedtext?v=' + ready + '&lang=' + t.languageCode + '&exp=xpe' })) } } };
 };
 p.loadVideoById = (id) => { current = id; setTimeout(() => { ready = id; }, 400); };
-p.mute = () => { muted = true; }; p.pauseVideo = () => {}; p.loadModule = () => {};
-p.setOption = (mod, opt, track) => { if (track && track.languageCode) setTimeout(() => fetch('/api/timedtext?v=' + current + '&lang=' + track.languageCode + '&exp=xpe&pot=TOKEN&fmt=srv3'), 300); };
+p.mute = () => { muted = true; }; p.pauseVideo = () => {}; p.playVideo = () => {}; p.loadModule = () => {};
+// Like YouTube: no captions are asked for during an advert, or twice for a video already played.
+const asked = new Set();
+p.setOption = (mod, opt, track) => {
+  if (!track || !track.languageCode || p.classList.contains('ad-showing') || asked.has(current)) return;
+  asked.add(current);
+  setTimeout(() => fetch('/api/timedtext?v=' + current + '&lang=' + track.languageCode + '&exp=xpe&pot=TOKEN&fmt=srv3'), 300);
+};
+window.__advert = (ms) => { p.classList.add('ad-showing'); setTimeout(() => p.classList.remove('ad-showing'), ms); };
 window.__muted = () => muted;
 </script></body>`;
 
@@ -115,8 +122,10 @@ window.__muted = () => muted;
   if (shots) await helper.screenshot({ path: path.join(shots, 'helper-choose.png'), fullPage: true });
   // Dry run (ticked by default before the first run).
   assert.equal(await helper.isChecked('text=Dry run'), true);
+  // A 12 s advert comes first: the helper waits for it.
+  await yt.evaluate(() => window.__advert(12000));
   await helper.click('button:has-text("Start (3)")');
-  await helper.waitForSelector('text=Dry run finished', { timeout: 30000 });
+  await helper.waitForSelector('text=Dry run finished', { timeout: 60000 });
   const dryText = await helper.textContent('.runlist');
   assert.match(dryText, /Driving story.*43 loops \(3:33–11:33\), not saved/s);
   assert.match(dryText, /English only.*No captions came from YouTube/s);
