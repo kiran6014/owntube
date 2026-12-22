@@ -8,6 +8,7 @@ import { trackWatching } from './tracking.js';
 import { renameVideoDialog } from './add.js';
 import { startFun, idlePlayer } from './fun.js';
 import { ACTIONS, settings, keyMap, shortcutKeys, keyLabel, toggleFocus, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
+import { revealSettings } from './settings-page.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const REPEATS = [
@@ -394,6 +395,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   setSort(sortMode);
   const loopsList = h('ol', { class: 'loops' });
+  // Shift+click picks a run of loops, Ctrl/⌘+click adds or removes one. The
+  // picked loops can be shifted in time; two that follow one another can merge.
+  const selected = new Set();
+  let anchorId = null;
+  const selectionBar = h('div', { class: 'loop-selection', hidden: true, role: 'group', 'aria-label': 'Selected loops' });
   const loopCount = h('span', { class: 'muted' });
   // ✓ = "I checked these loops by hand". Shows in the library and can be filtered there.
   const verifyBtn = h('button', { class: 'btn small icon', type: 'button', onclick: async () => {
@@ -434,31 +440,103 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
       ),
     ),
+    selectionBar,
     loopsList,
   );
+  /** A click on a loop (in the list or on the bar): Shift or Ctrl/⌘ selects, a plain click plays. */
+  function clickLoop(e, l, options) {
+    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      selected.clear();
+      anchorId = l.id;
+      return playSavedLoop(l, options);
+    }
+    if (e.shiftKey) {
+      const order = displayOrder().map(([x]) => x.id);
+      const from = order.includes(anchorId) ? anchorId : order.includes(activeLoopId) ? activeLoopId : l.id;
+      anchorId = from;
+      const [i, j] = [order.indexOf(from), order.indexOf(l.id)].sort((x, y) => x - y);
+      if (!e.ctrlKey && !e.metaKey) selected.clear();
+      for (const id of order.slice(i, j + 1)) selected.add(id);
+    } else {
+      // The first Ctrl+click keeps the loop you were on as part of the selection.
+      if (!selected.size && activeLoopId && activeLoopId !== l.id) selected.add(activeLoopId);
+      if (!selected.delete(l.id)) selected.add(l.id);
+      anchorId = l.id;
+    }
+    renderLoops();
+    loopsList.querySelector(`[data-loop-id="${l.id}"] .loop-play`)?.focus({ preventScroll: true });
+  }
+  function clearSelection() {
+    if (!selected.size) return false;
+    selected.clear();
+    renderLoops();
+  }
+  function renderSelection() {
+    for (const id of selected) if (!video.loops.some((l) => l.id === id)) selected.delete(id);
+    selectionBar.hidden = !selected.size;
+    if (!selected.size) return selectionBar.replaceChildren();
+    const picked = video.loops.map((l, i) => [l, i]).filter(([l]) => selected.has(l.id));
+    const consecutive = picked.length === 2 && picked[1][1] === picked[0][1] + 1;
+    selectionBar.replaceChildren(
+      h('b', {}, `${selected.size} selected`),
+      h('button', { class: 'btn small', type: 'button', title: 'Move the start and end of the selected loops earlier or later', onclick: () => shiftLoopsDialog() }, '⇆ Shift time'),
+      ...(consecutive ? [h('button', { class: 'btn small', type: 'button', title: `Join loops ${picked[0][1] + 1} and ${picked[1][1] + 1} into one`, onclick: () => mergeSelected() }, '⨝ Merge')] : []),
+      h('button', { class: 'icon-btn', type: 'button', title: 'Clear the selection (Esc)', 'aria-label': 'Clear the selection', onclick: clearSelection }, '✕'),
+    );
+  }
+  /** After the server moved or joined loops: the A-B in use follows the active loop. */
+  function syncActive() {
+    const l = video.loops.find((x) => x.id === activeLoopId);
+    if (!l) return;
+    loop.a = l.a;
+    loop.b = l.b;
+    loop.done = 0;
+    updateLoopUi();
+  }
+  async function mergeSelected() {
+    const ids = [...selected];
+    try {
+      await flushSaves();
+      const r = await api.mergeLoops(video.id, ids);
+      video.loops = r.loops;
+      if (ids.includes(activeLoopId)) activeLoopId = r.loop.id;
+      selected.clear();
+      anchorId = r.loop.id;
+      syncActive();
+      renderLoops();
+      toast(`Merged into loop ${video.loops.findIndex((l) => l.id === r.loop.id) + 1}.`, 'info', 1800);
+      refresh().catch(() => {});
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
   /** Moves every loop boundary by some seconds (for loops whose times are a little early or late). */
   async function shiftLoopsDialog() {
     if (!(video.loops || []).length) return toast('This video has no saved loops yet.', 'info');
     const SHIFT_KEY = 'owntube:loopShift';
     const amount = h('input', { type: 'number', step: 0.1, min: -5, max: 5, value: localStorage.getItem(SHIFT_KEY) || '0.5', style: 'max-width:7em', 'aria-label': 'Seconds' });
     const onlyAuto = h('input', { type: 'checkbox', checked: (video.loops || []).some((l) => l.auto) });
+    const ids = selected.size ? [...selected] : null;
+    const heading = ids ? `Shift ${ids.length} selected loop${ids.length > 1 ? 's' : ''}` : 'Shift loops';
     const choice = await openModal((close) =>
       h(
         'form',
-        { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ seconds: Number(amount.value), onlyAuto: onlyAuto.checked }); } },
-        h('header', { class: 'dialog-header' }, h('h2', {}, 'Shift loops'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
-        h('label', { class: 'field' }, h('span', {}, 'Move every loop start and end by (seconds)'), amount),
+        { class: 'dialog-body', onsubmit: (e) => { e.preventDefault(); close({ seconds: Number(amount.value), ...(ids ? { ids } : { onlyAuto: onlyAuto.checked }) }); } },
+        h('header', { class: 'dialog-header' }, h('h2', {}, heading), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
+        h('label', { class: 'field' }, h('span', {}, `Move ${ids ? 'the selected loops’' : 'every loop'} start and end by (seconds)`), amount),
         h('p', { class: 'hint' }, 'A plus number moves them later (for example +0.5 when each loop cuts the end of a sentence), a minus number earlier. You can shift again or press Shift loops with the opposite number to undo.'),
-        h('label', { class: 'switch' }, onlyAuto, h('span', {}, 'Only the auto loops (your own loops stay)')),
+        ids ? h('p', { class: 'hint' }, 'Only the loops you selected move.') : h('label', { class: 'switch' }, onlyAuto, h('span', {}, 'Only the auto loops (your own loops stay)')),
         h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, 'Shift loops')),
       ),
     );
     if (!choice) return;
     if (!Number.isFinite(choice.seconds) || choice.seconds === 0 || Math.abs(choice.seconds) > 5) return toast('Use a number between -5 and 5, not 0.', 'error');
     try {
+      await flushSaves();
       const r = await api.shiftLoops(video.id, choice);
       localStorage.setItem(SHIFT_KEY, String(choice.seconds));
       video.loops = r.loops;
+      syncActive();
       renderLoops();
       toast(`${r.moved} loop(s) moved by ${choice.seconds > 0 ? '+' : ''}${choice.seconds} s.`);
       refresh().catch(() => {});
@@ -779,12 +857,12 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       if (l.b < barView.from || l.a > barView.to) return; // outside the zoomed stretch
       segs.push(
         h('button', {
-          class: `loop-seg c${colour.get(i)}${l.id === activeLoopId ? ' active' : ''}`,
+          class: `loop-seg c${colour.get(i)}${l.id === activeLoopId ? ' active' : ''}${selected.has(l.id) ? ' selected' : ''}`,
           type: 'button',
           style: place(l.a, l.b),
           title: `Loop ${i + 1} · ${formatPrecise(l.a)} – ${formatPrecise(l.b)}${l.label ? ` · ${l.label}` : ''}`,
           'aria-label': `Play loop ${i + 1}, ${formatPrecise(l.a)} to ${formatPrecise(l.b)}`,
-          onclick: () => playSavedLoop(l, { flash: true }),
+          onclick: (e) => clickLoop(e, l, { flash: true }),
         }),
       );
     });
@@ -816,7 +894,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const NUDGE = 0.5;
   const MIN_LOOP = 0.3; // the server refuses shorter loops
   const saveTimers = new Map();
-  function nudgeLoop(l, which, delta) {
+  function nudgeLoop(l, which, delta, { focus = true } = {}) {
     if (!player?.controllable) return;
     const d = Number(player.getDuration?.());
     const end = Number.isFinite(d) && d > 0 ? d : Infinity;
@@ -848,8 +926,27 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     player.play();
     updateLoopUi();
     renderLoops();
-    loopsList.querySelector(`[data-nudge="${l.id}:${which}:${delta > 0 ? '+' : '-'}"]`)?.focus();
+    // Not after a key press: a focused button would take the next Space.
+    if (focus) loopsList.querySelector(`[data-nudge="${l.id}:${which}:${delta > 0 ? '+' : '-'}"]`)?.focus();
+    else revealLoop(l.id);
     scheduleSave(l);
+  }
+  /** The − and + keys: A of the loop in use, saved or not yet saved. */
+  function nudgeA(delta) {
+    if (!player?.controllable) return false;
+    if (loop.a === null) return toast('Set A first, or play a saved loop.', 'info', 2000);
+    const saved = video.loops.find((l) => l.id === activeLoopId);
+    if (saved) nudgeLoop(saved, 'a', delta, { focus: false });
+    else {
+      const d = Number(player.getDuration?.());
+      const max = loop.b !== null ? loop.b - MIN_LOOP : d > 0 ? d - MIN_LOOP : Infinity;
+      loop.a = Math.round(Math.max(0, Math.min(max, loop.a + delta)) * 100) / 100;
+      loop.done = 0;
+      player.seek(loop.a);
+      player.play();
+      updateLoopUi();
+    }
+    toast(`A ${formatPrecise(loop.a)}`, 'info', 1000);
   }
   /** The loops just before and after this one in time order. */
   function neighbours(l) {
@@ -871,6 +968,16 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         }
       }, 500),
     );
+  }
+  /** Saves waiting nudges now, so they can't undo a later shift or merge. */
+  async function flushSaves() {
+    const waiting = [...saveTimers];
+    saveTimers.clear();
+    for (const [id, t] of waiting) {
+      clearTimeout(t);
+      const l = video.loops.find((x) => x.id === id);
+      if (l) await api.updateLoop(video.id, id, { a: l.a, b: l.b });
+    }
   }
   cleanups.push(() => {
     // Leaving the page: save what is still waiting.
@@ -915,16 +1022,17 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     return sortMode === 'top' ? items.reverse() : items;
   }
   function renderLoops() {
+    renderSelection();
     renderLoopBar();
     loopCount.textContent = video.loops.length ? ` · ${video.loops.length}` : '';
     loopsList.replaceChildren(
       ...displayOrder().map(([l, i]) =>
         h(
           'li',
-          { class: `loop-item${l.id === activeLoopId ? ' active' : ''}`, dataset: { loopId: l.id } },
+          { class: `loop-item${l.id === activeLoopId ? ' active' : ''}${selected.has(l.id) ? ' selected' : ''}`, dataset: { loopId: l.id } },
           h(
             'button',
-            { class: 'loop-play', type: 'button', title: l.label ? `Play this loop: ${l.label}` : 'Play this loop', 'aria-label': `Play loop ${i + 1}${l.label ? `: ${l.label}` : ''}`, onclick: () => playSavedLoop(l) },
+            { class: 'loop-play', type: 'button', title: `${l.label ? `Play this loop: ${l.label}` : 'Play this loop'} (Shift+click to select)`, 'aria-label': `Play loop ${i + 1}${l.label ? `: ${l.label}` : ''}`, 'aria-pressed': selected.size ? String(selected.has(l.id)) : null, onclick: (e) => clickLoop(e, l) },
             h('span', { class: 'loop-num' }, String(i + 1)),
             h('span', { class: 'loop-time' }, `${formatPrecise(l.a)} – ${formatPrecise(l.b)}`),
           ),
@@ -1752,6 +1860,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const tag = e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
     if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape' && selected.size) {
+      e.preventDefault();
+      return clearSelection();
+    }
     const onVideo = tag === 'VIDEO';
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     // Keep what the browser does with Space on a button or link, and with
@@ -1766,6 +1878,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       faster: () => stepRate(1),
       setA,
       setB,
+      aEarlier: () => nudgeA(-NUDGE),
+      aLater: () => nudgeA(NUDGE),
       loop: () => setLoop(!loop.on),
       clearLoop,
       saveLoop: () => saveLoop(),
@@ -1851,7 +1965,7 @@ function showShortcuts() {
       h('header', { class: 'dialog-header' }, h('h2', {}, 'Keyboard shortcuts'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
       h('dl', { class: 'kbd-list' }, rows.map(([k, d]) => [h('dt', {}, k.map((x, i) => [i ? ' / ' : '', h('kbd', {}, x)])), h('dd', { style: 'margin:0' }, d)])),
       h('p', { class: 'hint' }, 'Shortcuts work when the page has focus. After clicking inside the YouTube, Drive or Facebook player, click outside it first. Google Drive videos only support Next, Previous and picture-in-picture.'),
-      h('p', {}, h('a', { href: '#/settings', onclick: () => close() }, 'Change the keys in Settings › Keyboard shortcuts')),
+      h('p', {}, h('a', { href: '#/settings', onclick: () => { revealSettings('shortcuts'); close(); } }, 'Change the keys in Settings › Keyboard shortcuts')),
     ),
   );
 }

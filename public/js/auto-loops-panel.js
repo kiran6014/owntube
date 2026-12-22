@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { h, toast } from './ui.js';
 import { loopBookmarklet } from './loop-bookmarklet.js';
+import { foldPanel } from './settings-page.js';
 
 const STATUS = { done: '✅ loops saved', skipped: '⏭ skipped', failed: '⚠️ problem' };
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -14,10 +15,8 @@ const clock = (sec) => {
 
 export function captionLoopsPanel() {
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const panel = h(
-    'section',
-    { class: 'panel', id: 'caption-loops' },
-    h('h2', {}, 'Auto loops from YouTube captions'),
+  const panel = foldPanel(
+    { id: 'caption-loops', icon: '⚡', title: 'Auto loops from YouTube captions', summary: 'Make loops for many videos at once with a bookmark' },
     h(
       'p',
       {},
@@ -55,6 +54,7 @@ async function fill(body) {
   };
   const last = o.runs[0];
   body.replaceChildren(
+    ...[
     h(
       'ol',
       {},
@@ -97,5 +97,6 @@ async function fill(body) {
         )
       : null,
     h('p', {}, h('a', { href: '/api/admin/auto-loops/log', target: '_blank', rel: 'noopener' }, 'Open the log')),
+    ].filter(Boolean),
   );
 }

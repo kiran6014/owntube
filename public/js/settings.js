@@ -6,33 +6,36 @@ import { api } from './api.js';
 import { state } from './state.js';
 import { prefs } from './ui.js';
 
-/** Every Watch-page action that has a key. keys = the default keys (at most 2). */
+/** Every Watch-page action that has a key. keys = the default keys (at most 2);
+ *  group = the heading it is listed under in Settings. */
 export const ACTIONS = [
-  { id: 'playPause', label: 'Play or pause', keys: [' ', 'k'] },
-  { id: 'back', label: 'Back 3 seconds', keys: ['ArrowLeft'] },
-  { id: 'forward', label: 'Forward 3 seconds', keys: ['ArrowRight'] },
-  { id: 'slower', label: 'Slower', keys: ['['] },
-  { id: 'faster', label: 'Faster', keys: [']'] },
-  { id: 'setA', label: 'Set loop start (A)', keys: ['a'] },
-  { id: 'setB', label: 'Set loop end (B)', keys: ['b'] },
-  { id: 'loop', label: 'Loop on or off', keys: ['r'] },
-  { id: 'clearLoop', label: 'Clear loop', keys: ['x'] },
-  { id: 'saveLoop', label: 'Save the current A-B as a loop', keys: ['l'] },
-  { id: 'prevLoop', label: 'Previous saved loop', keys: [','] },
-  { id: 'nextLoop', label: 'Next saved loop', keys: ['.'] },
-  { id: 'markMode', label: 'Mark sentences: start or finish', keys: ['g'] },
-  { id: 'markTap', label: 'Mark sentences: tap at a sentence start', keys: ['t'] },
-  { id: 'markUndo', label: 'Mark sentences: undo the last tap', keys: ['Backspace'] },
-  { id: 'pip', label: 'Picture-in-picture or mini player', keys: ['i'] },
-  { id: 'mute', label: 'Sound on or off (YouTube)', keys: ['u'] },
-  { id: 'subtitles', label: 'Subtitles on or off', keys: ['s'] },
-  { id: 'note', label: 'Pause and write a note at this moment', keys: ['m'] },
-  { id: 'next', label: 'Next video', keys: ['n'] },
-  { id: 'prev', label: 'Previous video', keys: ['p'] },
-  { id: 'focus', label: 'Focus mode: hide or show both side panes', keys: ['f'] },
-  { id: 'leftPane', label: 'Hide or show the left menu', keys: ['{'] },
-  { id: 'rightPane', label: 'Hide or show the right panel (tools, notes, loops)', keys: ['}'] },
-  { id: 'help', label: 'Show the shortcuts', keys: ['?'] },
+  { id: 'playPause', group: 'Playback', label: 'Play or pause', keys: [' ', 'k'] },
+  { id: 'back', group: 'Playback', label: 'Back 3 seconds', keys: ['ArrowLeft'] },
+  { id: 'forward', group: 'Playback', label: 'Forward 3 seconds', keys: ['ArrowRight'] },
+  { id: 'slower', group: 'Playback', label: 'Slower', keys: ['['] },
+  { id: 'faster', group: 'Playback', label: 'Faster', keys: [']'] },
+  { id: 'setA', group: 'A-B loops', label: 'Set loop start (A)', keys: ['a'] },
+  { id: 'setB', group: 'A-B loops', label: 'Set loop end (B)', keys: ['b'] },
+  { id: 'aEarlier', group: 'A-B loops', label: 'Move A earlier by 0.5 s', keys: ['-'] },
+  { id: 'aLater', group: 'A-B loops', label: 'Move A later by 0.5 s', keys: ['+', '='] },
+  { id: 'loop', group: 'A-B loops', label: 'Loop on or off', keys: ['r'] },
+  { id: 'clearLoop', group: 'A-B loops', label: 'Clear loop', keys: ['x'] },
+  { id: 'saveLoop', group: 'A-B loops', label: 'Save the current A-B as a loop', keys: ['l'] },
+  { id: 'prevLoop', group: 'A-B loops', label: 'Previous saved loop', keys: [','] },
+  { id: 'nextLoop', group: 'A-B loops', label: 'Next saved loop', keys: ['.'] },
+  { id: 'markMode', group: 'Mark sentences', label: 'Mark sentences: start or finish', keys: ['g'] },
+  { id: 'markTap', group: 'Mark sentences', label: 'Mark sentences: tap at a sentence start', keys: ['t'] },
+  { id: 'markUndo', group: 'Mark sentences', label: 'Mark sentences: undo the last tap', keys: ['Backspace'] },
+  { id: 'pip', group: 'Playback', label: 'Picture-in-picture or mini player', keys: ['i'] },
+  { id: 'mute', group: 'Playback', label: 'Sound on or off (YouTube)', keys: ['u'] },
+  { id: 'subtitles', group: 'Playback', label: 'Subtitles on or off', keys: ['s'] },
+  { id: 'note', group: 'Videos and screen', label: 'Pause and write a note at this moment', keys: ['m'] },
+  { id: 'next', group: 'Videos and screen', label: 'Next video', keys: ['n'] },
+  { id: 'prev', group: 'Videos and screen', label: 'Previous video', keys: ['p'] },
+  { id: 'focus', group: 'Videos and screen', label: 'Focus mode: hide or show both side panes', keys: ['f'] },
+  { id: 'leftPane', group: 'Videos and screen', label: 'Hide or show the left menu', keys: ['{'] },
+  { id: 'rightPane', group: 'Videos and screen', label: 'Hide or show the right panel (tools, notes, loops)', keys: ['}'] },
+  { id: 'help', group: 'Videos and screen', label: 'Show the shortcuts', keys: ['?'] },
 ];
 
 // Keys that can't be a shortcut: they move focus, close dialogs or are modifiers.
@@ -61,7 +64,10 @@ export function shortcutKeys() {
 /** key → action id. Where two actions share a key, the first in the list wins. */
 export function keyMap() {
   const map = {};
-  for (const [id, keys] of Object.entries(shortcutKeys())) for (const k of keys) map[k] ??= id;
+  // Keys you chose yourself come first, so a newer default never takes one over.
+  const own = settings().shortcuts || {};
+  const all = Object.entries(shortcutKeys()).sort(([x], [y]) => Number(y in own) - Number(x in own));
+  for (const [id, keys] of all) for (const k of keys) map[k] ??= id;
   return map;
 }
 

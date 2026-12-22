@@ -842,6 +842,12 @@ export async function createApp(options = {}) {
     return { a: Math.round(a * 100) / 100, b: Math.round(b * 100) / 100, label };
   };
 
+  /** Two tap-made "Sentence N" names keep the first; other names are joined. */
+  const mergedLabel = (x = '', y = '') => {
+    if (/^Sentence \d+$/.test(x) && /^Sentence \d+$/.test(y)) return x;
+    return [...new Set([x, y].filter(Boolean))].join(' ').slice(0, 80);
+  };
+
   app.post(
     '/api/videos/:id/loops',
     wrap(async (req, res) => {
@@ -905,11 +911,15 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const secs = Number(req.body?.seconds);
       if (!Number.isFinite(secs) || secs === 0 || Math.abs(secs) > 5) throw new HttpError(400, 'Give a shift between -5 and 5 seconds (not 0).');
-      const onlyAuto = req.body?.onlyAuto !== false;
+      // ids: move just these loops (picked on the Watch page), auto or not.
+      const ids = req.body?.ids === undefined ? null : new Set(Array.isArray(req.body.ids) ? req.body.ids.map(String) : []);
+      if (ids && !ids.size) throw new HttpError(400, 'Select at least one loop to shift.');
+      const onlyAuto = !ids && req.body?.onlyAuto !== false;
       const r = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
         let moved = 0;
         for (const l of v.loops || []) {
+          if (ids && !ids.has(l.id)) continue;
           if (onlyAuto && !l.auto) continue;
           const a = Math.max(0, Math.round((l.a + secs) * 100) / 100);
           const b = Math.round((l.b + secs) * 100) / 100;
@@ -921,6 +931,31 @@ export async function createApp(options = {}) {
         v.loops = v.loops || [];
         v.loops.sort((x, y) => x.a - y.a);
         return { moved, loops: v.loops };
+      });
+      res.json(r);
+    }),
+  );
+
+  // Join two loops that follow one another into one. The earlier one stays.
+  app.post(
+    '/api/videos/:id/loops/merge',
+    wrap(async (req, res) => {
+      const ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(String))] : [];
+      if (ids.length !== 2) throw new HttpError(400, 'Select two loops to merge.');
+      const r = await req.store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        v.loops ||= [];
+        v.loops.sort((x, y) => x.a - y.a);
+        const [i, j] = ids.map((id) => v.loops.findIndex((l) => l.id === id)).sort((x, y) => x - y);
+        if (i < 0) throw new HttpError(404, 'That saved loop no longer exists.');
+        if (j !== i + 1) throw new HttpError(400, 'Only two loops that follow one another can be merged.');
+        const [first, second] = [v.loops[i], v.loops[j]];
+        first.a = Math.min(first.a, second.a);
+        first.b = Math.max(first.b, second.b);
+        first.label = mergedLabel(first.label, second.label);
+        if (!second.auto) delete first.auto;
+        v.loops.splice(j, 1);
+        return { loop: first, loops: v.loops };
       });
       res.json(r);
     }),

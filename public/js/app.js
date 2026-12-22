@@ -12,7 +12,7 @@ import { renderDashboard } from './dashboard.js';
 import { renderTelegram } from './telegram-page.js';
 import { renderPractice, resumePractice } from './practice.js';
 import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook } from './settings.js';
-import { personalPanels } from './settings-page.js';
+import { focusPanel, studyPanels, settingsGroup } from './settings-page.js';
 import { captionLoopsPanel } from './auto-loops-panel.js';
 
 const main = document.getElementById('view');
@@ -757,35 +757,31 @@ function renderSettings() {
 
   const uploads = state.videos.filter((v) => v.source === 'upload');
   const lan = state.lanUrls || [];
-  const layoutPanel = h('section', { class: 'panel' }, h('h2', {}, 'Page layout'), h('p', { class: 'muted' }, 'Auto chooses from your screen size. Pick Desktop, iPad or Mobile to force that layout in this browser.'), layoutSwitch());
+  const layoutPanel = h('section', { class: 'panel' }, h('h3', {}, 'Page layout'), h('p', { class: 'muted' }, 'Auto chooses from your screen size. Pick Desktop, iPad or Mobile to force that layout in this browser.'), layoutSwitch());
+  const screenGroup = settingsGroup('Screen', layoutPanel, focusPanel());
   if (!isAdmin() || viewingChild()) {
     view.replaceChildren(
       h('div', { class: 'page-header' }, h('h1', {}, 'Settings')),
       h(
         'div',
         { class: 'settings' },
-        layoutPanel,
-        ...personalPanels(),
-        viewingChild()
-          ? h('section', { class: 'panel' }, h('h2', {}, 'Backup'), h('p', {}, 'Export and import are on your own Settings page. One export file holds the whole family.'), h('button', { class: 'btn', type: 'button', onclick: () => viewAs('').then(() => (location.hash = '#/settings')) }, '← Back to my settings'))
-          : passwordPanel(),
+        screenGroup,
+        settingsGroup('Loops and keys', ...studyPanels()),
+        settingsGroup(
+          viewingChild() ? 'Backup' : 'Account',
+          viewingChild()
+            ? h('section', { class: 'panel' }, h('h3', {}, 'Backup'), h('p', {}, 'Export and import are on your own Settings page. One export file holds the whole family.'), h('button', { class: 'btn', type: 'button', onclick: () => viewAs('').then(() => (location.hash = '#/settings')) }, '← Back to my settings'))
+            : passwordPanel(),
+        ),
       ),
     );
     return;
   }
-  view.replaceChildren(
-    h('div', { class: 'page-header' }, h('h1', {}, 'Settings & backup')),
-    h(
-      'div',
-      { class: 'settings' },
-      layoutPanel,
-      ...personalPanels(),
-      captionLoopsPanel(),
-      passwordPanel(),
+  const backupPanels = [
       h(
         'section',
         { class: 'panel' },
-        h('h2', {}, 'Export'),
+        h('h3', {}, 'Export'),
         h('p', {}, `Download one file with your ${state.videos.length} videos, ${state.playlists.length} playlists, notes, saved loops, reading texts and scores, and the same for each child’s account (${state.children?.length || 0}). Passwords are not included.`),
         h('p', { class: 'muted' }, uploads.length ? `Your ${uploads.length} uploaded video file(s) are not inside this file. To move them too, copy the folder data/uploads (and data/thumbnails, data/subtitles).` : 'Uploaded video files are not inside this file; copy data/uploads for those.'),
         h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/export', download: '' }, '⬇ Export data')),
@@ -793,7 +789,7 @@ function renderSettings() {
       h(
         'section',
         { class: 'panel' },
-        h('h2', {}, 'Import'),
+        h('h3', {}, 'Import'),
         h(
           'form',
           { class: 'import-form', onsubmit: doImport },
@@ -804,10 +800,12 @@ function renderSettings() {
           result,
         ),
       ),
+  ];
+  const devicePanels = [
       h(
         'section',
         { class: 'panel' },
-        h('h2', {}, 'Phone & iPad'),
+        h('h3', {}, 'Phone & iPad'),
         lan.length
           ? [
               h('p', {}, 'Phone / iPad access is on. On a device on the same Wi-Fi, open:'),
@@ -824,7 +822,7 @@ function renderSettings() {
       h(
         'section',
         { class: 'panel' },
-        h('h2', {}, 'Telegram import'),
+        h('h3', {}, 'Telegram import'),
         state.telegram?.enabled
           ? [
               h('p', {}, `On. Send a YouTube or Facebook link to your Owntube bot in Telegram and it is added to the playlist “${state.telegram.playlist}”.`),
@@ -833,6 +831,16 @@ function renderSettings() {
           : [h('p', {}, 'Off. Turn it on to add videos by sending links to your own Telegram bot, for example from your phone.')],
         h('div', { class: 'controls' }, h('a', { class: 'btn', href: '#/telegram' }, '✈ Set up bots for you and the children')),
       ),
+  ];
+  view.replaceChildren(
+    h('div', { class: 'page-header' }, h('h1', {}, 'Settings & backup')),
+    h(
+      'div',
+      { class: 'settings' },
+      screenGroup,
+      settingsGroup('Loops and keys', ...studyPanels(), captionLoopsPanel()),
+      settingsGroup('Phone and devices', ...devicePanels),
+      settingsGroup('Account and backup', passwordPanel(), ...backupPanels),
     ),
   );
 }
@@ -845,7 +853,7 @@ function passwordPanel() {
   return h(
     'section',
     { class: 'panel' },
-    h('h2', {}, 'Your account'),
+    h('h3', {}, 'Your account'),
     h('p', {}, `Logged in as ${state.me?.name} (${state.me?.email}).`),
     h(
       'form',

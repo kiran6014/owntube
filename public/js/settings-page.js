@@ -3,8 +3,42 @@
 import { h, toast, confirmDialog } from './ui.js';
 import { ACTIONS, RESERVED_KEYS, settings, saveSettings, shortcutKeys, duplicateKeys, keyLabel, actionLabel, normKey } from './settings.js';
 
-export function personalPanels() {
-  return [focusPanel(), markPanel(), shortcutsPanel()];
+export { focusPanel };
+
+/** The folded rows of the Settings page about loops and keys. */
+export function studyPanels() {
+  return [shortcutsPanel(), markPanel()];
+}
+
+// Folded rows stay open or closed when the page is drawn again.
+const openFolds = new Set();
+let scrollTo = null;
+
+/** Opens a folded row the next time Settings is shown, and scrolls to it. */
+export function revealSettings(id) {
+  openFolds.add(id);
+  scrollTo = id;
+}
+
+/** A one-line row that opens to show everything when clicked. */
+export function foldPanel({ id, icon, title, summary }, ...content) {
+  const el = h(
+    'details',
+    { class: 'panel fold', id, open: openFolds.has(id) },
+    h('summary', {}, h('span', { class: 'fold-icon', 'aria-hidden': 'true' }, icon), h('span', { class: 'fold-text' }, h('h3', {}, title), h('span', { class: 'muted' }, summary))),
+    h('div', { class: 'fold-body' }, ...content),
+  );
+  el.addEventListener('toggle', () => openFolds[el.open ? 'add' : 'delete'](id));
+  if (scrollTo === id) {
+    scrollTo = null;
+    requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
+  }
+  return el;
+}
+
+/** A titled group of cards and rows. */
+export function settingsGroup(title, ...content) {
+  return h('section', { class: 'settings-group', 'aria-label': title }, h('h2', {}, title), h('div', { class: 'settings-grid' }, ...content));
 }
 
 const save = (patch, done) =>
@@ -35,7 +69,7 @@ function focusPanel() {
   return h(
     'section',
     { class: 'panel', id: 'focus-settings' },
-    h('h2', {}, 'Focus & text brightness'),
+    h('h3', {}, 'Focus & text brightness'),
     h('p', { class: 'muted' }, 'Saved with your account, so it is the same on every device you log in on.'),
     h('label', { class: 'field' }, h('span', {}, 'Text brightness (all text in Owntube) ', out), slider),
     h('p', { class: 'hint' }, 'Lower it if white text on the dark background is harsh on your eyes. 100% is the normal look. Videos are not dimmed.'),
@@ -56,10 +90,8 @@ function markPanel() {
   });
   const keys = shortcutKeys();
   const k = (id) => keys[id].map(keyLabel).join(' or ') || '(no key)';
-  return h(
-    'section',
-    { class: 'panel' },
-    h('h2', {}, 'Mark sentences (tap-to-mark loops)'),
+  return foldPanel(
+    { id: 'mark-settings', icon: '✋', title: 'Mark sentences (tap-to-mark loops)', summary: 'How tapping works, and the tap offset' },
     h('p', {}, `On the Watch page press “✋ Mark sentences” (or ${k('markMode')}), play the video, and press ${k('markTap')} each time a sentence starts. Each tap after the first saves a loop from the tap before it, named “Sentence 1”, “Sentence 2”… ${k('markUndo')} undoes the last tap.`),
     h('label', { class: 'field' }, h('span', {}, 'Tap offset: move each tap earlier by (seconds)'), input),
     h('p', { class: 'hint' }, 'You hear a sentence start a moment before your finger presses the key. 0.3 s is a good start; raise it if loops cut off the first sound, lower it if they start with the end of the sentence before.'),
@@ -69,10 +101,8 @@ function markPanel() {
 // ---------- keyboard shortcuts ----------
 function shortcutsPanel() {
   const body = h('div', {});
-  const panel = h(
-    'section',
-    { class: 'panel shortcuts-panel' },
-    h('h2', {}, 'Keyboard shortcuts (Watch page)'),
+  const panel = foldPanel(
+    { id: 'shortcuts', icon: '⌨', title: 'Keyboard shortcuts', summary: 'See and change every key on the Watch page' },
     h('p', { class: 'muted' }, 'Click a key to change it, then press the new key. Each action can have two keys. Saved with your account.'),
     body,
   );
@@ -93,7 +123,7 @@ function shortcutsPanel() {
           { class: `btn small key-btn${dupKeys.has(k) ? ' dup' : ''}`, type: 'button', title: 'Click, then press the new key', onclick: (e) => startCapture(a.id, slot, e.currentTarget) },
           h('kbd', {}, keyLabel(k)),
         );
-      return h(
+      const row = h(
         'tr',
         {},
         h('td', {}, a.label),
@@ -101,13 +131,19 @@ function shortcutsPanel() {
           'td',
           { class: 'key-cell' },
           list.map((k, i) => [keyBtn(k, i), h('button', { class: 'icon-btn small', type: 'button', title: 'Remove this key', 'aria-label': `Remove ${keyLabel(k)} from ${a.label}`, onclick: () => setKeys(a.id, list.filter((_, j) => j !== i)) }, '✕')]),
-          list.length < 2 ? h('button', { class: 'btn small', type: 'button', title: list.length ? 'Add a second key' : 'Add a key', onclick: (e) => startCapture(a.id, list.length, e.currentTarget) }, '＋') : null,
+          list.length < 2 ? h('button', { class: 'btn small add-key', type: 'button', title: list.length ? 'Add a second key' : 'Add a key', 'aria-label': `Add a key for ${a.label}`, onclick: (e) => startCapture(a.id, list.length, e.currentTarget) }, '＋') : null,
         ),
       );
+      return [a.group, row];
     });
+    const groups = [...new Set(ACTIONS.map((a) => a.group))];
     body.replaceChildren(
       warn || '',
-      h('table', { class: 'stats shortcut-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Action'), h('th', {}, 'Keys'))), h('tbody', {}, rows)),
+      h(
+        'div',
+        { class: 'shortcut-groups' },
+        groups.map((g) => h('table', { class: 'shortcut-table' }, h('caption', {}, g), h('tbody', {}, rows.filter(([x]) => x === g).map(([, row]) => row)))),
+      ),
       h('div', { class: 'controls' }, h('button', { class: 'btn', type: 'button', onclick: resetAll }, 'Reset all to the defaults')),
       h('p', { class: 'hint' }, 'Tab, Enter and Esc can’t be shortcuts, and keys pressed with Ctrl, Alt or ⌘ are left to the browser. Shortcuts don’t work while you type in a box, or after clicking inside the YouTube, Drive or Facebook player (click outside it first).'),
     );

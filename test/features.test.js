@@ -283,3 +283,29 @@ test('nudging a saved loop keeps it at least 0.3 s long and saves the new times'
   assert.deepEqual([v.loops.at(-1).a, v.loops.at(-1).b], [39.5, 44.5]);
   await call('DELETE', `/api/videos/${id}/loops/${l.id}`);
 });
+
+test('saved loops: shift only the chosen ones, merge two that follow one another', async () => {
+  const added = await call('POST', '/api/videos/youtube', { url: 'https://youtu.be/abcdefghijk' });
+  const url = `/api/videos/${added.body.video.id}/loops`;
+  const ids = [];
+  for (const [a, b, label] of [[1, 3, 'Bonjour'], [3, 5, 'à tous'], [5, 7, 'Sentence 3'], [7, 9, 'Sentence 4']]) {
+    ids.push((await call('POST', url, { a, b, label })).body.loop.id);
+  }
+
+  const shifted = await call('POST', `${url}/shift`, { seconds: 0.5, ids: [ids[1], ids[2]] });
+  assert.equal(shifted.body.moved, 2);
+  assert.deepEqual(shifted.body.loops.map((l) => l.a), [1, 3.5, 5.5, 7]);
+  assert.equal((await call('POST', `${url}/shift`, { seconds: 1, ids: [] })).status, 400);
+
+  assert.equal((await call('POST', `${url}/merge`, { ids: [ids[0], ids[2]] })).status, 400, 'not neighbours');
+  assert.equal((await call('POST', `${url}/merge`, { ids: [ids[0]] })).status, 400);
+  assert.equal((await call('POST', `${url}/merge`, { ids: [ids[0], 'nope'] })).status, 404);
+
+  const merged = await call('POST', `${url}/merge`, { ids: [ids[1], ids[0]] });
+  assert.equal(merged.status, 200);
+  assert.deepEqual([merged.body.loop.id, merged.body.loop.a, merged.body.loop.b, merged.body.loop.label], [ids[0], 1, 5.5, 'Bonjour à tous']);
+  assert.equal(merged.body.loops.length, 3);
+
+  const sentences = await call('POST', `${url}/merge`, { ids: [ids[2], ids[3]] });
+  assert.equal(sentences.body.loop.label, 'Sentence 3');
+});
