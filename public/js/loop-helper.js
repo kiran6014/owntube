@@ -5,7 +5,7 @@
 import { h } from './ui.js';
 
 const YOUTUBE = 'https://www.youtube.com';
-const VIDEO_TIMEOUT_MS = 60_000;
+const VIDEO_TIMEOUT_MS = 150_000; // an advert plus the retries can take a while
 const PAUSE_BETWEEN_MS = 1500;
 const root = document.getElementById('helper');
 const opener = window.opener;
