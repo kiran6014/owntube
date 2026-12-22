@@ -386,6 +386,7 @@ TELEGRAM_PLAYLIST=Tinbox
 | `←` / `→` | Back / forward 3 seconds |
 | `[` / `]` | Slower / faster |
 | `A` / `B` | Set loop start / end (pressing `B` turns the loop on) |
+| `-` / `+` | Move A earlier / later by 0.5 s (`=` works as `+`, no Shift needed) |
 | `R` | Loop on or off |
 | `X` | Clear the loop |
 | `L` | Save the current A-B as a loop |
@@ -433,6 +434,7 @@ Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep 
 - Click a saved loop to play it with your repeat and pause settings. `⏮`/`⏭` (or `,`/`.`) go to the previous/next saved loop.
 - **✎** renames a loop or adjusts its times (for example `1:23.4`). **✕** deletes it.
 - **⛓ Continue mode** keeps loops back to back: moving a loop's B moves the next loop's A with it (and moving A moves the B before), and after Save A-B the next A starts at that B. Use it to fix loops made from inaccurate subtitles.
+- **Selecting loops**: **Shift+click** a second loop (in the list or on the loop bar) to select it and everything between it and the one you were on; **Ctrl+click** (⌘ on a Mac) adds or removes a single loop; **Esc** clears the selection. **⇆ Shift time** then moves only the selected loops. When exactly two loops that follow one another are selected, **⨝ Merge** joins them into one.
 - **⇆ Shift loops** moves every loop start and end by some seconds (for example +0.5 when loops cut the end of sentences; a minus number moves them earlier). It asks first whether your own loops move too, and the last number is remembered in this browser.
 - Videos with saved loops carry a **🔁 number** badge on their thumbnail in the Library and playlists. Clicking a loop on the bar under the video scrolls the list to it.
 - Under *Repeats*, **⏭ › Then next saved loop** lets you work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **⏹ Then stop** pauses the video when the repeats are done.

@@ -104,6 +104,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
   // ---- Settings: text brightness and rebinding ----
   await page.goto(`${base}/#/settings`);
+  await page.click('#shortcuts > summary');
   await page.waitForSelector('.shortcut-table');
   const before = await page.evaluate(() => getComputedStyle(document.querySelector('.sidebar .nav-item')).color);
   await page.fill('#focus-settings input[type=range]', '60');

@@ -85,6 +85,7 @@ window.__muted = () => muted;
   page.on('pageerror', (e) => errors.push(e.message));
   // Settings panel and the bookmark.
   await page.goto(`${base}/#/settings`);
+  await page.click('#caption-loops > summary');
   await page.waitForSelector('#caption-loops .bookmarklet');
   const href = await page.getAttribute('#caption-loops .bookmarklet', 'href');
   assert.match(href, /^javascript:/);
@@ -149,8 +150,8 @@ window.__muted = () => muted;
 
   // Settings panel shows the report.
   await page.reload();
-  await page.waitForSelector('#caption-loops details');
-  await page.click('#caption-loops summary');
+  await page.click('#caption-loops > summary');
+  await page.click('#caption-loops details > summary');
   const panel = await page.textContent('#caption-loops');
   assert.ok(!/Outside the playlist/.test(panel), 'a video outside the chosen playlist was not run');
   assert.match(panel, /✅ loops saved.*Driving story.*43 loops, 3:33–11:33/s);
