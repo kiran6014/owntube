@@ -98,3 +98,11 @@ test('the parent chooses which test modes each child gets; scores reach the dash
   assert.deepEqual(exported.family[0].testModes, ['both']);
   assert.equal(exported.family[0].results[0].kind, 'loops');
 });
+
+test('the subtitle reader is served by Owntube itself', async () => {
+  for (const file of ['tesseract.esm.min.js', 'worker.min.js', 'core/tesseract-core-simd-lstm.wasm.js', 'lang/fra.traineddata.gz', 'lang/eng.traineddata.gz']) {
+    const r = await fetch(`${base}/vendor/ocr/${file}`, { headers: { cookie: admin } });
+    assert.equal(r.status, 200, file);
+    await r.arrayBuffer();
+  }
+});

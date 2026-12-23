@@ -304,6 +304,16 @@ export async function createApp(options = {}) {
 
   // ---------- static files ----------
   app.use(express.static(path.join(ROOT, 'public')));
+  // The subtitle reader (Tesseract) is served by Owntube itself: nothing is loaded from outside.
+  const modules = path.join(ROOT, 'node_modules');
+  for (const file of ['tesseract.esm.min.js', 'worker.min.js']) {
+    app.get(`/vendor/ocr/${file}`, (req, res) => res.sendFile(path.join(modules, 'tesseract.js/dist', file)));
+  }
+  app.use('/vendor/ocr/core', express.static(path.join(modules, 'tesseract.js-core'), { index: false }));
+  for (const lang of ['fra', 'eng']) {
+    // Sent as the file it is: the reader unpacks it itself.
+    app.get(`/vendor/ocr/lang/${lang}.traineddata.gz`, (req, res) => res.sendFile(path.join(modules, '@tesseract.js-data', lang, '4.0.0_best_int', `${lang}.traineddata.gz`)));
+  }
   app.get('/vendor/sortable.min.js', (req, res) =>
     res.sendFile(path.join(ROOT, 'node_modules/sortablejs/Sortable.min.js')),
   );

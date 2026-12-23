@@ -16,8 +16,11 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
     "express": "^5.3.0",
     "multer": "^2.5.0",
-    "sortablejs": "^1.15.7"
+    "sortablejs": "^1.15.7",
+    "tesseract.js": "^7.0.0"
   }
 }
