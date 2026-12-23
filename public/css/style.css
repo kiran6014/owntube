@@ -965,3 +965,14 @@ body.loop-helper { padding: 16px; max-width: 760px; margin: 0 auto; }
 .test-texts li { margin-bottom: 0.75rem; }
 .test-texts textarea { width: 100%; }
 .test-player iframe { border: 0; }
+
+/* ---------- reading subtitles from the screen ---------- */
+.ocr-screen { position: fixed; inset: 0; z-index: 1000; overflow: auto; padding: 1rem; background: var(--bg, #101114); }
+.ocr-screen > * { max-width: 900px; margin-left: auto; margin-right: auto; }
+/* Exactly 16:9 and wholly on screen, so the strips are where they are expected. */
+.ocr-frame { position: relative; width: min(100%, 900px, 100vh); aspect-ratio: 16 / 9; margin-top: 0.75rem; background: #000; }
+.ocr-frame[hidden] { display: none; }
+.ocr-results li { margin-bottom: 1rem; }
+.ocr-results img { display: block; max-width: 100%; max-height: 60px; margin-top: 0.4rem; background: #000; }
+.ocr-results textarea { width: 100%; }
+.ocr-results textarea.unsure { border-color: #d9a520; box-shadow: 0 0 0 1px #d9a520; }

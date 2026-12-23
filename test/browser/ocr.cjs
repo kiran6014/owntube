@@ -1,0 +1,105 @@
+// Browser check of reading subtitles off the picture (📷 Read subtitles), with a
+// real tab capture and Tesseract, against a stand-in for YouTube's player.
+//   node test/browser/ocr.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const STUB = `
+window.__ytMuted = window.__ytMuted || false; window.__ytVol = 100;
+window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }, Player: function (el, opts) {
+  let t = 0, st = 1, rate = Number(sessionStorage.getItem('ytRate') || window.__startRate || 1); let shownRate = rate; window.__rate = () => rate; window.__setRate = (r) => { rate = r; shownRate = r; }; const dur = 600;
+  const f = document.createElement('iframe'); f.style.border = '0'; el.replaceWith(f);
+  const slides = [[5, 'Je m\u2019appelle Camille.', 'My name is Camille.'], [7, 'J\u2019aime vraiment la musique.', 'I really love music.'], [9, 'Il fait très beau à la mer.', 'The weather is lovely at the sea.'], [30, 'À demain !', 'See you tomorrow!']];
+  const css = 'position:absolute;left:0;right:0;height:17.5%;background:#000;color:#fff;font:bold 3.6vw sans-serif;display:flex;align-items:center;justify-content:center;';
+  let shown = '';
+  setInterval(() => {
+    const s = slides.filter((x) => t >= x[0] - 0.3).pop();
+    const d = f.contentDocument;
+    if (!d || !d.body || !s || shown === s[1]) return;
+    shown = s[1];
+    d.body.style.cssText = 'margin:0;background:#56a;height:100vh;';
+    d.body.innerHTML = '<div style="' + css + 'top:0">' + s[1] + '</div><div style="' + css + 'bottom:0">' + s[2] + '</div>';
+  }, 100);
+  const set = (s) => { if (s !== st) { st = s; opts.events.onStateChange && opts.events.onStateChange({ data: s }); } };
+  setInterval(() => { if (st === 1) t = Math.min(dur, t + 0.05 * rate); }, 50);
+  // isMuted() answers a moment late, like the real player.
+  let shownMuted = window.__ytMuted;
+  const setM = (m) => { window.__ytMuted = m; setTimeout(() => { shownMuted = m; }, 300); };
+  Object.assign(this, {
+    getCurrentTime: () => t, getDuration: () => dur, seekTo: (x) => { t = x; },
+    playVideo: () => set(1), pauseVideo: () => set(2), getPlayerState: () => st,
+    setPlaybackRate: (r) => { rate = r; sessionStorage.setItem('ytRate', r); setTimeout(() => { shownRate = r; }, 1500); }, getPlaybackRate: () => shownRate, getAvailablePlaybackRates: () => [0.25, 1],
+    mute() { setM(true); }, unMute() { setM(false); }, isMuted: () => shownMuted,
+    setVolume(v) { window.__ytVol = v; }, getVolume: () => window.__ytVol,
+    loadModule() {}, unloadModule() {}, setOption() {}, destroy() { f.remove(); },
+  });
+  window.__p = this; setTimeout(() => opts.events.onReady(), 50);
+} };
+setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady(), 20);`;
+
+(async () => {
+  const shots = process.argv[2];
+  const { createApp } = await import('../../server.js');
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-loopbar-'));
+  const { app } = await createApp({ dataDir, verifyLinks: false, log: { log() {} } });
+  const server = await new Promise((res) => { const s = app.listen(0, '127.0.0.1', () => res(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const r = await fetch(`${base}/setup`, { method: 'POST', body: new URLSearchParams({ name: 'P', email: 'p@example.com', password: 'parent-pass-1', password2: 'parent-pass-1' }), redirect: 'manual' });
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  const J = { cookie, 'Content-Type': 'application/json' };
+  const add = async (id, title) => (await (await fetch(`${base}/api/videos/youtube`, { method: 'POST', headers: J, body: JSON.stringify({ url: `https://www.youtube.com/watch?v=${id}`, title }) })).json()).video;
+  const video = await add('abcdefghijk', 'Une leçon de français');
+  const other = await add('bcdefghijkl', 'Deuxième leçon');
+  const texts = [['Je suis là.', 'I am here.'], ['Il fait très beau.', 'The weather is very nice.'], ['Elle aime le café.', 'She likes coffee.']];
+  for (let i = 0; i < 3; i++) {
+    await fetch(`${base}/api/videos/${video.id}/loops`, { method: 'POST', headers: J, body: JSON.stringify({ a: 5 + i * 2, b: 6.5 + i * 2, label: `${texts[i][0]} — ${texts[i][1]}` }) });
+  }
+  await fetch(`${base}/api/videos/${video.id}/loops`, { method: 'POST', headers: J, body: JSON.stringify({ a: 30, b: 33, label: 'Sentence 4' }) });
+
+  const browser = await chromium.launch({ channel: 'chromium', args: ['--auto-accept-this-tab-capture'] });
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' });
+  await ctx.addCookies([{ name: 'owntube_session', value: cookie.split('=')[1], url: base }]);
+  await ctx.route('https://www.youtube.com/iframe_api', (rt) => rt.fulfill({ contentType: 'application/javascript', body: STUB }));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}/#/watch/${video.id}`);
+  await page.waitForSelector('.loop-bar:not([hidden])');
+  await page.waitForTimeout(400);
+  if (shots) await page.screenshot({ path: path.join(shots, 'watch-before-zoom.png') });
+
+
+
+
+  await page.goto(`${base}/#/test/${video.id}`);
+  await page.click('button:has-text("Read subtitles")');
+  await page.click('.ocr-screen button:has-text("Start")');
+  await page.waitForTimeout(6000);
+  if (shots) await page.screenshot({ path: path.join(shots, 'ocr-reading.png') });
+  await page.waitForSelector('.ocr-results li', { timeout: 90000 }).catch(async (e) => { throw new Error(await page.textContent('.ocr-screen')); });
+  if (shots) await page.screenshot({ path: path.join(shots, 'ocr-review.png') });
+  const read = await page.$$eval('.ocr-results textarea', (list) => list.map((x) => x.value));
+  console.log(read.join(' | '));
+  assert.equal(read.length, 8);
+  assert.equal(read[3], 'I really love music.');
+  assert.match(read[0], /^Je m.appelle Camille\.$/);
+  assert.equal(read[1], 'My name is Camille.');
+  assert.match(read[2], /^J.aime vraiment la musique\.$/);
+  assert.equal(read[5], 'The weather is lovely at the sea.');
+  await page.click('.ocr-screen button:has-text("Save")');
+  await page.waitForSelector('.ocr-screen', { state: 'detached' });
+  const lib = await (await fetch(`${base}/api/library`, { headers: J })).json();
+  const loops = lib.videos.find((v) => v.id === video.id).loops;
+  assert.equal(loops[0].en, 'My name is Camille.');
+  assert.match(await page.textContent('.test-setup'), /2 of 4 loops/);
+
+  assert.deepEqual(errors, []);
+  await browser.close();
+  server.close();
+  await fs.rm(dataDir, { recursive: true, force: true });
+  console.log('reading subtitles from the screen: all checks passed');
+  process.exit(0);
+})().catch((e) => { console.error(e.message); process.exit(1); });

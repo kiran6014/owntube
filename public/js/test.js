@@ -8,6 +8,7 @@ import { createPlayer } from './player.js';
 import { state, videoById, isAdmin, refresh } from './state.js';
 import { TEST_MODES, answerOf, testable, loopSeconds, pickLoops } from './test-core.js';
 import { opView } from './reading.js';
+import { readSubtitles, canReadScreen } from './ocr.js';
 
 const ACCENTS = ['é', 'è', 'ê', 'ë', 'à', 'â', 'ç', 'î', 'ï', 'ô', 'û', 'ù', 'ü', 'œ', '«', '»'];
 const RANDOM_VIDEO = 'random';
@@ -80,7 +81,14 @@ function setup(view, chosenId, results) {
   function draw() {
     countField.hidden = length !== 'own';
     const video = source === ALL_VIDEOS || source === RANDOM_VIDEO ? null : videoById(source);
-    put(editBox, video && isAdmin() ? h('button', { class: 'btn', type: 'button', onclick: () => editTexts(video, () => setup(view, video.id, results)) }, '✎ Test texts') : null);
+    const again = () => setup(view, video.id, results);
+    put(editBox, video && isAdmin()
+      ? [
+          h('button', { class: 'btn', type: 'button', onclick: () => editTexts(video, again) }, '✎ Test texts'),
+          ' ',
+          canReadScreen() ? h('button', { class: 'btn', type: 'button', title: 'French from the top of the picture, English from the bottom', onclick: () => readSubtitles(video, again) }, '📷 Read subtitles') : null,
+        ]
+      : null);
     const pool = poolFor();
     startBtn.disabled = !pool.length;
     if (!pool.length) {
