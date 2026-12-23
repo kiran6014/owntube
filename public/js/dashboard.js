@@ -102,6 +102,9 @@ function personCard(p, span) {
           h('tbody', {}, p.videos.map((v) => h('tr', {}, h('td', { class: 'vt', title: v.title }, v.completed ? '✓ ' : '', v.title), h('td', { class: 'num' }, minutes(v.seconds)), h('td', { class: 'num' }, `${v.percent}%`), h('td', { class: 'num' }, String(v.loops))))),
         )
       : h('p', { class: 'muted' }, `Nothing watched in the last ${span} days.`),
+    p.tests.length
+      ? h('div', {}, h('h4', {}, 'Loop dictation tests'), h('ul', { class: 'assign-list' }, p.tests.map((t) => h('li', {}, h('span', { class: 'assign-title', title: t.title }, t.title || 'Test'), h('span', { class: 'sched' }, t.mode === 'both' ? 'French + English' : 'French'), h('span', { class: 'muted' }, `${t.loops} loop(s) · ${new Date(t.date).toLocaleDateString()}`), h('b', {}, `${t.score}%`)))))
+      : null,
     practiceSection(p.practice, span),
     h('h4', {}, 'Most replayed parts'),
     p.replayed.length

@@ -729,7 +729,7 @@ function renderDictation(view, text) {
   drawRows();
 }
 
-function opView(op) {
+export function opView(op) {
   const titles = { accent: 'Accent mistake', spelling: 'Spelling mistake', wrong: 'Wrong word', missing: 'Missing word', extra: 'Extra word' };
   if (op.type === 'ok') return h('span', { class: 'g ok' }, op.ref);
   if (op.type === 'missing') return h('span', { class: 'g missing', title: titles.missing }, op.ref);

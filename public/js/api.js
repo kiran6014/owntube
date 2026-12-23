@@ -85,6 +85,8 @@ export const api = {
   updateText: (id, body) => request('PATCH', `/api/texts/${id}`, body),
   deleteText: (id) => request('DELETE', `/api/texts/${id}`),
   saveResult: (body) => request('POST', '/api/results', body),
+  testResults: () => request('GET', '/api/test-results'),
+  saveTestResult: (body) => request('POST', '/api/test-results', body),
   importYouTubePlaylist: (body) => request('POST', '/api/playlists/import-youtube', body),
   // accounts (always your own, never the library you're viewing)
   changePassword: (current, password) => request('POST', '/api/me/password', { current, password }, { self: true }),

@@ -1,6 +1,7 @@
 // The watch page: player, next/previous, study tools (speed, A-B loop, notes,
 // subtitles) and the play queue.
 import { api, uploadForm } from './api.js';
+import { canTest } from './test.js';
 import { state, videoById, playlistById, refresh } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
@@ -1760,6 +1761,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   cleanups.push(onLook(updateFocusUi));
   updateFocusUi();
+  const testBtn = (video.source === 'youtube' || video.source === 'upload') && canTest()
+    ? h('a', { class: 'btn', href: `#/test/${video.id}`, title: 'Dictation on this video’s loops' }, '🧪 Test me')
+    : null;
+  if (testBtn) controls.querySelector('.spacer').before(testBtn);
   controls.querySelector('.spacer').before(toolsBtn, focusBtn, h('label', { class: 'dim-control' }, h('span', { 'aria-hidden': 'true' }, '☀'), dimSlider, dimOut));
 
   const root = h(
