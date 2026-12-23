@@ -99,6 +99,14 @@ test('the parent chooses which test modes each child gets; scores reach the dash
   assert.equal(exported.family[0].results[0].kind, 'loops');
 });
 
+test('a video stays marked as subtitles read, also through export', async () => {
+  const video = (await call(admin, 'POST', '/api/videos/youtube', { url: 'https://youtu.be/cdefghijklm', title: 'Marquée' })).body.video;
+  assert.ok((await call(admin, 'PATCH', `/api/videos/${video.id}`, { textVerified: true })).body.video.textVerified);
+  const exported = (await call(admin, 'GET', '/api/export')).body;
+  assert.ok(exported.videos.find((v) => v.id === video.id).textVerified);
+  assert.equal((await call(admin, 'PATCH', `/api/videos/${video.id}`, { textVerified: false })).body.video.textVerified, undefined);
+});
+
 test('the subtitle reader is served by Owntube itself', async () => {
   for (const file of ['tesseract.esm.min.js', 'worker.min.js', 'core/tesseract-core-simd-lstm.wasm.js', 'lang/fra.traineddata.gz', 'lang/eng.traineddata.gz']) {
     const r = await fetch(`${base}/vendor/ocr/${file}`, { headers: { cookie: admin } });

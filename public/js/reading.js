@@ -1,6 +1,10 @@
 // Reading: your texts, the reader (tap a word for its meaning), a short
 // quiz after each text, and dictation practice with grading and scores per level.
 import { api } from './api.js';
+import { state, videoById } from './state.js';
+import { subtitled } from './test-core.js';
+import { createPlayer } from './player.js';
+import { playSegment } from './segments.js';
 import { h, toast, confirmDialog, openModal, prefs } from './ui.js';
 import { splitSentences, words, gradeDictation, makeQuiz, guessLevel } from './grade.js';
 import { speak, stop as stopSpeech, availableVoices, voiceSettings, saveVoiceSettings, phrases, canSpeak } from './speech.js';
@@ -35,6 +39,7 @@ export async function renderReading(view, route) {
   }
   if (route.page === 'new') return renderEditor(view, null);
   if (route.page === 'home') return renderHome(view);
+  if (route.page === 'video') return renderVideoText(view, route.id);
   const text = textById(route.id);
   if (!text) {
     put(view, h('div', { class: 'empty' }, h('h2', {}, 'Text not found'), h('a', { class: 'btn', href: '#/reading' }, 'Back to reading')));
@@ -111,6 +116,7 @@ function renderHome(view) {
       h('a', { class: 'btn primary', href: '#/reading/new' }, '＋ Add a text'),
       h('p', { class: 'sub' }, 'Tap any word for its meaning, take a short quiz after reading, and practise spelling with a dictation.'),
     ),
+    videoCards(),
     statsPanel(),
     h('div', { class: 'page-header reading-filters' },
       h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by level' }, chip('all', 'All'), LEVELS.map((l) => chip(l, l)), chip('none', 'No level')),
@@ -119,6 +125,90 @@ function renderHome(view) {
     listBox,
   );
   drawList();
+}
+
+// ---------- the lines of your videos (read off the picture, 💬) ----------
+function videoCards() {
+  const videos = state.videos.filter((v) => subtitled(v).length);
+  if (!videos.length) return null;
+  return h('section', { class: 'panel' },
+    h('h2', {}, '🎬 From your videos'),
+    h('p', { class: 'muted small' }, 'Read the lines and hear them spoken in the video.'),
+    h('ul', { class: 'video-texts' }, videos.map((v) => h('li', {}, h('a', { href: `#/reading/video/${v.id}` }, v.title), h('span', { class: 'muted small' }, ` · ${subtitled(v).length} lines`)))));
+}
+
+function renderVideoText(view, id) {
+  const video = videoById(id);
+  const loops = video ? [...subtitled(video)].sort((x, y) => x.a - y.a) : [];
+  if (!loops.length) {
+    put(view, h('div', { class: 'empty' }, h('h2', {}, 'No lines for this video'), h('a', { class: 'btn', href: '#/reading' }, 'Back to reading')));
+    return;
+  }
+  let player = null;
+  let ready = false;
+  let stop = null;
+  let pending = null;
+  let all = false; // playing every line, one after the other
+  let slow = false;
+  let showEnglish = prefs.get('readingEnglish', true);
+
+  const stage = h('div', { class: 'test-player' });
+  const panel = h('aside', { class: 'word-panel', hidden: true, 'aria-live': 'polite' });
+  const allBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => (all ? halt() : play(0, true)) }, '▶ Play all');
+  const list = h('ol', { class: 'video-lines' }, loops.map((l, i) =>
+    h('li', {},
+      h('button', { class: 'btn small', type: 'button', 'aria-label': `Play line ${i + 1}`, onclick: () => play(i, false) }, '▶'),
+      h('div', {}, h('div', { lang: 'fr', class: 'line-fr' }, wordSpans(l.fr)), l.en ? h('div', { class: 'line-en muted' }, l.en) : null))));
+  list.classList.toggle('no-english', !showEnglish);
+  list.addEventListener('click', (e) => {
+    const w = e.target.closest('.w');
+    if (w) showMeaning(panel, w.dataset.w, w.closest('.sent').textContent);
+  });
+
+  function halt() {
+    all = false;
+    allBtn.textContent = '▶ Play all';
+    stop?.();
+    player?.pause();
+  }
+
+  function run() {
+    const { i } = pending;
+    stop?.();
+    [...list.children].forEach((li, k) => li.classList.toggle('speaking', k === i));
+    list.children[i].scrollIntoView({ block: 'nearest' });
+    stop = playSegment(player, loops[i], slow ? 0.75 : 1, () => {
+      if (all && i + 1 < loops.length) play(i + 1, true);
+      else halt();
+    });
+  }
+
+  function play(i, every) {
+    all = every;
+    allBtn.textContent = all ? '⏹ Stop' : '▶ Play all';
+    pending = { i };
+    if (!player) {
+      player = createPlayer(stage, video, { startAt: loops[i].a, ownControls: true, subtitles: false, onReady: () => { ready = true; run(); }, onError: (m) => toast(m, 'error') });
+    } else if (ready) run();
+  }
+
+  cleanup = () => {
+    stop?.();
+    player?.destroy();
+    player = null;
+  };
+
+  put(view,
+    h('div', { class: 'page-header' }, h('a', { class: 'btn small', href: '#/reading' }, '← Reading'), h('h1', {}, video.title)),
+    h('div', { class: 'video-reading' },
+      h('div', { class: 'video-reading-top' },
+        h('div', { class: 'test-frame' }, stage),
+        h('div', { class: 'controls' }, allBtn,
+          h('label', { class: 'switch' }, h('input', { type: 'checkbox', onchange: (e) => { slow = e.target.checked; } }), '🐢 Slow'),
+          h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: showEnglish, onchange: (e) => { showEnglish = e.target.checked; prefs.set('readingEnglish', showEnglish); list.classList.toggle('no-english', !showEnglish); } }), 'Show English'))),
+      list),
+    panel,
+  );
 }
 
 function statsPanel() {
@@ -289,6 +379,63 @@ const hostOf = (u) => {
 // l', d', qu' … are looked up as the full word.
 const ELISION = { "c'": 'ce', "d'": 'de', "j'": 'je', "l'": 'le', "m'": 'me', "n'": 'ne', "s'": 'se', "t'": 'te', "qu'": 'que', "jusqu'": 'jusque', "lorsqu'": 'lorsque', "puisqu'": 'puisque' };
 
+/** A sentence with every word tappable. */
+function wordSpans(s) {
+  const span = h('span', { class: 'sent' });
+  for (const part of s.split(/([\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*)/u)) {
+    if (!part) continue;
+    if (/^[\p{L}]/u.test(part)) {
+      // l'homme, qu'il, d'accord: look up the word after the apostrophe
+      const m = part.match(/^([cdjlmnst]|qu|jusqu|lorsqu|puisqu)['’](.+)$/i);
+      if (m) {
+        span.append(h('span', { class: 'w', dataset: { w: `${m[1]}'` } }, part.slice(0, m[1].length + 1)), h('span', { class: 'w', dataset: { w: m[2] } }, m[2]));
+      } else span.append(h('span', { class: 'w', dataset: { w: part } }, part));
+    } else span.append(part.includes('\n') ? part.split('\n').flatMap((x, i) => (i ? [h('br'), x] : [x])) : part);
+  }
+  return span;
+}
+
+/** The meaning of a tapped word, in `panel`. keep(lookup, meaning) may add a button. */
+async function showMeaning(panel, word, sentence, { keep, onClose } = {}) {
+  const lookup = ELISION[word.toLowerCase().replace('’', "'")] || word.replace(/['’]$/, '');
+  const meaning = h('div', { class: 'word-meaning' }, h('p', { class: 'muted' }, 'Looking it up…'));
+  let firstMeaning = '';
+  const saveBtn = keep?.(lookup, () => firstMeaning) || null;
+  const enc = encodeURIComponent(lookup.toLowerCase());
+  put(panel, 
+    h('div', { class: 'word-head' },
+      h('strong', { lang: 'fr' }, lookup),
+      canSpeak() ? h('button', { class: 'icon-btn', type: 'button', title: 'Hear it', 'aria-label': `Hear ${lookup}`, onclick: () => speak(lookup).catch((err) => toast(err.message, 'error')) }, '🔊') : null,
+      sentence && canSpeak() ? h('button', { class: 'btn small', type: 'button', title: 'Hear the whole sentence', onclick: () => speak(sentence).catch((err) => toast(err.message, 'error')) }, '🔊 Sentence') : null,
+      saveBtn,
+    ),
+    h('button', { class: 'icon-btn word-close', type: 'button', 'aria-label': 'Close', onclick: () => { panel.hidden = true; onClose?.(); } }, '✕'),
+    meaning,
+    h('div', { class: 'word-links' },
+      h('a', { href: `https://www.wordreference.com/fren/${enc}`, target: '_blank', rel: 'noopener noreferrer' }, 'WordReference ↗'),
+      h('a', { href: `https://www.larousse.fr/dictionnaires/francais-anglais/${enc}`, target: '_blank', rel: 'noopener noreferrer' }, 'Larousse ↗'),
+      h('a', { href: `https://en.wiktionary.org/wiki/${enc}#French`, target: '_blank', rel: 'noopener noreferrer' }, 'Wiktionary ↗'),
+      sentence ? h('a', { href: `https://translate.google.com/?sl=fr&tl=en&text=${encodeURIComponent(sentence)}&op=translate`, target: '_blank', rel: 'noopener noreferrer' }, 'Translate sentence ↗') : null,
+    ),
+  );
+  panel.hidden = false;
+  try {
+    const { entries } = await api.lookupWord(lookup);
+    if (!panel.contains(meaning)) return; // another word was tapped meanwhile
+    if (!entries.length) {
+      put(meaning, h('p', { class: 'muted' }, 'No meaning found on Wiktionary. Try the dictionary links.'));
+      return;
+    }
+    firstMeaning = entries[0].definitions[0].slice(0, 300);
+    put(meaning, 
+      ...entries.map((e) => h('div', {}, h('em', {}, e.partOfSpeech), h('ol', {}, e.definitions.map((d) => h('li', {}, d))))),
+      h('p', { class: 'muted small' }, 'Meanings in English from Wiktionary.'),
+    );
+  } catch (err) {
+    if (panel.contains(meaning)) put(meaning, h('p', { class: 'muted' }, err.message));
+  }
+}
+
 function renderReader(view, text) {
   let fontSize = prefs.get('readingFont', 1.15);
   const article = h('article', { class: 'reader', lang: 'fr', style: `font-size:${fontSize}rem` });
@@ -298,17 +445,7 @@ function renderReader(view, text) {
     const p = h('p', {});
     const sentences = splitSentences(para);
     sentences.forEach((s, k) => {
-      const span = h('span', { class: 'sent' });
-      for (const part of s.split(/([\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*)/u)) {
-        if (!part) continue;
-        if (/^[\p{L}]/u.test(part)) {
-          // l'homme, qu'il, d'accord: look up the word after the apostrophe
-          const m = part.match(/^([cdjlmnst]|qu|jusqu|lorsqu|puisqu)['’](.+)$/i);
-          if (m) {
-            span.append(h('span', { class: 'w', dataset: { w: `${m[1]}'` } }, part.slice(0, m[1].length + 1)), h('span', { class: 'w', dataset: { w: m[2] } }, m[2]));
-          } else span.append(h('span', { class: 'w', dataset: { w: part } }, part));
-        } else span.append(part.includes('\n') ? part.split('\n').flatMap((x, i) => (i ? [h('br'), x] : [x])) : part);
-      }
+      const span = wordSpans(s);
       p.append(span, k < sentences.length - 1 ? ' ' : '');
       sentenceEls.push(span);
     });
@@ -349,49 +486,19 @@ function renderReader(view, text) {
     }
   }
 
-  async function showWord(word, sentence = '') {
-    const lookup = ELISION[word.toLowerCase().replace('’', "'")] || word.replace(/['’]$/, '');
-    const meaning = h('div', { class: 'word-meaning' }, h('p', { class: 'muted' }, 'Looking it up…'));
-    const saved = text.words.find((w) => w.word.toLowerCase() === lookup.toLowerCase());
-    let firstMeaning = '';
-    const saveBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': String(Boolean(saved)), title: 'Keep this word in a short list under the text (optional)', onclick: () => {
-      const has = text.words.some((w) => w.word.toLowerCase() === lookup.toLowerCase());
-      saveBtn.setAttribute('aria-pressed', String(!has));
-      saveWords(has ? text.words.filter((w) => w.word.toLowerCase() !== lookup.toLowerCase()) : [...text.words, { word: lookup, meaning: firstMeaning }]);
-    } }, '☆ Keep word');
-    const enc = encodeURIComponent(lookup.toLowerCase());
-    put(panel, 
-      h('div', { class: 'word-head' },
-        h('strong', { lang: 'fr' }, lookup),
-        canSpeak() ? h('button', { class: 'icon-btn', type: 'button', title: 'Hear it', 'aria-label': `Hear ${lookup}`, onclick: () => speak(lookup).catch((err) => toast(err.message, 'error')) }, '🔊') : null,
-        sentence && canSpeak() ? h('button', { class: 'btn small', type: 'button', title: 'Hear the whole sentence', onclick: () => speak(sentence).catch((err) => toast(err.message, 'error')) }, '🔊 Sentence') : null,
-        saveBtn,
-      ),
-      h('button', { class: 'icon-btn word-close', type: 'button', 'aria-label': 'Close', onclick: () => { panel.hidden = true; selected?.classList.remove('selected'); } }, '✕'),
-      meaning,
-      h('div', { class: 'word-links' },
-        h('a', { href: `https://www.wordreference.com/fren/${enc}`, target: '_blank', rel: 'noopener noreferrer' }, 'WordReference ↗'),
-        h('a', { href: `https://www.larousse.fr/dictionnaires/francais-anglais/${enc}`, target: '_blank', rel: 'noopener noreferrer' }, 'Larousse ↗'),
-        h('a', { href: `https://en.wiktionary.org/wiki/${enc}#French`, target: '_blank', rel: 'noopener noreferrer' }, 'Wiktionary ↗'),
-        sentence ? h('a', { href: `https://translate.google.com/?sl=fr&tl=en&text=${encodeURIComponent(sentence)}&op=translate`, target: '_blank', rel: 'noopener noreferrer' }, 'Translate sentence ↗') : null,
-      ),
-    );
-    panel.hidden = false;
-    try {
-      const { entries } = await api.lookupWord(lookup);
-      if (!panel.contains(meaning)) return; // another word was tapped meanwhile
-      if (!entries.length) {
-        put(meaning, h('p', { class: 'muted' }, 'No meaning found on Wiktionary. Try the dictionary links.'));
-        return;
-      }
-      firstMeaning = entries[0].definitions[0].slice(0, 300);
-      put(meaning, 
-        ...entries.map((e) => h('div', {}, h('em', {}, e.partOfSpeech), h('ol', {}, e.definitions.map((d) => h('li', {}, d))))),
-        h('p', { class: 'muted small' }, 'Meanings in English from Wiktionary.'),
-      );
-    } catch (err) {
-      if (panel.contains(meaning)) put(meaning, h('p', { class: 'muted' }, err.message));
-    }
+  function showWord(word, sentence = '') {
+    showMeaning(panel, word, sentence, {
+      onClose: () => selected?.classList.remove('selected'),
+      keep: (lookup, firstMeaning) => {
+        const saved = text.words.find((w) => w.word.toLowerCase() === lookup.toLowerCase());
+        const saveBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': String(Boolean(saved)), title: 'Keep this word in a short list under the text (optional)', onclick: () => {
+          const has = text.words.some((w) => w.word.toLowerCase() === lookup.toLowerCase());
+          saveBtn.setAttribute('aria-pressed', String(!has));
+          saveWords(has ? text.words.filter((w) => w.word.toLowerCase() !== lookup.toLowerCase()) : [...text.words, { word: lookup, meaning: firstMeaning() }]);
+        } }, '☆ Keep word');
+        return saveBtn;
+      },
+    });
   }
 
   // listen (sentence by sentence, with the sentence highlighted)
@@ -742,6 +849,7 @@ export function readingRouteOf(parts) {
   if (parts[0] !== 'reading') return null;
   if (!parts[1]) return { name: 'reading', page: 'home' };
   if (parts[1] === 'new') return { name: 'reading', page: 'new' };
+  if (parts[1] === 'video') return { name: 'reading', page: 'video', id: parts[2] };
   if (parts[2] === 'edit') return { name: 'reading', page: 'edit', id: parts[1] };
   if (parts[2] === 'dictation') return { name: 'reading', page: 'dictation', id: parts[1] };
   return { name: 'reading', page: 'read', id: parts[1] };

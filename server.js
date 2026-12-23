@@ -736,6 +736,11 @@ export async function createApp(options = {}) {
           if (req.body.loopsVerified === true) v.loopsVerified = new Date().toISOString();
           else delete v.loopsVerified;
         }
+        // "Subtitles read": the loops' French and English were read off the picture (💬 Subtitles).
+        if (req.body.textVerified !== undefined) {
+          if (req.body.textVerified === true) v.textVerified = new Date().toISOString();
+          else delete v.textVerified;
+        }
         return v;
       });
       // A fun-time video stays locked for the child after renaming it.

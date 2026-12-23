@@ -8,7 +8,7 @@ import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
 import { renameVideoDialog } from './add.js';
 import { startFun, idlePlayer } from './fun.js';
-import { ACTIONS, settings, keyMap, shortcutKeys, keyLabel, toggleFocus, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
+import { ACTIONS, settings, keyMap, shortcutKeys, keyLabel, toggleFocus, setPane, setDrawer, drawerOpen, onLook } from './settings.js';
 import { revealSettings } from './settings-page.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -422,6 +422,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     verifyBtn.setAttribute('aria-label', t);
   }
   paintVerify();
+  const textMark = video.textVerified ? h('span', { class: 'text-mark', title: 'Subtitles read: ready to test and read' }, '💬 ✓') : null;
   const savedLoopsSection = h(
     'div',
     { class: 'saved-loops' },
@@ -437,7 +438,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
         video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
-        verifyBtn,
+        verifyBtn, textMark,
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
       ),
     ),
@@ -1733,18 +1734,6 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   } });
   const focusBtn = h('button', { class: 'btn', type: 'button', onclick: () => toggleFocus().catch((err) => toast(err.message, 'error')) }, '◱ Focus');
   const pinRightBtn = h('button', { class: 'btn small pin-btn', type: 'button', title: 'Keep this panel shown', onclick: () => setPane('right', 'pinned').catch((err) => toast(err.message, 'error')) }, '📌 Pin this panel');
-  const dimOut = h('span', { class: 'muted' });
-  const dimSlider = h('input', { type: 'range', min: 40, max: 100, step: 5, class: 'dim-slider', 'aria-label': 'Text brightness', title: 'Text brightness (all text in Owntube)' });
-  let dimTimer = null;
-  dimSlider.addEventListener('input', () => {
-    dimOut.textContent = `${dimSlider.value}%`;
-    const root = document.documentElement;
-    root.style.setProperty('--text-level', `${dimSlider.value}%`);
-    if (Number(dimSlider.value) < 100) root.dataset.dim = '';
-    else delete root.dataset.dim;
-    clearTimeout(dimTimer);
-    dimTimer = setTimeout(() => saveSettings({ textLevel: Number(dimSlider.value) }).catch((err) => toast(err.message, 'error')), 400);
-  });
   function updateFocusUi() {
     const f = settings().focus || {};
     const hidden = f.right === 'hidden';
@@ -1754,18 +1743,14 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const both = f.left === 'hidden' && f.right === 'hidden';
     focusBtn.setAttribute('aria-pressed', String(both));
     focusBtn.title = `${both ? 'Show the menu and the right panel again' : 'Hide the menu and the right panel'} (${keysOf('focus') || 'no key'})`;
-    if (document.activeElement !== dimSlider) {
-      dimSlider.value = settings().textLevel ?? 100;
-      dimOut.textContent = `${dimSlider.value}%`;
-    }
   }
   cleanups.push(onLook(updateFocusUi));
   updateFocusUi();
-  const testBtn = (video.source === 'youtube' || video.source === 'upload') && canTest()
+  const testBtn = video.textVerified && canTest()
     ? h('a', { class: 'btn', href: `#/test/${video.id}`, title: 'Dictation on this video’s loops' }, '🧪 Test me')
     : null;
   if (testBtn) controls.querySelector('.spacer').before(testBtn);
-  controls.querySelector('.spacer').before(toolsBtn, focusBtn, h('label', { class: 'dim-control' }, h('span', { 'aria-hidden': 'true' }, '☀'), dimSlider, dimOut));
+  controls.querySelector('.spacer').before(toolsBtn, focusBtn);
 
   const root = h(
       'div',

@@ -38,16 +38,21 @@ export function loopSeconds(loop, mode) {
   return Math.round(20 + 3 * (loop.b - loop.a) + 4 * words(fr).length + (mode === 'both' ? 3 * words(en).length : 0));
 }
 
+/** A loop of a video whose subtitles were read: only its saved French is asked. */
+export const subtitled = (video) => (video.textVerified ? (video.loops || []).filter((l) => l.fr) : []);
+
 /**
  * The loops to ask. pool: [{ videoId, loop }]. length: 'third' (a third of
  * them), 'all', { count } or { minutes }. Loops never asked or missed last time
- * come first. `last` maps "videoId/loopId" to the latest score.
+ * come first, unless `which` is 'repeat': then only loops already asked, in random
+ * order. `last` maps "videoId/loopId" to the latest score.
  */
-export function pickLoops(pool, { length = 'third', mode = 'fr', last = new Map(), rand = Math.random } = {}) {
-  const ranked = pool
+export function pickLoops(pool, { length = 'third', mode = 'fr', which = 'mix', last = new Map(), rand = Math.random } = {}) {
+  const asked = (item) => last.has(`${item.videoId}/${item.loop.id}`);
+  const ranked = (which === 'repeat' ? pool.filter(asked) : pool)
     .map((item) => {
       const score = last.get(`${item.videoId}/${item.loop.id}`);
-      return { item, rank: (score === undefined || score < 80 ? 0 : 1) + rand() };
+      return { item, rank: (which === 'repeat' || score === undefined || score < 80 ? 0 : 1) + rand() };
     })
     .sort((x, y) => x.rank - y.rank)
     .map((x) => x.item);

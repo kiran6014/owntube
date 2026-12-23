@@ -1,6 +1,7 @@
 // Owntube front end: routing, sidebar, library grid, playlist editor and settings.
 import { layoutSwitch } from './layout.js';
 import { renderTest, leaveTest, canTest } from './test.js';
+import { renderSubtitles } from './subtitles.js';
 import { api, setViewingAs } from './api.js';
 import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, isAdmin, isChild, viewingChild, canSee } from './state.js';
 import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
@@ -12,7 +13,7 @@ import { renderHome } from './home.js';
 import { renderDashboard } from './dashboard.js';
 import { renderTelegram } from './telegram-page.js';
 import { renderPractice, resumePractice } from './practice.js';
-import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook } from './settings.js';
+import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
 import { focusPanel, studyPanels, settingsGroup } from './settings-page.js';
 import { captionLoopsPanel } from './auto-loops-panel.js';
 
@@ -44,6 +45,7 @@ function parseRoute() {
   if (parts[0] === 'telegram') return { name: 'telegram' };
   if (parts[0] === 'practice') return { name: 'practice' };
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
+  if (parts[0] === 'subtitles') return { name: 'subtitles' };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
@@ -118,16 +120,17 @@ function render({ keepScroll = false } = {}) {
   // picture-in-picture window where it can), unless you turned that off.
   if (watching && !watching.isBackground()) {
     // Not on the Test page: its sound would mix with the loop being asked.
-    if (watching.keepsPlaying() && route.name !== 'test') watching.background();
+    if (watching.keepsPlaying() && !['test', 'subtitles'].includes(route.name) && route.page !== 'video') watching.background();
     else closeWatch();
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
-  if (['admin', 'dashboard', 'telegram'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
+  if (['admin', 'dashboard', 'telegram', 'subtitles'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
+  else if (route.name === 'subtitles') renderSubtitles(view);
   else if (route.name === 'practice') renderPractice(view);
   else if (route.name === 'test') {
     if (!canTest()) renderOff('Testing is turned off for your account.');
@@ -197,6 +200,27 @@ document.addEventListener('keydown', (e) => {
 });
 applyLook();
 
+// ---------- text brightness, top right ----------
+const topDim = document.getElementById('top-dim');
+const topDimOut = document.getElementById('top-dim-out');
+let dimTimer = null;
+function paintDim(s = mySettings()) {
+  if (document.activeElement === topDim) return;
+  topDim.value = s.textLevel ?? 100;
+  topDimOut.textContent = `${topDim.value}%`;
+}
+onLook(paintDim);
+paintDim();
+topDim.addEventListener('input', () => {
+  topDimOut.textContent = `${topDim.value}%`;
+  const root = document.documentElement;
+  root.style.setProperty('--text-level', `${topDim.value}%`);
+  if (Number(topDim.value) < 100) root.dataset.dim = '';
+  else delete root.dataset.dim;
+  clearTimeout(dimTimer);
+  dimTimer = setTimeout(() => saveSettings({ textLevel: Number(topDim.value) }).catch((err) => toast(err.message, 'error')), 400);
+});
+
 // ---------- sidebar ----------
 function renderSidebar(route) {
   document.querySelector('[data-nav="library"]').classList.toggle('active', route.name === 'library');
@@ -215,6 +239,9 @@ function renderSidebar(route) {
   const tgLink = document.querySelector('[data-nav="telegram"]');
   tgLink.hidden = !isAdmin();
   tgLink.classList.toggle('active', route.name === 'telegram');
+  const subsLink = document.querySelector('[data-nav="subtitles"]');
+  subsLink.hidden = !isAdmin();
+  subsLink.classList.toggle('active', route.name === 'subtitles');
   const adminLink = document.querySelector('[data-nav="admin"]');
   adminLink.hidden = !isAdmin();
   adminLink.classList.toggle('active', route.name === 'admin');
