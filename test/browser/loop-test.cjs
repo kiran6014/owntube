@@ -62,55 +62,98 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
 
 
-  // ---- from the Watch page: Test me ----
+  const api = async (method, url, body) => (await fetch(`${base}${url}`, { method, headers: J, body: body && JSON.stringify(body) })).json();
+  const loopsOf = async () => (await api('GET', '/api/library')).videos.find((v) => v.id === video.id);
+
+  // ---- not read yet: nothing to test, no Test me button ----
+  assert.equal(await page.locator('a:has-text("Test me")').count(), 0);
+  await page.goto(`${base}/#/test`);
+  await page.waitForSelector('.empty');
+  assert.match(await page.textContent('#view'), /No videos to test yet/);
+
+  // ---- subtitles read for this video (three loops have text) ----
+  for (const l of (await loopsOf()).loops) {
+    const [fr, en] = l.label.split(' — ');
+    if (en) await api('PATCH', `/api/videos/${video.id}/loops/${l.id}`, { fr, en });
+  }
+  await api('PATCH', `/api/videos/${video.id}`, { textVerified: true });
+  await page.goto(`${base}/#/watch/${video.id}`);
+  await page.reload();
   await page.click('a:has-text("Test me")');
   await page.waitForSelector('.test-setup');
-  assert.match(await page.textContent('.test-setup'), /1 of 3 loops .*1 loop\(s\) have no text yet/);
-  if (shots) await page.screenshot({ path: path.join(shots, 'test-setup.png') });
+  assert.match(await page.textContent('.test-setup'), /1 of 3 loops .*0 of 3 tested/);
+  assert.equal(await page.locator('select[aria-label="What to test"] option').count(), 3, 'only the video that was read');
 
-  // ---- the parent adds the missing text ----
-  await page.click('button:has-text("Test texts")');
-  await page.locator('dialog textarea[lang="fr"]').nth(3).fill('À demain.');
-  await page.click('dialog button:has-text("Save")');
-  await page.waitForFunction(() => /2 of 4 loops/.test(document.querySelector('.test-setup')?.textContent || ''));
+  // nothing tested yet, so nothing to practise again
+  await page.selectOption('select[aria-label="Which loops"]', 'repeat');
+  assert.equal(await page.isDisabled('button:has-text("Start the test")'), true);
+  await page.selectOption('select[aria-label="Which loops"]', 'mix');
 
-  // ---- all loops, French and English ----
+  // ---- two loops, French and English; the test ends after them ----
   await page.selectOption('select[aria-label="Mode"]', 'both');
-  await page.selectOption('select[aria-label="Length"]', 'all');
+  await page.selectOption('select[aria-label="Length"]', 'own');
+  await page.fill('input[aria-label="Number of loops"]', '2');
   await page.click('button:has-text("Start the test")');
   await page.waitForSelector('.test-form textarea');
   assert.equal(await page.isVisible('.test-cover'), true, 'picture hidden');
-  const inPage = await page.textContent('#view');
-  assert.ok(!inPage.includes('Je suis'), 'no answer on screen');
-  const state = () => page.evaluate(() => window.__p.getPlayerState());
   await page.waitForTimeout(3000);
-  assert.equal(await state(), 2, 'stops at the end of the loop');
+  assert.equal(await page.evaluate(() => window.__p.getPlayerState()), 2, 'stops at the end of the loop');
   if (shots) await page.screenshot({ path: path.join(shots, 'test-ask.png') });
-
-  // Loop 1: French and English, checked with Enter.
-  await page.fill('textarea[aria-label="French"]', 'je suis la');
-  await page.fill('textarea[aria-label="English"]', 'I am here');
-  await page.press('textarea[aria-label="English"]', 'Enter');
-  assert.equal(await page.isVisible('.test-cover'), false, 'picture shown after checking');
-  assert.match(await page.textContent('.test-result'), /92%[\s\S]*Right: Je suis là\./);
-  if (shots) await page.screenshot({ path: path.join(shots, 'test-checked.png'), fullPage: true });
-  await page.click('button:has-text("Next loop")');
-  assert.equal(await page.isVisible('.test-cover'), true);
-  for (let i = 2; i <= 4; i++) {
-    await page.fill('textarea[aria-label="French"]', i === 4 ? 'À demain' : 'non');
-    await page.click('button:has-text("Check")');
-    await page.click(i === 4 ? 'button:has-text("Finish")' : 'button:has-text("Next loop")');
+  for (let i = 1; i <= 2; i++) {
+    await page.fill('textarea[aria-label="French"]', 'non');
+    await page.fill('textarea[aria-label="English"]', 'no');
+    await page.press('textarea[aria-label="English"]', 'Enter');
+    assert.equal(await page.isVisible('.test-cover'), false, 'picture shown after checking');
+    await page.click(i === 2 ? 'button:has-text("Finish")' : 'button:has-text("Next loop")');
   }
-  await page.waitForSelector('button:has-text("Try the missed ones")');
-  if (shots) await page.screenshot({ path: path.join(shots, 'test-score.png') });
-  await page.waitForTimeout(500);
-  const saved = (await (await fetch(`${base}/api/test-results`, { headers: J })).json()).results;
-  assert.equal(saved.length, 1);
-  assert.equal(saved[0].items.length, 4);
   await page.click('button:has-text("New test")');
-  await page.waitForSelector('.score-list');
+  await page.waitForSelector('.test-setup');
+  assert.equal((await api('GET', '/api/test-results')).results[0].items.length, 2);
+
+  // ---- practise the tested ones again; stopping early keeps what was answered ----
+  await page.selectOption('select[aria-label="Which loops"]', 'repeat');
+  await page.selectOption('select[aria-label="Length"]', 'all');
+  assert.match(await page.textContent('.test-setup'), /2 of 2 tested loops/);
+  await page.click('button:has-text("Start the test")');
+  await page.waitForSelector('.test-form textarea');
+  assert.match(await page.textContent('h2'), /Loop 1 of 2/);
+  await page.fill('textarea[aria-label="French"]', 'non');
+  await page.click('button:has-text("Check")');
+  await page.click('button:has-text("Stop the test")');
+  await page.waitForSelector('.test-setup');
+  const saved = (await api('GET', '/api/test-results')).results;
+  assert.equal(saved.length, 2);
+  assert.equal(saved[1].items.length, 1);
+
+  // ---- brightness, top right ----
+  await page.fill('#top-dim', '60');
+  await page.dispatchEvent('#top-dim', 'input');
+  await page.waitForTimeout(800);
+  assert.equal((await api('GET', '/api/library')).settings.textLevel, 60);
+  assert.equal(await page.locator('.dim-slider').count(), 1);
+  await page.fill('#top-dim', '100');
+  await page.dispatchEvent('#top-dim', 'input');
+
+  // ---- the lines in Reading, spoken by the video ----
+  await page.goto(`${base}/#/reading`);
+  await page.click('.video-texts a');
+  await page.waitForSelector('.video-lines li');
+  assert.equal(await page.locator('.video-lines li').count(), 3);
+  await page.click('button[aria-label="Play line 2"]');
+  await page.waitForTimeout(3000);
+  const at = await page.evaluate(() => [window.__p.getCurrentTime(), window.__p.getPlayerState()]);
+  assert.ok(at[0] >= 8.4 && at[0] < 9.5 && at[1] === 2, `line 2 played and stopped (${at})`);
+  await page.click('button:has-text("Play all")');
+  await page.waitForTimeout(7000);
+  assert.match(await page.textContent('.video-reading'), /Play all/);
+  assert.equal(await page.locator('.video-lines li.speaking').evaluate((li) => [...li.parentNode.children].indexOf(li)), 2);
+  if (shots) await page.screenshot({ path: path.join(shots, 'reading-video.png') });
+  await page.uncheck('label:has-text("Show English") input');
+  assert.equal(await page.isVisible('.line-en'), false);
 
   // ---- random loops from all videos, and leaving the page ----
+  await page.goto(`${base}/#/test`);
+  await page.waitForSelector('.test-setup');
   await page.selectOption('select[aria-label="What to test"]', 'all');
   await page.click('button:has-text("Start the test")');
   await page.waitForSelector('.test-form textarea');

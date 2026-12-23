@@ -424,7 +424,7 @@ These loops are marked as *auto* loops, like the ones from ⚡ Auto loops: **�
 ### Focus mode and text brightness
 
 - **Left menu and right panel**: on the Watch page, ☰ (top left) hides the menu and the **Hide tools ⇥** button under the video hides the right panel (Previous/Next, study tools, saved loops, notes); **◱ Focus** or `F` hides both, so the video gets the whole width. A hidden pane can still be opened over the page for a moment (☰, **⇤ Tools**); press **📌 Pin** in it to keep it shown again. On other pages the menu is always shown.
-- **Text brightness**: the **☀** slider under the video, or *Settings › Focus & text brightness*, dims **all text in Owntube** (menu included) from 100% down to 40%, so white text on the dark background is softer on the eyes. The video itself is not dimmed, and text inside the YouTube or Facebook player is theirs. Needs a browser from 2023 or later (Chrome 111, Safari 16.2); older browsers keep normal text.
+- **Text brightness**: the **☀** slider at the top right, beside **＋ Add video**, or *Settings › Focus & text brightness*, dims **all text in Owntube** (menu included) from 100% down to 40%, so white text on the dark background is softer on the eyes. The video itself is not dimmed, and text inside the YouTube or Facebook player is theirs. Needs a browser from 2023 or later (Chrome 111, Safari 16.2); older browsers keep normal text.
 - Both are saved with your account, so they follow you to every device.
 
 ### Saved loops
@@ -556,18 +556,32 @@ The dictation uses your browser's built-in French voice, so nothing needs instal
 
 A better voice engine (for example Piper or Kokoro running on your computer) can be added later without changing the pages: `public/js/speech.js` has a `registerProvider()` hook and describes what a voice provider needs.
 
-## Loop dictation (🧪 Test)
+## Subtitles, loop dictation and video reading
 
-Dictation on your saved loops, in the video's own voice. Open **🧪 Test** in the menu, or press **🧪 Test me** on a YouTube or uploaded video.
+For videos that show French across the top of the picture and English across the bottom.
+
+### 1. Read the subtitles (💬 Subtitles, parent)
+
+Check a video's loops and mark them verified (✓). Then open **💬 Subtitles** in Chrome or Edge on a computer, tick the videos, press **📷 Read** and share this tab once. Owntube plays each loop muted, reads both lines up to 2 seconds in and **saves them by itself**. Keep the tab in front; you can leave it running. The video is then marked **💬** on its thumbnail.
+
+- A line that can't be read well is left out. If more than half of a video's loops are unreadable, the video is not changed.
+- **✎ Texts** corrects a line. **Remove 💬** leaves the video out of Test and Reading.
+- It is free and stays on your computer (Tesseract, served by Owntube).
+
+### 2. Dictation (🧪 Test)
+
+Only videos marked 💬 are offered, and only loops with French text.
 
 - **What to test:** one video, a random video, or random loops from all videos.
 - **Mode:** write the French (the English is shown after checking), or write the French and the English.
-- **Length:** a third of the loops (the default), about 5, 10 or 20 minutes, all, or your own number. Loops that are new or that you missed (under 80%) are asked first.
-- The picture is **hidden** while you write, because it shows the subtitles. It appears after you press **Enter**, with your mistakes. YouTube's terms don't allow covering its player; this is your private app, so the choice is yours.
-- **Right answers:** each loop needs its French text. New auto loops from captions save it. A loop whose name is a whole caption line uses the name. For the others, press **✎ Test texts** (parent) and type or correct them. Auto captions have mistakes, so check them.
-- **📷 Read subtitles** (parent, Chrome or Edge on a computer): for videos that show French across the top of the picture and English across the bottom. Pick the video on the Test page, press **📷 Read subtitles**, then **Start** and share this tab. Owntube plays each loop muted, reads both lines up to 2 seconds in, and shows them next to their pictures to correct before **Save**. It is free and stays on your computer (Tesseract, served by Owntube). Keep the tab in front while it runs.
-- **Children:** the Test page is off until you tick a mode for the child under **Family › Testing**. A child is tested on the loops in their own library (use **View as** to add loops and texts for them).
-- Scores are listed on the Test page and on the parent's **Dashboard**.
+- **Which loops:** new and missed ones first, or **practise tested loops again** in random order.
+- **Length:** a third of the loops, about 5, 10 or 20 minutes, all, or your own number. The test ends after that many. Stopping early keeps what you answered.
+- The picture is **hidden** while you write. YouTube's terms don't allow covering its player; this is your private app, so the choice is yours.
+- **Children:** off until you tick a mode under **Family › Testing**. A child is tested on the videos in their own library (use **View as** to prepare them).
+
+### 3. Read and listen (📖 Reading)
+
+**🎬 From your videos** lists the lines of each 💬 video, French with English underneath. Tap a word for its meaning, **▶** plays a line in the video's own voice, **▶ Play all** plays them in order, with a slow option.
 
 ## Layout: desktop, iPad and mobile
 

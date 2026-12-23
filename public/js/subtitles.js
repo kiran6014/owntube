@@ -1,0 +1,157 @@
+// The 💬 Subtitles page (parent): pick videos whose loops you checked (✓), and
+// Owntube reads each loop's French and English off the picture and saves them by
+// itself. A video that was read is marked 💬 and can be tested and read.
+import { api } from './api.js';
+import { h, toast, openModal, formatTime } from './ui.js';
+import { state, refresh } from './state.js';
+import { answerOf } from './test-core.js';
+import { startCapture, canReadScreen } from './ocr.js';
+
+const candidate = (v) => (v.source === 'youtube' || v.source === 'upload') && v.loopsVerified && (v.loops || []).length;
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+
+export function renderSubtitles(view) {
+  const videos = state.videos.filter((v) => candidate(v) || v.textVerified);
+  const chosen = new Set(videos.filter((v) => !v.textVerified && candidate(v)).map((v) => v.id));
+  const startBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => start() });
+  const count = () => {
+    startBtn.textContent = `📷 Read ${chosen.size} video${chosen.size === 1 ? '' : 's'}`;
+    startBtn.disabled = !chosen.size || !canReadScreen();
+  };
+
+  async function mark(v, on) {
+    try {
+      await api.setTextVerified(v.id, on);
+      await refresh();
+      renderSubtitles(view);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  const row = (v) => {
+    const saved = (v.loops || []).filter((l) => l.fr).length;
+    return h('li', { class: 'subs-row', dataset: { id: v.id } },
+      h('label', {},
+        h('input', { type: 'checkbox', checked: chosen.has(v.id), disabled: !candidate(v), onchange: (e) => { if (e.target.checked) chosen.add(v.id); else chosen.delete(v.id); count(); } }),
+        h('span', { class: 'subs-title' }, v.title)),
+      h('span', { class: 'muted small' }, v.textVerified ? `💬 subtitles read ${new Date(v.textVerified).toLocaleDateString()} · ${saved} of ${v.loops.length} loops have text` : `${v.loops.length} loops · not read yet`),
+      h('span', { class: 'controls' },
+        saved ? h('button', { class: 'btn small', type: 'button', onclick: () => editTexts(v, () => renderSubtitles(view)) }, '✎ Texts') : null,
+        v.textVerified ? h('button', { class: 'btn small', type: 'button', title: 'Leave this video out of Test and Reading', onclick: () => mark(v, false) }, 'Remove 💬') : saved ? h('button', { class: 'btn small', type: 'button', title: 'The saved texts are right: use them', onclick: () => mark(v, true) }, 'Mark 💬') : null),
+    );
+  };
+
+  async function start() {
+    const todo = videos.filter((v) => chosen.has(v.id));
+    let capture;
+    try {
+      capture = await startCapture();
+    } catch {
+      toast('The tab was not shared, so nothing could be read.', 'warn');
+      return;
+    }
+    let stopped = false;
+    const stage = h('div', { class: 'test-player' });
+    const box = h('div', { class: 'ocr-frame' }, stage);
+    const status = h('p', { role: 'status' }, 'Getting ready…');
+    const log = h('ul', { class: 'ocr-log' });
+    const stopBtn = h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Stop');
+    const screen = h('div', { class: 'ocr-screen', role: 'dialog', 'aria-label': 'Reading subtitles' },
+      h('h2', {}, '📷 Reading subtitles'), status, h('p', { class: 'muted small' }, 'Keep this tab in front. It saves by itself; you can leave it running.'), h('div', { class: 'controls' }, stopBtn), box, log);
+    document.body.append(screen);
+    function close() {
+      stopped = true;
+      capture.close();
+      window.removeEventListener('hashchange', close);
+      screen.remove();
+      refresh().then(() => location.hash === '#/subtitles' && renderSubtitles(view)).catch((err) => toast(err.message, 'error'));
+    }
+    window.addEventListener('hashchange', close);
+
+    for (const [n, video] of todo.entries()) {
+      if (stopped) return;
+      try {
+        const rows = await capture.readVideo(video, {
+          box,
+          stage,
+          stopped: () => stopped,
+          onProgress: (i, of) => (status.textContent = `Video ${n + 1} of ${todo.length}, loop ${i} of ${of}: ${video.title}`),
+        });
+        if (stopped) return;
+        const good = rows.filter((r) => r.fr);
+        // Mostly unreadable: probably no subtitles on the picture. Leave the video as it was.
+        if (good.length * 2 < rows.length) {
+          log.append(h('li', {}, `⚠ ${video.title}: only ${good.length} of ${rows.length} loops could be read, so nothing was changed.`));
+          continue;
+        }
+        for (const r of rows) {
+          // Read before and unsure now: keep the earlier text. Never read: no text, so it is not asked.
+          if (!r.fr && video.textVerified) continue;
+          await api.updateLoop(video.id, r.loop.id, { fr: r.fr, en: r.fr ? r.en : '' });
+        }
+        await api.setTextVerified(video.id, true);
+        const unsure = rows.length - good.length;
+        log.append(h('li', {}, `✓ ${video.title}: ${good.length} of ${rows.length} loops saved${unsure ? `; ${unsure} unreadable (add them with ✎ Texts)` : ''}.`));
+      } catch (err) {
+        if (stopped) return;
+        log.append(h('li', {}, `⚠ ${video.title}: ${err.message}`));
+        if (!capture.alive()) break;
+      }
+    }
+    if (stopped) return;
+    capture.close();
+    box.hidden = true;
+    status.textContent = 'Finished.';
+    stopBtn.textContent = 'Done';
+  }
+
+  put(view,
+    h('div', { class: 'page-header' }, h('h1', {}, '💬 Subtitles'), h('p', { class: 'sub' }, 'Reads the French (top of the picture) and the English (bottom) of each loop and saves them. Then the video can be tested and read.')),
+    !canReadScreen() ? h('p', { class: 'warn-box' }, 'Reading the picture needs Chrome or Edge on a computer.') : null,
+    videos.length
+      ? h('section', { class: 'panel' },
+          h('p', { class: 'muted small' }, 'Only videos with loops marked as verified (✓) are listed. Press the button, share this tab once, and leave it in front until it finishes.'),
+          h('ul', { class: 'subs-list' }, videos.map(row)),
+          h('div', { class: 'controls' }, startBtn))
+      : h('div', { class: 'empty' }, h('h2', {}, 'No verified videos yet'), h('p', {}, 'Open a video, check its loops and press ✓. It then appears here.')),
+  );
+  count();
+}
+
+/** Type or correct the French and English of each loop of a video. */
+function editTexts(video, onDone) {
+  return openModal((close) => {
+    const rows = (video.loops || []).map((loop) => {
+      const was = answerOf(loop);
+      const fr = h('textarea', { rows: 2, lang: 'fr', 'aria-label': `French at ${formatTime(loop.a)}` });
+      const en = h('textarea', { rows: 2, lang: 'en', 'aria-label': `English at ${formatTime(loop.a)}` });
+      fr.value = loop.fr || '';
+      en.value = loop.en || '';
+      return { loop, fr, en, was };
+    });
+    const save = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
+      save.disabled = true;
+      try {
+        for (const r of rows) {
+          const fr = r.fr.value.trim();
+          const en = r.en.value.trim();
+          if (fr === (r.loop.fr || '') && en === (r.loop.en || '')) continue;
+          await api.updateLoop(video.id, r.loop.id, { fr, en });
+        }
+        await refresh();
+        close();
+        onDone();
+      } catch (err) {
+        save.disabled = false;
+        toast(err.message, 'error');
+      }
+    } }, 'Save');
+    return h('div', { class: 'dialog-body test-texts' },
+      h('header', { class: 'dialog-header' }, h('h2', {}, 'Subtitle texts')),
+      h('p', { class: 'muted small' }, 'These are the answers in Test and the lines in Reading. A loop without French is left out.'),
+      h('ol', {}, rows.map((r) => h('li', {}, h('span', { class: 'muted' }, `${formatTime(r.loop.a)}–${formatTime(r.loop.b)}`), r.fr, r.en))),
+      h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), save),
+    );
+  });
+}

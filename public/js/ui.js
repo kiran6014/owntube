@@ -73,7 +73,7 @@ export function thumbnail(video, { badge = true, tag = 'div', ...props } = {}) {
   const loops = video.loops?.length || 0;
   if (loops) {
     const ok = !!video.loopsVerified;
-    wrap.append(h('span', { class: `loops-badge${ok ? ' verified' : ''}`, title: `${loops} saved loop${loops > 1 ? 's' : ''}${ok ? ', checked by you' : ', not checked yet'}` }, `🔁 ${loops}${ok ? ' ✓' : ''}`));
+    wrap.append(h('span', { class: `loops-badge${ok ? ' verified' : ''}`, title: `${loops} saved loop${loops > 1 ? 's' : ''}${ok ? ', checked by you' : ', not checked yet'}` }, `🔁 ${loops}${ok ? ' ✓' : ''}`, video.textVerified ? h('span', { title: 'Subtitles read: ready to test and read' }, ' 💬') : null));
   }
   return wrap;
 }

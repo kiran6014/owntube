@@ -41,6 +41,11 @@
         <span class="visually-hidden">Search your library</span>
         <input id="search" type="search" placeholder="Search titles, notes, languages…" autocomplete="off" />
       </label>
+      <label class="dim-control top-dim" title="Text brightness (all text in Owntube)">
+        <span aria-hidden="true">☀</span>
+        <input id="top-dim" class="dim-slider" type="range" min="40" max="100" step="5" value="100" aria-label="Text brightness" />
+        <output id="top-dim-out" class="muted">100%</output>
+      </label>
       <button id="add-video-btn" class="btn primary" type="button">
         <span aria-hidden="true">＋</span><span class="label">Add video</span>
       </button>
@@ -70,6 +75,9 @@
         </a>
         <a class="nav-item" data-nav="practice" data-page="practice" href="#/practice">
           <span aria-hidden="true">🎯</span> Practice
+        </a>
+        <a class="nav-item" data-nav="subtitles" href="#/subtitles" hidden>
+          <span aria-hidden="true">💬</span> Subtitles
         </a>
         <a class="nav-item" data-nav="test" href="#/test" hidden>
           <span aria-hidden="true">🧪</span> Test

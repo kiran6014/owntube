@@ -74,27 +74,29 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
 
 
-  await page.goto(`${base}/#/test/${video.id}`);
-  await page.click('button:has-text("Read subtitles")');
-  await page.click('.ocr-screen button:has-text("Start")');
+  const api = async (method, url, body) => (await fetch(`${base}${url}`, { method, headers: J, body: body && JSON.stringify(body) })).json();
+  await page.goto(`${base}/#/subtitles`);
+  await page.waitForSelector('.empty');
+  await api('PATCH', `/api/videos/${video.id}`, { loopsVerified: true });
+  await page.reload();
+  await page.click('button:has-text("Read 1 video")');
   await page.waitForTimeout(6000);
   if (shots) await page.screenshot({ path: path.join(shots, 'ocr-reading.png') });
-  await page.waitForSelector('.ocr-results li', { timeout: 90000 }).catch(async (e) => { throw new Error(await page.textContent('.ocr-screen')); });
-  if (shots) await page.screenshot({ path: path.join(shots, 'ocr-review.png') });
-  const read = await page.$$eval('.ocr-results textarea', (list) => list.map((x) => x.value));
-  console.log(read.join(' | '));
-  assert.equal(read.length, 8);
-  assert.equal(read[3], 'I really love music.');
-  assert.match(read[0], /^Je m.appelle Camille\.$/);
-  assert.equal(read[1], 'My name is Camille.');
-  assert.match(read[2], /^J.aime vraiment la musique\.$/);
-  assert.equal(read[5], 'The weather is lovely at the sea.');
-  await page.click('.ocr-screen button:has-text("Save")');
-  await page.waitForSelector('.ocr-screen', { state: 'detached' });
-  const lib = await (await fetch(`${base}/api/library`, { headers: J })).json();
-  const loops = lib.videos.find((v) => v.id === video.id).loops;
-  assert.equal(loops[0].en, 'My name is Camille.');
-  assert.match(await page.textContent('.test-setup'), /2 of 4 loops/);
+  await page.waitForSelector('.ocr-screen button:has-text("Done")', { timeout: 90000 }).catch(async () => { throw new Error(await page.textContent('.ocr-screen')); });
+  const log = await page.textContent('.ocr-log');
+  console.log(log);
+  assert.match(log, /4 of 4 loops saved/);
+  await page.click('.ocr-screen button:has-text("Done")');
+  const v = (await api('GET', '/api/library')).videos.find((x) => x.id === video.id);
+  assert.ok(v.textVerified, 'marked as read');
+  console.log(v.loops.map((l) => `${l.fr} / ${l.en}`).join(' | '));
+  assert.match(v.loops[0].fr, /^Je m.appelle Camille\.$/);
+  assert.equal(v.loops[1].en, 'I really love music.');
+  assert.equal(v.loops[2].en, 'The weather is lovely at the sea.');
+  await page.waitForSelector('.subs-row:has-text("subtitles read")');
+  if (shots) await page.screenshot({ path: path.join(shots, 'subtitles-page.png') });
+  await page.goto(`${base}/#/library`);
+  await page.waitForSelector('.loops-badge:has-text("💬")');
 
   assert.deepEqual(errors, []);
   await browser.close();

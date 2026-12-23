@@ -2,13 +2,13 @@
 // loop with the picture covered (the subtitles on it would give the answer
 // away); you write what you hear and it is graded like the Reading dictation.
 import { api } from './api.js';
-import { h, toast, openModal, prefs, formatTime } from './ui.js';
+import { h, toast, prefs, formatTime } from './ui.js';
 import { gradeDictation } from './grade.js';
 import { createPlayer } from './player.js';
-import { state, videoById, isAdmin, refresh } from './state.js';
-import { TEST_MODES, answerOf, testable, loopSeconds, pickLoops } from './test-core.js';
+import { state, videoById, isAdmin } from './state.js';
+import { TEST_MODES, answerOf, loopSeconds, pickLoops, subtitled } from './test-core.js';
+import { playSegment } from './segments.js';
 import { opView } from './reading.js';
-import { readSubtitles, canReadScreen } from './ocr.js';
 
 const ACCENTS = ['é', 'è', 'ê', 'ë', 'à', 'â', 'ç', 'î', 'ï', 'ô', 'û', 'ù', 'ü', 'œ', '«', '»'];
 const RANDOM_VIDEO = 'random';
@@ -24,14 +24,14 @@ export const canTest = () => myTestModes().length > 0;
 export function leaveTest() {
   ticket += 1;
   if (!run) return;
-  clearInterval(run.timer);
+  run.save?.(); // what you already answered counts, also when you stop early
+  run.stop?.();
   run.player?.destroy();
   run = null;
 }
 
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
-const playable = (v) => v.source === 'youtube' || v.source === 'upload';
-const poolOf = (v) => (v.loops || []).filter(testable).map((loop) => ({ videoId: v.id, loop }));
+const poolOf = (v) => subtitled(v).map((loop) => ({ videoId: v.id, loop }));
 
 /** #/test and #/test/<videoId> */
 export async function renderTest(view, route) {
@@ -51,13 +51,14 @@ export async function renderTest(view, route) {
 
 function setup(view, chosenId, results) {
   leaveTest();
-  const videos = state.videos.filter((v) => playable(v) && (v.loops || []).length);
-  const ready = videos.filter((v) => poolOf(v).length);
+  // Only videos whose subtitles were read (💬 Subtitles page).
+  const videos = state.videos.filter((v) => poolOf(v).length);
   const modes = myTestModes();
   const saved = prefs.get('testMode', modes[0]);
   let mode = modes.includes(saved) ? saved : modes[0];
   let source = videos.some((v) => v.id === chosenId) ? chosenId : RANDOM_VIDEO;
   let length = 'third';
+  let which = 'mix';
   let ownCount = prefs.get('testCount', 10);
 
   const last = new Map();
@@ -65,14 +66,15 @@ function setup(view, chosenId, results) {
 
   const header = h('div', { class: 'page-header' }, h('h1', {}, '🧪 Test'), h('p', { class: 'sub' }, 'Listen to a loop with the picture hidden and write what you hear.'));
   if (!videos.length) {
-    put(view, header, h('div', { class: 'empty' }, h('h2', {}, 'No loops to test yet'), h('p', {}, 'Save some loops on a YouTube or uploaded video first.')));
+    put(view, header, h('div', { class: 'empty' }, h('h2', {}, 'No videos to test yet'),
+      h('p', {}, isAdmin() ? 'Only videos whose subtitles were read can be tested.' : 'Ask your parent to prepare a video.'),
+      isAdmin() ? h('a', { class: 'btn primary', href: '#/subtitles' }, '💬 Read subtitles') : null));
     return;
   }
 
-  const poolFor = () => (source === ALL_VIDEOS || source === RANDOM_VIDEO ? ready.flatMap(poolOf) : poolOf(videoById(source)));
+  const poolFor = () => (source === ALL_VIDEOS || source === RANDOM_VIDEO ? videos.flatMap(poolOf) : poolOf(videoById(source)));
   const info = h('p', { class: 'muted', role: 'status' });
   const startBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => start() }, '▶ Start the test');
-  const editBox = h('span', {});
   const countInput = h('input', { type: 'number', min: 1, max: 500, value: ownCount, 'aria-label': 'Number of loops', oninput: (e) => { ownCount = Number(e.target.value) || 1; prefs.set('testCount', ownCount); draw(); } });
   const countField = h('label', { class: 'field narrow' }, h('span', {}, 'Loops'), countInput);
 
@@ -80,50 +82,47 @@ function setup(view, chosenId, results) {
 
   function draw() {
     countField.hidden = length !== 'own';
-    const video = source === ALL_VIDEOS || source === RANDOM_VIDEO ? null : videoById(source);
-    const again = () => setup(view, video.id, results);
-    put(editBox, video && isAdmin()
-      ? [
-          h('button', { class: 'btn', type: 'button', onclick: () => editTexts(video, again) }, '✎ Test texts'),
-          ' ',
-          canReadScreen() ? h('button', { class: 'btn', type: 'button', title: 'French from the top of the picture, English from the bottom', onclick: () => readSubtitles(video, again) }, '📷 Read subtitles') : null,
-        ]
-      : null);
     const pool = poolFor();
-    startBtn.disabled = !pool.length;
-    if (!pool.length) {
-      info.textContent = video ? 'No loop of this video has its French text yet.' + (isAdmin() ? ' Add it with ✎ Test texts.' : ' Ask your parent to add it.') : 'No loop has its French text yet. Pick a video and add it with ✎ Test texts.';
+    const tested = pool.filter((p) => last.has(`${p.videoId}/${p.loop.id}`)).length;
+    const none = which === 'repeat' && !tested;
+    startBtn.disabled = none;
+    if (none) {
+      info.textContent = 'Nothing here has been tested yet. Choose “New and missed first”.';
       return;
     }
     // A random video: the size is worked out once the video is picked.
     if (source === RANDOM_VIDEO) {
-      info.textContent = `One of ${ready.length} video(s) is picked when you start.`;
+      info.textContent = `One of ${videos.length} video(s) is picked when you start.`;
       return;
     }
-    const picked = pickLoops(pool, { length: lengthValue(), mode, last });
+    const picked = pickLoops(pool, { length: lengthValue(), mode, which, last });
     const minutes = Math.max(1, Math.round(picked.reduce((n, p) => n + loopSeconds(p.loop, mode), 0) / 60));
-    const missing = video ? (video.loops || []).length - pool.length : 0;
-    info.textContent = `${picked.length} of ${pool.length} loops · about ${minutes} min${missing ? ` · ${missing} loop(s) have no text yet` : ''}`;
+    info.textContent = `${picked.length} of ${which === 'repeat' ? `${tested} tested` : pool.length} loops · about ${minutes} min · ${tested} of ${pool.length} tested so far`;
   }
 
   const sourceSel = h('select', { 'aria-label': 'What to test', onchange: (e) => { source = e.target.value; draw(); } },
     h('option', { value: RANDOM_VIDEO, selected: source === RANDOM_VIDEO }, '🎲 A random video'),
     h('option', { value: ALL_VIDEOS, selected: source === ALL_VIDEOS }, '🎲 Random loops from all videos'),
-    videos.map((v) => h('option', { value: v.id, selected: source === v.id }, `${v.title} (${poolOf(v).length} of ${v.loops.length} loops)`)));
+    videos.map((v) => h('option', { value: v.id, selected: source === v.id }, `💬 ${v.title} (${poolOf(v).length} loops)`)));
   const modeSel = h('select', { 'aria-label': 'Mode', onchange: (e) => { mode = e.target.value; prefs.set('testMode', mode); draw(); } },
     modes.map((m) => h('option', { value: m, selected: m === mode }, TEST_MODES[m])));
   const lengthSel = h('select', { 'aria-label': 'Length', onchange: (e) => { length = e.target.value; draw(); } },
     [['third', 'A third of the loops'], ['5', 'About 5 minutes'], ['10', 'About 10 minutes'], ['20', 'About 20 minutes'], ['all', 'All loops'], ['own', 'My own number']].map(([v, t]) => h('option', { value: v }, t)));
 
+  const whichSel = h('select', { 'aria-label': 'Which loops', onchange: (e) => { which = e.target.value; draw(); } },
+    h('option', { value: 'mix' }, 'New and missed first'),
+    h('option', { value: 'repeat' }, 'Practise tested loops again (random)'));
+
   function start() {
     let pool = poolFor();
     if (source === RANDOM_VIDEO) {
-      const v = ready[Math.floor(Math.random() * ready.length)];
-      pool = poolOf(v);
+      // When practising again, pick among videos that have tested loops.
+      const from = which === 'repeat' ? videos.filter((v) => poolOf(v).some((p) => last.has(`${p.videoId}/${p.loop.id}`))) : videos;
+      pool = poolOf(from[Math.floor(Math.random() * from.length)]);
     }
-    let items = pickLoops(pool, { length: lengthValue(), mode, last });
+    let items = pickLoops(pool, { length: lengthValue(), mode, which, last });
     // One video: ask in the video's order. Several: keep them mixed.
-    if (source !== ALL_VIDEOS) items = items.sort((x, y) => x.loop.a - y.loop.a);
+    if (source !== ALL_VIDEOS && which !== 'repeat') items = items.sort((x, y) => x.loop.a - y.loop.a);
     if (items.length) play(view, items, mode, () => renderTest(view, { id: chosenId }));
   }
 
@@ -132,10 +131,11 @@ function setup(view, chosenId, results) {
     h('section', { class: 'panel test-setup' },
       h('label', { class: 'field grow' }, h('span', {}, 'What to test'), sourceSel),
       h('label', { class: 'field' }, h('span', {}, 'Mode'), modeSel),
+      h('label', { class: 'field' }, h('span', {}, 'Which loops'), whichSel),
       h('label', { class: 'field' }, h('span', {}, 'Length'), lengthSel),
       countField,
       info,
-      h('div', { class: 'controls' }, startBtn, editBox),
+      h('div', { class: 'controls' }, startBtn),
     ),
     recent.length ? h('section', { class: 'panel' }, h('h2', {}, 'Recent tests'), h('ul', { class: 'score-list' }, recent.map((r) => h('li', {}, `${r.title || 'Test'}: ${r.score}%`, h('span', { class: 'muted' }, ` · ${r.items.length} loop(s) · ${new Date(r.date).toLocaleDateString()}`))))) : null,
   );
@@ -148,7 +148,7 @@ function play(view, items, mode, back) {
   leaveTest();
   const done = [];
   let index = 0;
-  run = { player: null, timer: null, videoId: null, ready: false, pending: null };
+  run = { player: null, stop: null, save: null, videoId: null, ready: false, pending: null };
   const mine = run;
 
   const stage = h('div', { class: 'test-player' });
@@ -182,21 +182,8 @@ function play(view, items, mode, back) {
   }
 
   function start() {
-    const { loop, rate } = mine.pending;
-    const p = mine.player;
-    let inside = false; // the time has reached the loop (a seek takes a moment)
-    clearInterval(mine.timer);
-    p.setRate(rate);
-    p.seek(loop.a);
-    p.play();
-    mine.timer = setInterval(() => {
-      const t = p.getTime();
-      if (t >= loop.a - 1 && t < loop.b) inside = true;
-      else if (inside && t >= loop.b) {
-        p.pause();
-        clearInterval(mine.timer);
-      }
-    }, 100);
+    mine.stop?.();
+    mine.stop = playSegment(mine.player, mine.pending.loop, mine.pending.rate);
   }
 
   function ask() {
@@ -273,76 +260,49 @@ function play(view, items, mode, back) {
     fr.focus();
   }
 
+  function summary() {
+    const answered = done.filter(Boolean);
+    const total = answered.reduce((n, d) => n + d.total, 0);
+    const score = total ? Math.round(answered.reduce((n, d) => n + d.score * d.total, 0) / total) : 0;
+    const ids = new Set(answered.map((d) => d.videoId));
+    const title = ids.size === 1 ? videoById(answered[0].videoId)?.title || 'Test' : 'Random loops';
+    return { answered, total, score, title };
+  }
+
+  let saved = false;
+  mine.save = async () => {
+    const { answered, total, score, title } = summary();
+    if (saved || !answered.length) return;
+    saved = true;
+    try {
+      await api.saveTestResult({ title, mode, score, total, correct: answered.reduce((n, d) => n + d.correct, 0), items: answered.map((d) => ({ videoId: d.videoId, loopId: d.loop.id, score: d.score })) });
+    } catch (err) {
+      toast(`The score was not saved: ${err.message}`, 'error');
+    }
+  };
+
   async function finish() {
-    clearInterval(mine.timer);
+    mine.stop?.();
     mine.player?.destroy();
     mine.player = null;
-    const total = done.reduce((n, d) => n + d.total, 0);
-    const score = total ? Math.round(done.reduce((n, d) => n + d.score * d.total, 0) / total) : 0;
-    const ids = new Set(done.map((d) => d.videoId));
-    const title = ids.size === 1 ? videoById(done[0].videoId)?.title || 'Test' : 'Random loops';
+    const { score, title } = summary();
     const missed = done.filter((d) => d.score < 80);
+    const saving = mine.save(); // before “New test”, which reads the scores again
     put(view,
       h('div', { class: 'page-header' }, h('h1', {}, `Score: ${score}%`), h('p', { class: 'sub' }, `${title} · ${done.length - missed.length} of ${done.length} loops at 80% or better`)),
       h('section', { class: 'panel' },
         missed.length ? [h('h2', {}, 'To practise again'), h('ul', { class: 'score-list' }, missed.map((d) => h('li', {}, `${d.score}% · ${answerOf(d.loop).fr}`, h('span', { class: 'muted' }, ` · ${formatTime(d.loop.a)}`))))] : h('p', {}, 'Nothing to repeat. Bravo !'),
         h('div', { class: 'controls' },
           missed.length ? h('button', { class: 'btn primary', type: 'button', onclick: () => play(view, missed.map(({ videoId, loop }) => ({ videoId, loop })), mode, back) }, '↻ Try the missed ones') : null,
-          h('button', { class: 'btn', type: 'button', onclick: () => back() }, 'New test'),
+          h('button', { class: 'btn', type: 'button', onclick: async () => { await saving; back(); } }, 'New test'),
         ),
       ),
     );
-    try {
-      await api.saveTestResult({ title, mode, score, total, correct: done.reduce((n, d) => n + d.correct, 0), items: done.map((d) => ({ videoId: d.videoId, loopId: d.loop.id, score: d.score })) });
-    } catch (err) {
-      toast(`The score was not saved: ${err.message}`, 'error');
-    }
   }
 
   put(view,
-    h('div', { class: 'page-header' }, h('button', { class: 'btn small', type: 'button', onclick: () => back() }, '← Stop the test'), heading),
+    h('div', { class: 'page-header' }, h('button', { class: 'btn small', type: 'button', onclick: async () => { await mine.save(); back(); } }, '← Stop the test'), heading),
     h('section', { class: 'panel test-run' }, frame, hint, form),
   );
   ask();
-}
-
-// ---------- the answer texts (parent only) ----------
-
-/** Type or correct the French and English of each loop of a video. */
-function editTexts(video, onDone) {
-  return openModal((close) => {
-    const rows = (video.loops || []).map((loop) => {
-      const answer = answerOf(loop);
-      const fr = h('textarea', { rows: 2, lang: 'fr', 'aria-label': `French at ${formatTime(loop.a)}` });
-      const en = h('textarea', { rows: 2, lang: 'en', 'aria-label': `English at ${formatTime(loop.a)}` });
-      // A cut-off name is shown as a start, to be completed.
-      fr.value = answer.fr || (answer.en ? '' : String(loop.label || '').split(' — ')[0]);
-      en.value = answer.en;
-      return { loop, fr, en, was: { fr: answer.fr, en: answer.en } };
-    });
-    const save = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
-      save.disabled = true;
-      try {
-        for (const r of rows) {
-          const fr = r.fr.value.trim();
-          const en = r.en.value.trim();
-          if (fr === r.was.fr && en === r.was.en) continue;
-          if (fr === (r.loop.fr || '') && en === (r.loop.en || '')) continue;
-          await api.updateLoop(video.id, r.loop.id, { fr, en });
-        }
-        await refresh();
-        close();
-        onDone();
-      } catch (err) {
-        save.disabled = false;
-        toast(err.message, 'error');
-      }
-    } }, 'Save');
-    return h('div', { class: 'dialog-body test-texts' },
-      h('header', { class: 'dialog-header' }, h('h2', {}, 'Test texts')),
-      h('p', { class: 'muted small' }, 'These are the right answers. Check them: a mistake here would teach the wrong spelling.'),
-      h('ol', {}, rows.map((r) => h('li', {}, h('span', { class: 'muted' }, `${formatTime(r.loop.a)}–${formatTime(r.loop.b)}`), r.loop.label ? h('span', { class: 'muted small' }, ` ${r.loop.label}`) : null, r.fr, r.en))),
-      h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), save),
-    );
-  });
 }

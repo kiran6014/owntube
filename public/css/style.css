@@ -972,7 +972,29 @@ body.loop-helper { padding: 16px; max-width: 760px; margin: 0 auto; }
 /* Exactly 16:9 and wholly on screen, so the strips are where they are expected. */
 .ocr-frame { position: relative; width: min(100%, 900px, 100vh); aspect-ratio: 16 / 9; margin-top: 0.75rem; background: #000; }
 .ocr-frame[hidden] { display: none; }
-.ocr-results li { margin-bottom: 1rem; }
-.ocr-results img { display: block; max-width: 100%; max-height: 60px; margin-top: 0.4rem; background: #000; }
-.ocr-results textarea { width: 100%; }
-.ocr-results textarea.unsure { border-color: #d9a520; box-shadow: 0 0 0 1px #d9a520; }
+
+
+
+
+
+/* ---------- 💬 Subtitles page, video lines in Reading, brightness in the top bar ---------- */
+.subs-list { list-style: none; padding: 0; }
+.subs-row { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+.subs-row label { display: flex; gap: 0.5rem; align-items: center; flex: 1 1 16rem; min-width: 0; }
+.subs-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ocr-log li { margin-bottom: 0.3rem; }
+.text-mark { white-space: nowrap; align-self: center; }
+.video-reading { max-width: 900px; }
+.video-reading-top .test-frame { max-height: 34vh; }
+.video-lines { padding: 0; list-style: none; }
+.video-lines li { display: flex; gap: 0.75rem; padding: 0.5rem; border-radius: 8px; scroll-margin: 40vh; }
+.video-lines li.speaking { background: rgb(128 128 128 / 0.18); }
+.video-lines .btn { align-self: flex-start; }
+.line-fr { font-size: 1.2rem; }
+.line-fr .w { cursor: pointer; }
+.video-lines.no-english .line-en { display: none; }
+.top-dim { flex: none; }
+.top-dim output { min-width: 3em; }
+[data-layout='mobile'] .top-dim { gap: 2px; }
+[data-layout='mobile'] .top-dim .dim-slider { width: 56px; }
+[data-layout='mobile'] .top-dim output { display: none; }

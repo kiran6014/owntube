@@ -62,6 +62,7 @@ export const api = {
   deleteAutoLoops: (id) => request('DELETE', `/api/videos/${id}/loops?auto=1`),
   importData: (data, mode) => request('POST', `/api/import?mode=${mode}`, data),
   updateVideo: (id, body) => request('PATCH', `/api/videos/${id}`, body),
+  setTextVerified: (id, on) => request('PATCH', `/api/videos/${id}`, { textVerified: on }),
   setLoopsVerified: (id, on) => request('PATCH', `/api/videos/${id}`, { loopsVerified: on }),
   deleteVideo: (id) => request('DELETE', `/api/videos/${id}`),
   addNote: (id, body) => request('POST', `/api/videos/${id}/notes`, body),
