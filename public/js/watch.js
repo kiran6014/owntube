@@ -664,6 +664,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const ytSound = h('span', { class: 'yt-sound' }, ytMute, ytVol);
   const ytBar = h('div', { class: 'yt-bar', hidden: !ownControls() }, ytPlay, ytTime, ytSeek, ytSound, ytFull);
   function updateYtBar() {
+    if (player?.controllable && !loop.waiting) player.checkRate?.(); // with either control bar
     ytBar.hidden = !ownControls() || errorShown;
     if (ytBar.hidden || !player?.controllable) return;
     if (!loop.waiting) player.checkSound?.(); // sound back if anything left it muted
@@ -1779,7 +1780,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       sound: ownControls() ? { ...sound } : null,
       onReady: () => {
         if (destroyed) return;
-        if (rate !== 1) player.setRate(rate);
+        player.setRate(rate); // also 1×: YouTube may remember another speed
         renderNotes();
       },
       onEnded: () => {
@@ -1802,7 +1803,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       el.addEventListener('enterpictureinpicture', onEnter);
       el.addEventListener('leavepictureinpicture', onLeave);
     }
-    if (rate !== 1) player.setRate(rate);
+    player.setRate(rate); // also 1×: YouTube may remember another speed
     // Watch time, completion and the heatmap (not for Drive: its player can't be read).
     if (player.controllable) {
       tracking = trackWatching(player, video);

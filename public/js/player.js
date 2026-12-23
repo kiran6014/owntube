@@ -69,8 +69,12 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
   let player = null;
   let ready = false;
   let destroyed = false;
-  let pendingRate = null;
-  let held = null; // { rate } while hold() is on
+  // The speed you chose. Kept here, never read back from YouTube: it reports the
+  // speed late, so a loop gap could read its own 0.25× and keep it, and YouTube
+  // may remember that slow speed for the next video.
+  let wantRate = 1;
+  let rateFixedAt = 0;
+  let held = false; // while hold() is on
   // Subtitles as you chose them on Owntube's CC button. YouTube loads its
   // captions again by itself after a seek (cc_load_policy, or your YouTube
   // caption setting), so a loop jumping back to A brought them back while the
@@ -118,7 +122,7 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
         events: {
           onReady: () => {
             ready = true;
-            if (pendingRate) player.setPlaybackRate(pendingRate);
+            player.setPlaybackRate(wantRate);
             applySound();
             if (!subtitles) unloadCaptions();
             onReady?.();
@@ -126,6 +130,10 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
           onStateChange: (e) => {
             if (e.data === YT.PlayerState.ENDED) onEnded?.();
             if (!wantSubs && (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING)) unloadCaptions();
+          },
+          // A speed picked in YouTube's own menu is your choice too.
+          onPlaybackRateChange: (e) => {
+            if (!ownControls && ready && !held && e.data > 0.25) wantRate = e.data;
           },
           onApiChange: () => {
             if (ready && !wantSubs) unloadCaptions();
@@ -175,19 +183,31 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
       if (!ready) return;
       try {
         if (on && !held) {
-          held = { rate: pendingRate || player.getPlaybackRate() };
+          held = true;
           player.mute();
           player.setPlaybackRate(0.25);
         } else if (!on && held) {
-          player.setPlaybackRate(held.rate);
-          held = null;
+          held = false;
+          player.setPlaybackRate(wantRate);
         }
       } catch {
-        held = null;
+        held = false;
       }
       if (!on) applySound(); // always, even if nothing was held: sound back as you chose it
     },
-    isHeld: () => Boolean(held),
+    isHeld: () => held,
+    /** Speeds the player up again if it is slower than you chose (not during a loop gap). */
+    checkRate() {
+      if (!ready || held || Date.now() - rateFixedAt < 2000) return;
+      try {
+        if (player.getPlaybackRate() < wantRate - 0.01) {
+          rateFixedAt = Date.now();
+          player.setPlaybackRate(wantRate);
+        }
+      } catch {
+        /* ignore */
+      }
+    },
     /** Your mute choice (not the quiet of a loop gap). */
     isMuted: () => want.muted,
     setMuted(m) {
@@ -215,11 +235,10 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
       else player.playVideo();
     },
     setRate(r) {
-      pendingRate = r;
-      if (held) held.rate = r; // takes effect when the loop gap ends
-      else if (ready) player.setPlaybackRate(r);
+      wantRate = r;
+      if (ready && !held) player.setPlaybackRate(r); // during a loop gap: when it ends
     },
-    getRate: () => (ready ? player.getPlaybackRate() : pendingRate || 1),
+    getRate: () => (ready ? player.getPlaybackRate() : wantRate),
     rates: () => (ready ? player.getAvailablePlaybackRates() : [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]),
     // YouTube has no official caption toggle for embeds. loadModule/unloadModule
     // work in practice; the player's own CC button always works too.
