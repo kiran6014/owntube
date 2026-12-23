@@ -1,6 +1,7 @@
 // The watch page: player, next/previous, study tools (speed, A-B loop, notes,
 // subtitles) and the play queue.
 import { api, uploadForm } from './api.js';
+import { canTest } from './test.js';
 import { state, videoById, playlistById, refresh } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
@@ -664,6 +665,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const ytSound = h('span', { class: 'yt-sound' }, ytMute, ytVol);
   const ytBar = h('div', { class: 'yt-bar', hidden: !ownControls() }, ytPlay, ytTime, ytSeek, ytSound, ytFull);
   function updateYtBar() {
+    if (player?.controllable && !loop.waiting) player.checkRate?.(); // with either control bar
     ytBar.hidden = !ownControls() || errorShown;
     if (ytBar.hidden || !player?.controllable) return;
     if (!loop.waiting) player.checkSound?.(); // sound back if anything left it muted
@@ -1759,6 +1761,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   cleanups.push(onLook(updateFocusUi));
   updateFocusUi();
+  const testBtn = (video.source === 'youtube' || video.source === 'upload') && canTest()
+    ? h('a', { class: 'btn', href: `#/test/${video.id}`, title: 'Dictation on this video’s loops' }, '🧪 Test me')
+    : null;
+  if (testBtn) controls.querySelector('.spacer').before(testBtn);
   controls.querySelector('.spacer').before(toolsBtn, focusBtn, h('label', { class: 'dim-control' }, h('span', { 'aria-hidden': 'true' }, '☀'), dimSlider, dimOut));
 
   const root = h(
@@ -1779,7 +1785,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       sound: ownControls() ? { ...sound } : null,
       onReady: () => {
         if (destroyed) return;
-        if (rate !== 1) player.setRate(rate);
+        player.setRate(rate); // also 1×: YouTube may remember another speed
         renderNotes();
       },
       onEnded: () => {
@@ -1802,7 +1808,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       el.addEventListener('enterpictureinpicture', onEnter);
       el.addEventListener('leavepictureinpicture', onLeave);
     }
-    if (rate !== 1) player.setRate(rate);
+    player.setRate(rate); // also 1×: YouTube may remember another speed
     // Watch time, completion and the heatmap (not for Drive: its player can't be read).
     if (player.controllable) {
       tracking = trackWatching(player, video);

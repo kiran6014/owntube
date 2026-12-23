@@ -556,6 +556,18 @@ The dictation uses your browser's built-in French voice, so nothing needs instal
 
 A better voice engine (for example Piper or Kokoro running on your computer) can be added later without changing the pages: `public/js/speech.js` has a `registerProvider()` hook and describes what a voice provider needs.
 
+## Loop dictation (🧪 Test)
+
+Dictation on your saved loops, in the video's own voice. Open **🧪 Test** in the menu, or press **🧪 Test me** on a YouTube or uploaded video.
+
+- **What to test:** one video, a random video, or random loops from all videos.
+- **Mode:** write the French (the English is shown after checking), or write the French and the English.
+- **Length:** a third of the loops (the default), about 5, 10 or 20 minutes, all, or your own number. Loops that are new or that you missed (under 80%) are asked first.
+- The picture is **hidden** while you write, because it shows the subtitles. It appears after you press **Enter**, with your mistakes. YouTube's terms don't allow covering its player; this is your private app, so the choice is yours.
+- **Right answers:** each loop needs its French text. New auto loops from captions save it. A loop whose name is a whole caption line uses the name. For the others, press **✎ Test texts** (parent) and type or correct them. Auto captions have mistakes, so check them.
+- **Children:** the Test page is off until you tick a mode for the child under **Family › Testing**. A child is tested on the loops in their own library (use **View as** to add loops and texts for them).
+- Scores are listed on the Test page and on the parent's **Dashboard**.
+
 ## Layout: desktop, iPad and mobile
 
 Owntube picks a layout from your screen:

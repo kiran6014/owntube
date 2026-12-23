@@ -2,6 +2,7 @@
 // each child sees and which of their playlists the brothers and sisters may see.
 // The feed of what the children added is on the Dashboard (dashboard.js).
 import { api } from './api.js';
+import { TEST_MODES } from './test-core.js';
 import { refresh } from './state.js';
 import { h, toast, formDialog, confirmDialog, openModal, prefs } from './ui.js';
 import { funMinutes } from './fun.js';
@@ -186,6 +187,21 @@ function childPanel(u, pageNames, rerender, assignments, fun, ext) {
     ], assignments.length > 0),
     funPanel(u, fun, rerender, funOn),
     extPanel(u, ext, rerender),
+    section(u, 'testing', 'Testing (loop dictation)', u.testModes.length ? `${u.testModes.length} mode${u.testModes.length > 1 ? 's' : ''}` : 'off', [
+      h('p', { class: 'hint' }, 'Tick the modes this child may use. With none ticked, the Test page is hidden.'),
+      h('div', { class: 'page-toggles' }, Object.entries(TEST_MODES).map(([key, label]) =>
+        h('label', {},
+          h('input', {
+            type: 'checkbox',
+            checked: u.testModes.includes(key),
+            onchange: (e) => {
+              const testModes = e.target.checked ? [...u.testModes, key] : u.testModes.filter((m) => m !== key);
+              save({ testModes }, `“${label}” is now ${e.target.checked ? 'on' : 'off'} for ${u.name}.`);
+            },
+          }),
+          label,
+        ))),
+    ], false),
     section(u, 'pages', 'Pages this child sees', `${u.pages.length} of ${Object.keys(pageNames).length}`, [h('div', { class: 'page-toggles' }, pageBoxes)], false),
     section(
       u,

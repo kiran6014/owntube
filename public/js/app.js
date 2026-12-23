@@ -1,5 +1,6 @@
 // Owntube front end: routing, sidebar, library grid, playlist editor and settings.
 import { layoutSwitch } from './layout.js';
+import { renderTest, leaveTest, canTest } from './test.js';
 import { api, setViewingAs } from './api.js';
 import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, isAdmin, isChild, viewingChild, canSee } from './state.js';
 import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
@@ -42,6 +43,7 @@ function parseRoute() {
   if (parts[0] === 'dashboard') return { name: 'dashboard' };
   if (parts[0] === 'telegram') return { name: 'telegram' };
   if (parts[0] === 'practice') return { name: 'practice' };
+  if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
@@ -67,6 +69,7 @@ function openWatch(videoId, listId, { background = false } = {}) {
 }
 
 let readingShown = null; // the reading page on screen, so a library refresh doesn't wipe what you typed
+let testShown = null;
 function render({ keepScroll = false } = {}) {
   const route = parseRoute();
   if (route.name === 'reading' && keepScroll && readingShown === location.hash) {
@@ -76,6 +79,15 @@ function render({ keepScroll = false } = {}) {
   if (route.name !== 'reading' && readingShown) {
     leaveReading();
     readingShown = null;
+  }
+  // A library refresh must not restart a test you are in the middle of.
+  if (route.name === 'test' && keepScroll && testShown === location.hash) {
+    renderSidebar(route);
+    return;
+  }
+  if (route.name !== 'test' && testShown) {
+    leaveTest();
+    testShown = null;
   }
   const scroll = window.scrollY;
   // The side panes hide only on the Watch page (style.css: html[data-route]).
@@ -105,7 +117,8 @@ function render({ keepScroll = false } = {}) {
   // Another page: a playing video moves to the mini player (and to the browser's
   // picture-in-picture window where it can), unless you turned that off.
   if (watching && !watching.isBackground()) {
-    if (watching.keepsPlaying()) watching.background();
+    // Not on the Test page: its sound would mix with the loop being asked.
+    if (watching.keepsPlaying() && route.name !== 'test') watching.background();
     else closeWatch();
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
@@ -116,6 +129,13 @@ function render({ keepScroll = false } = {}) {
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
   else if (route.name === 'practice') renderPractice(view);
+  else if (route.name === 'test') {
+    if (!canTest()) renderOff('Testing is turned off for your account.');
+    else if (state.loaded) {
+      testShown = location.hash;
+      renderTest(view, route);
+    }
+  }
   else if (route.name === 'playlist') renderPlaylist(route.id);
   else if (route.name === 'settings') renderSettings();
   else if (route.name === 'reading') {
@@ -183,6 +203,9 @@ function renderSidebar(route) {
   document.querySelector('[data-nav="settings"]').classList.toggle('active', route.name === 'settings');
   document.querySelector('[data-nav="reading"]').classList.toggle('active', route.name === 'reading');
   document.querySelector('[data-nav="practice"]').classList.toggle('active', route.name === 'practice');
+  const testLink = document.querySelector('[data-nav="test"]');
+  testLink.hidden = !canTest();
+  testLink.classList.toggle('active', route.name === 'test');
   const homeLink = document.querySelector('[data-nav="home"]');
   homeLink.hidden = !(isChild() || viewingChild());
   homeLink.classList.toggle('active', route.name === 'home');

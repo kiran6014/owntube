@@ -39,7 +39,7 @@ import { Tracker, TrackingError, SCHEDULES, MIN_MINUTES_PER_DAY, MAX_MINUTES_PER
 import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, siteStatus, sessionForExtension, noteTabsClosed, upgradeSite, MAX_SITES } from './lib/practice.js';
 import { FunTime, FunError, settle, settleStudy, studyToday, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK, DEFAULT_STUDY_MINUTES, DEFAULT_STUDY_EVERY, STUDY_DAYS } from './lib/fun.js';
 import { ExtensionLinks, ExtensionError, readReport, addSiteTime, addVisits, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
-import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed } from './lib/auth.js';
+import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed, testAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -361,6 +361,7 @@ export async function createApp(options = {}) {
   app.use(['/api/export', '/api/import', '/api/admin'], adminOnly);
   app.use(['/api/reading', '/api/texts', '/api/results', '/api/dictionary'], pageAllowed('reading'));
   app.use('/api/practice', pageAllowed('practice'));
+  app.use('/api/test-results', testAllowed);
 
   // A child working with a video from a playlist someone shared with them
   // (notes, loops, renaming) gets their own copy of that video first, so their
@@ -839,7 +840,13 @@ export async function createApp(options = {}) {
     if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b <= a) throw new HttpError(400, 'A loop needs a start (A) before its end (B).');
     if (b - a < 0.3) throw new HttpError(400, 'The loop is too short. Make it at least 0.3 seconds long.');
     const label = body.label === undefined ? current.label || '' : typeof body.label === 'string' ? body.label.trim().slice(0, 80) : '';
-    return { a: Math.round(a * 100) / 100, b: Math.round(b * 100) / 100, label };
+    // fr / en: the right answers for the loop dictation (🧪 Test).
+    const texts = {};
+    for (const k of ['fr', 'en']) {
+      const v = typeof body[k] === 'string' ? body[k].trim().slice(0, 500) : current[k];
+      if (v !== undefined) texts[k] = v;
+    }
+    return { a: Math.round(a * 100) / 100, b: Math.round(b * 100) / 100, label, ...texts };
   };
 
   /** Two tap-made "Sentence N" names keep the first; other names are joined. */
@@ -953,6 +960,11 @@ export async function createApp(options = {}) {
         first.a = Math.min(first.a, second.a);
         first.b = Math.max(first.b, second.b);
         first.label = mergedLabel(first.label, second.label);
+        for (const k of ['fr', 'en']) {
+          if (first[k] === undefined && second[k] === undefined) continue;
+          // Only when both are known: half a text would be a wrong answer.
+          first[k] = first[k] && second[k] ? `${first[k]} ${second[k]}`.slice(0, 500) : '';
+        }
         if (!second.auto) delete first.auto;
         v.loops.splice(j, 1);
         return { loop: first, loops: v.loops };
@@ -1065,6 +1077,7 @@ export async function createApp(options = {}) {
         name: u.name,
         email: u.email,
         pages: u.pages,
+        testModes: u.testModes || [],
         disabled: Boolean(u.disabled),
         ...lib(family.libraries.get(u.id)?.data || { videos: [], playlists: [], texts: [], results: [] }),
         // What the parent assigned, and what the child watched.
@@ -1153,7 +1166,7 @@ export async function createApp(options = {}) {
         let u = accounts.byEmail(c.email);
         if (u?.role === 'admin') continue;
         if (!u) {
-          u = await accounts.createChild({ name: c.name, email: c.email, password: crypto.randomBytes(24).toString('base64url'), pages: c.pages });
+          u = await accounts.createChild({ name: c.name, email: c.email, password: crypto.randomBytes(24).toString('base64url'), pages: c.pages, testModes: c.testModes });
           await accounts.updateUser(u.id, { disabled: true });
           children.created += 1;
         } else children.matched += 1;
@@ -1368,6 +1381,11 @@ export async function createApp(options = {}) {
           recent: notifications.filter((n) => n.userId === u.id && !n.cleared).slice(0, 8),
           practice: practiceSummary(activity, { day, days, week }),
           fun: u.role === 'child' ? await funStatus(u.id, day) : null,
+          tests: (lib?.data.results || [])
+            .filter((r) => r.kind === 'loops' && r.date >= new Date(Date.now() - span * 864e5).toISOString())
+            .slice(-10)
+            .reverse()
+            .map((r) => ({ date: r.date, title: r.title, mode: r.mode, score: r.score, loops: r.items.length })),
           sites: u.role === 'child' ? { ...sitesSummary(activity, { day, days, week, since: new Date(Date.now() - (span + 1) * 864e5).toISOString() }), extension: extension.status(u.id, { lastSeenAt: lastSeen.get(u.id) || null }) } : null,
         });
       }
@@ -1929,7 +1947,7 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const b = req.body || {};
       const changes = {};
-      for (const k of ['name', 'email', 'pages', 'disabled', 'password']) if (b[k] !== undefined) changes[k] = b[k];
+      for (const k of ['name', 'email', 'pages', 'testModes', 'disabled', 'password']) if (b[k] !== undefined) changes[k] = b[k];
       const u = await accounts.updateUser(req.params.id, changes);
       res.json({ user: summaryOf(u) });
     }),
@@ -2125,6 +2143,24 @@ export async function createApp(options = {}) {
         return clean;
       });
       res.status(201).json({ result });
+    }),
+  );
+
+  // ---------- loop dictation (🧪 Test) ----------
+  app.get('/api/test-results', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ results: (req.store.data.results || []).filter((r) => r.kind === 'loops').slice(-200) });
+  });
+  app.post(
+    '/api/test-results',
+    wrap(async (req, res) => {
+      const clean = cleanResult({ ...req.body, kind: 'loops', id: undefined, date: undefined });
+      if (!clean || !clean.items.length) throw new HttpError(400, 'That result could not be saved.');
+      await req.store.update((data) => {
+        data.results ||= [];
+        data.results.push(clean);
+        if (data.results.length > 50000) data.results.splice(0, data.results.length - 50000);
+      });
+      res.status(201).json({ result: clean });
     }),
   );
 
