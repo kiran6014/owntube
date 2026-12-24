@@ -4,8 +4,7 @@
 import { api } from './api.js';
 import { h, toast, openModal, formatTime } from './ui.js';
 import { state, refresh } from './state.js';
-import { answerOf } from './test-core.js';
-import { startCapture, canReadScreen } from './ocr.js';
+import { startCapture, canReadScreen, readAt } from './ocr.js';
 import { createPlayer } from './player.js';
 import { playSegment } from './segments.js';
 
@@ -16,7 +15,7 @@ const candidate = (v) => (v.source === 'youtube' || v.source === 'upload') && v.
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
 
 export function renderSubtitles(view) {
-  const videos = state.videos.filter((v) => candidate(v) || v.textVerified);
+  const videos = state.videos.filter((v) => candidate(v) || v.textVerified || (v.testEligible && v.loops?.length));
   const chosen = new Set(videos.filter((v) => !v.textVerified && candidate(v)).map((v) => v.id));
   const startBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => start() });
   const count = () => {
@@ -41,10 +40,10 @@ export function renderSubtitles(view) {
       h('label', {},
         h('input', { type: 'checkbox', checked: chosen.has(v.id), disabled: !candidate(v), onchange: (e) => { if (e.target.checked) chosen.add(v.id); else chosen.delete(v.id); count(); } }),
         h('span', { class: 'subs-title' }, v.title)),
-      h('span', { class: 'muted small' }, v.textVerified ? `💬 subtitles read ${new Date(v.textVerified).toLocaleDateString()} · ${saved} of ${v.loops.length} loops have text` : `${v.loops.length} loops · not read yet`),
+      h('span', { class: 'muted small' }, v.textVerified ? `💬 subtitles read ${new Date(v.textVerified).toLocaleDateString()} · ${saved} of ${v.loops.length} loops have text` : `${v.loops.length} loops · ${candidate(v) ? 'not read yet' : 'check the loops (✓) to read them, or type the texts'}`),
       h('span', { class: 'controls' },
         missing ? h('button', { class: 'btn small', type: 'button', title: 'Add the lines that could not be read', onclick: () => editTexts(v, () => renderSubtitles(view), missingOf(v)) }, `✎ ${missing} missing`) : null,
-        saved ? h('button', { class: 'btn small', type: 'button', onclick: () => editTexts(v, () => renderSubtitles(view)) }, '✎ Texts') : null,
+        saved || v.testEligible ? h('button', { class: 'btn small', type: 'button', onclick: () => editTexts(v, () => renderSubtitles(view)) }, '✎ Texts') : null,
         v.textVerified ? h('button', { class: 'btn small', type: 'button', title: 'Leave this video out of Test and Reading', onclick: () => mark(v, false) }, 'Remove 💬') : saved ? h('button', { class: 'btn small', type: 'button', title: 'The saved texts are right: use them', onclick: () => mark(v, true) }, 'Mark 💬') : null),
     );
   };
@@ -127,7 +126,7 @@ export function renderSubtitles(view) {
     !canReadScreen() ? h('p', { class: 'warn-box' }, 'Reading the picture needs Chrome or Edge on a computer.') : null,
     videos.length
       ? h('section', { class: 'panel' },
-          h('p', { class: 'muted small' }, 'Only videos with loops marked as verified (✓) are listed. Press the button, share this tab once, and leave it in front until it finishes.'),
+          h('p', { class: 'muted small' }, 'Videos with loops marked as verified (✓) or test eligible (🎓) are listed. Press the button, share this tab once, and leave it in front until it finishes.'),
           h('ul', { class: 'subs-list' }, videos.map(row)),
           h('div', { class: 'controls' }, startBtn))
       : h('div', { class: 'empty' }, h('h2', {}, 'No verified videos yet'), h('p', {}, 'Open a video, check its loops and press ✓. It then appears here.')),
@@ -176,35 +175,41 @@ function fillGaps(gaps, box, doneBtn, close) {
 
 /**
  * Type or correct the French and English of each loop of a video, or of just
- * `loops`. ▶ plays a loop so you can see its slide.
+ * `loops`. The slide of the loop you are typing is shown at the top: the loop
+ * plays once, then the picture stays on the slide. ▶ plays it again.
  */
 function editTexts(video, onDone, loops = video.loops || []) {
   let player = null;
   let ready = false;
   let pending = null;
   let stop = null;
+  let shown = [];
   const stage = h('div', { class: 'test-player' });
-  const frame = h('div', { class: 'test-frame', hidden: true }, stage);
+  const frame = h('div', { class: 'test-frame' }, stage);
   const run = () => {
     stop?.();
-    stop = playSegment(player, pending);
+    const loop = pending;
+    // The end of a loop can already show the next slide: go back to this one's.
+    stop = playSegment(player, loop, 1, () => player.seek(readAt(loop)));
   };
   const show = (loop) => {
     pending = loop;
-    frame.hidden = false;
-    frame.scrollIntoView({ block: 'nearest' });
+    for (const r of shown) r.li.classList.toggle('current', r.loop === loop);
     if (!player) player = createPlayer(stage, video, { startAt: loop.a, ownControls: true, subtitles: false, onReady: () => { ready = true; run(); }, onError: (m) => toast(m, 'error') });
     else if (ready) run();
   };
   return openModal((close) => {
     const rows = loops.map((loop) => {
-      const was = answerOf(loop);
       const fr = h('textarea', { rows: 2, lang: 'fr', 'aria-label': `French at ${formatTime(loop.a)}` });
       const en = h('textarea', { rows: 2, lang: 'en', 'aria-label': `English at ${formatTime(loop.a)}` });
       fr.value = loop.fr || '';
       en.value = loop.en || '';
-      return { loop, fr, en, was };
+      const li = h('li', {}, h('button', { class: 'btn small', type: 'button', 'aria-label': `Show ${formatTime(loop.a)}`, onclick: () => show(loop) }, '▶'), ' ', h('span', { class: 'muted' }, `${formatTime(loop.a)}–${formatTime(loop.b)}`), fr, en);
+      // Typing in a line shows its slide (also when the dialog opens, on the first line).
+      li.addEventListener('focusin', (e) => e.target.matches('textarea') && pending !== loop && show(loop));
+      return { loop, fr, en, li };
     });
+    shown = rows;
     const save = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
       save.disabled = true;
       try {
@@ -226,7 +231,7 @@ function editTexts(video, onDone, loops = video.loops || []) {
       h('header', { class: 'dialog-header' }, h('h2', {}, 'Subtitle texts')),
       h('p', { class: 'muted small' }, 'These are the answers in Test and the lines in Reading. A loop without French is left out.'),
       frame,
-      h('ol', {}, rows.map((r) => h('li', {}, h('button', { class: 'btn small', type: 'button', 'aria-label': `Show ${formatTime(r.loop.a)}`, onclick: () => show(r.loop) }, '▶'), ' ', h('span', { class: 'muted' }, `${formatTime(r.loop.a)}–${formatTime(r.loop.b)}`), r.fr, r.en))),
+      h('ol', {}, rows.map((r) => r.li)),
       h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), save),
     );
   }).finally(() => {

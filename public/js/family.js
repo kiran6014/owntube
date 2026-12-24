@@ -187,7 +187,7 @@ function childPanel(u, pageNames, rerender, assignments, fun, ext) {
     ], assignments.length > 0),
     funPanel(u, fun, rerender, funOn),
     extPanel(u, ext, rerender),
-    section(u, 'testing', 'Testing (loop dictation)', u.testModes.length ? `${u.testModes.length} mode${u.testModes.length > 1 ? 's' : ''}` : 'off', [
+    section(u, 'testing', 'Testing (on saved loops)', u.testModes.length ? `${u.testModes.length} mode${u.testModes.length > 1 ? 's' : ''}` : 'off', [
       h('p', { class: 'hint' }, 'Tick the modes this child may use. With none ticked, the Test page is hidden.'),
       h('div', { class: 'page-toggles' }, Object.entries(TEST_MODES).map(([key, label]) =>
         h('label', {},

@@ -1,7 +1,8 @@
 // The watch page: player, next/previous, study tools (speed, A-B loop, notes,
 // subtitles) and the play queue.
 import { api, uploadForm } from './api.js';
-import { canTest } from './test.js';
+import { canTest, hasTest } from './test.js';
+import { answerOf, splitText } from './test-core.js';
 import { state, videoById, playlistById, refresh } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
@@ -422,6 +423,28 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     verifyBtn.setAttribute('aria-label', t);
   }
   paintVerify();
+  // 🎓 = "I practised this video": the Test page lists it by name.
+  const eligibleBtn = h('button', { class: 'btn small icon', type: 'button', onclick: async () => {
+    try {
+      const { video: v } = await api.setTestEligible(video.id, !video.testEligible);
+      for (const x of new Set([video, videoById(video.id)])) if (x) { if (v.testEligible) x.testEligible = v.testEligible; else delete x.testEligible; }
+      paintEligible();
+      toast(!v.testEligible ? 'Removed from the test eligible videos.' : hasTest(video) ? 'Test eligible: listed under “What to test” on the 🧪 Test page.' : 'Test eligible. Its loops have no text yet: read or type it on 💬 Subtitles first.', 'info', 3500);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  } }, '🎓');
+  function paintEligible() {
+    const on = !!video.testEligible;
+    eligibleBtn.setAttribute('aria-pressed', String(on));
+    eligibleBtn.classList.toggle('primary', on);
+    const t = on ? 'Test eligible. Click to take it off the Test page’s list.' : 'Mark as test eligible (you practised this video)';
+    eligibleBtn.title = t;
+    eligibleBtn.setAttribute('aria-label', t);
+    testBtn.hidden = !hasTest(video);
+  }
+  const testBtn = h('a', { class: 'btn', href: `#/test/${video.id}`, title: 'Test yourself on this video’s loops' }, '🧪 Test me');
+  paintEligible();
   const textMark = video.textVerified ? h('span', { class: 'text-mark', title: 'Subtitles read: ready to test and read' }, '💬 ✓') : null;
   const savedLoopsSection = h(
     'div',
@@ -438,7 +461,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
         video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
-        verifyBtn, textMark,
+        verifyBtn, canTest() ? eligibleBtn : null, textMark,
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
       ),
     ),
@@ -1107,7 +1130,53 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (!next) return toast(dir > 0 ? 'That was the last saved loop.' : 'That was the first saved loop.', 'info', 1800);
     playSavedLoop(next);
   }
+  /**
+   * Cuts a loop in two, at the playhead when it is inside the loop (else in the
+   * middle). Known texts are divided too: a first guess, to correct here.
+   */
+  async function splitSavedLoop(l, playhead) {
+    if (l.b - l.a < 2 * MIN_LOOP) return toast('This loop is too short to split.', 'warn');
+    const here = Math.round((playhead ?? -1) * 10) / 10;
+    const inside = (t) => t - l.a >= MIN_LOOP - 1e-6 && l.b - t >= MIN_LOOP - 1e-6;
+    const fromPlayhead = inside(here);
+    const start = Math.round((fromPlayhead ? here : (l.a + l.b) / 2) * 10) / 10;
+    const texts = answerOf(l);
+    const langs = ['fr', 'en'].filter((k) => texts[k]);
+    const share = (start - l.a) / (l.b - l.a);
+    const guess = Object.fromEntries(langs.map((k) => [k, splitText(texts[k], share)]));
+    const name = { fr: 'French', en: 'English' };
+    const values = await formDialog({
+      title: 'Split loop into two',
+      submit: '✂ Split',
+      fields: [
+        { name: 'at', label: `Split at (between ${formatPrecise(l.a)} and ${formatPrecise(l.b)})`, value: formatPrecise(start + 0.001), maxlength: 12, hint: fromPlayhead ? 'Where the video is now.' : 'The middle of the loop. To split elsewhere, pause the video there first or type the time.' },
+        ...[0, 1].flatMap((i) => langs.map((k) => ({ name: `${k}${i}`, label: `${name[k]}, ${i ? 'second' : 'first'} loop`, value: guess[k][i], maxlength: 500 }))),
+      ],
+    });
+    if (!values) return;
+    const at = parseTime(values.at);
+    if (at === null) return toast('Write the time like 1:23 or 1:23.4.', 'warn');
+    // A name that is the caption itself is divided with it; your own name stays on both.
+    const captionName = langs.length && Boolean(answerOf({ label: l.label, auto: l.auto }).fr || answerOf({ label: l.label, auto: l.auto }).en);
+    const parts = [0, 1].map((i) => {
+      const own = Object.fromEntries(langs.map((k) => [k, values[`${k}${i}`].trim()]));
+      return { ...own, ...(captionName ? { label: Object.values(own).filter(Boolean).join(' — ') } : {}) };
+    });
+    try {
+      await flushSaves();
+      const r = await api.splitLoop(video.id, l.id, { at, parts });
+      video.loops = r.loops;
+      if (activeLoopId === l.id) syncActive();
+      renderLoops();
+      const n = video.loops.findIndex((x) => x.id === r.loop.id) + 1;
+      toast(`Split into loops ${n} and ${n + 1}.`, 'info', 2000);
+      refresh().catch(() => {});
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
   async function editSavedLoop(l) {
+    const playhead = player?.controllable ? player.getTime() : null; // before the dialog: the loop may play on
     const values = await formDialog({
       title: 'Edit saved loop',
       fields: [
@@ -1115,8 +1184,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         { name: 'a', label: 'Start (A), like 1:23.4', value: formatPrecise(l.a), maxlength: 12 },
         { name: 'b', label: 'End (B)', value: formatPrecise(l.b), maxlength: 12 },
       ],
+      extra: { label: '✂ Split into two…', value: 'split' },
     });
     if (!values) return;
+    if (values === 'split') return splitSavedLoop(l, playhead);
     const a = parseTime(values.a);
     const b = parseTime(values.b);
     if (a === null || b === null) return toast('Write the times like 1:23 or 1:23.4.', 'warn');
@@ -1746,10 +1817,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   cleanups.push(onLook(updateFocusUi));
   updateFocusUi();
-  const testBtn = video.textVerified && canTest()
-    ? h('a', { class: 'btn', href: `#/test/${video.id}`, title: 'Dictation on this video’s loops' }, '🧪 Test me')
-    : null;
-  if (testBtn) controls.querySelector('.spacer').before(testBtn);
+  if (canTest()) controls.querySelector('.spacer').before(testBtn);
   controls.querySelector('.spacer').before(toolsBtn, focusBtn);
 
   const root = h(

@@ -564,19 +564,25 @@ For videos that show French across the top of the picture and English across the
 
 Check a video's loops and mark them verified (✓). Then open **💬 Subtitles** in Chrome or Edge on a computer, tick the videos, press **📷 Read** and share this tab once. Owntube plays each loop muted, reads both lines up to 2 seconds in and **saves them by itself**. Keep the tab in front; you can leave it running. The video is then marked **💬** on its thumbnail.
 
-- A line that can't be read well is left out. At the end, type it in under its picture and press **Save and close**; later, **✎ missing** beside the video does the same, with **▶** to see the slide. If more than half of a video's loops are unreadable, the video is not changed.
+- A line that can't be read well is left out. At the end, type it in under its picture and press **Save and close**; later, **✎ missing** beside the video does the same: the video at the top shows the slide of the line you are typing (**▶** plays it again). If more than half of a video's loops are unreadable, the video is not changed.
 - **✎ Texts** corrects a line. **Remove 💬** leaves the video out of Test and Reading.
 - It is free and stays on your computer (Tesseract, served by Owntube).
 
-### 2. Dictation (🧪 Test)
+### 2. Tests on your loops (🧪 Test)
 
-Only videos marked 💬 are offered, and only loops with French text.
+A video can be tested once its subtitles were read (💬), or once you mark it **test eligible** and its loops have text.
 
-- **What to test:** one video, a random video, or random loops from all videos.
-- **Mode:** write the French (the English is shown after checking), or write the French and the English.
-- **Which loops:** new and missed ones first, or **practise tested loops again** in random order.
+- **🎓 Test eligible:** after practising a video, press **🎓** beside ✓ above its saved loops (or use the ⋮ menu in the library). It is then listed by title at the top of **What to test**, in every mode. A marked video whose loops have no text yet is listed as not ready; read or type the text on 💬 Subtitles.
+- **What to test:** one video, random loops from the test eligible videos, a random video, or random loops from all videos.
+- **Mode:**
+  - **Write the French** (the English is shown after checking), or **the French and the English**: dictation, graded for words, accents and spelling.
+  - **Fill the gap:** the line is shown with one to three words missing; type them. An accent mistake is half a point.
+  - **Meaning check:** pick the English among four lines; the wrong ones come from other loops of the same video, so it needs at least four different English lines.
+  - **Put the lines in order:** three to five loops are played one after another; tap their lines in the order you hear them. Needs at least three loops.
+- **Missed loops come back (spaced replay):** a loop under 80% is asked again in your next test, then 1, 3, 7 and 14 days after each time you get it right. Right five times in a row: it is learnt. Each mode counts by itself (the two dictations together).
+- **Which loops:** new and missed ones first, **only the missed loops due now**, or **practise tested loops again** in random order.
 - **Length:** a third of the loops, about 5, 10 or 20 minutes, all, or your own number. The test ends after that many. Stopping early keeps what you answered.
-- The picture is **hidden** while you write. YouTube's terms don't allow covering its player; this is your private app, so the choice is yours.
+- The picture is **hidden** while you answer. YouTube's terms don't allow covering its player; this is your private app, so the choice is yours.
 - **Children:** off until you tick a mode under **Family › Testing**. A child is tested on the videos in their own library (use **View as** to prepare them).
 
 ### 3. Read and listen (📖 Reading)
@@ -782,6 +788,16 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-24: split a loop, test eligible videos, new test modes
+
+- **Split a loop into two**: ✎ on a saved loop › **✂ Split into two…**. It cuts where the video is (or in the middle, when the video is elsewhere) and divides the French and English, which you can correct first. `POST /api/videos/<id>/loops/<loopId>/split`.
+- **Fix: no picture while typing missing subtitles.** The video in **✎ missing** and **✎ Texts** was squeezed to nothing. It now shows by itself for the line you are typing, and stays on that line's slide.
+- **🎓 Test eligible**: mark a video you practised; it is listed by title under **What to test**, for every mode. Kept in export and import.
+- **New test modes** next to dictation: **Fill the gap**, **Meaning check** and **Put the lines in order**. Children get them when you tick them under **Family › Testing**.
+- **Missed loops come back** in later tests, at growing intervals until you know them.
+- Fix: a video in the mini player kept playing over a test.
+- Fix: a dialog opened straight after another could close by itself.
 
 ### 2026-12-21: saved loops sort by video time again
 

@@ -73,7 +73,7 @@ export function thumbnail(video, { badge = true, tag = 'div', ...props } = {}) {
   const loops = video.loops?.length || 0;
   if (loops) {
     const ok = !!video.loopsVerified;
-    wrap.append(h('span', { class: `loops-badge${ok ? ' verified' : ''}`, title: `${loops} saved loop${loops > 1 ? 's' : ''}${ok ? ', checked by you' : ', not checked yet'}` }, `🔁 ${loops}${ok ? ' ✓' : ''}`, video.textVerified ? h('span', { title: 'Subtitles read: ready to test and read' }, ' 💬') : null));
+    wrap.append(h('span', { class: `loops-badge${ok ? ' verified' : ''}`, title: `${loops} saved loop${loops > 1 ? 's' : ''}${ok ? ', checked by you' : ', not checked yet'}` }, `🔁 ${loops}${ok ? ' ✓' : ''}`, video.textVerified ? h('span', { title: 'Subtitles read: ready to test and read' }, ' 💬') : null, video.testEligible ? h('span', { title: 'Test eligible' }, ' 🎓') : null));
   }
   return wrap;
 }
@@ -99,7 +99,8 @@ export function openModal(build) {
       resolve(value);
     };
     dlg.replaceChildren(build(close));
-    dlg.onclose = () => close(undefined);
+    // The dialog element is shared: a late close event of the dialog before must not shut this one.
+    dlg.onclose = () => dlg.open || close(undefined);
     dlg.onclick = (e) => {
       if (e.target === dlg) close(undefined);
     };
@@ -159,7 +160,8 @@ export function selectAllOnFocus(input) {
  * fields: [{ name, label, value, placeholder, list, maxlength, type, minlength, selectAll, hint }]
  * A field with `options: [{ value, label }]` is a drop-down.
  */
-export function formDialog({ title, fields, submit = 'Save' }) {
+/** Resolves to the values by name, undefined when cancelled, or extra.value when the extra button is pressed. */
+export function formDialog({ title, fields, submit = 'Save', extra = null }) {
   return openModal((close) => {
     const inputs = {};
     const form = h(
@@ -195,6 +197,7 @@ export function formDialog({ title, fields, submit = 'Save' }) {
       h(
         'footer',
         { class: 'dialog-footer' },
+        extra ? h('button', { class: 'btn dialog-extra', type: 'button', onclick: () => close(extra.value) }, extra.label) : null,
         h('button', { class: 'btn', type: 'button', onclick: () => close(undefined) }, 'Cancel'),
         h('button', { class: 'btn primary', type: 'submit' }, submit),
       ),

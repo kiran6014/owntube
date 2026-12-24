@@ -66,7 +66,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   const loopsOf = async () => (await api('GET', '/api/library')).videos.find((v) => v.id === video.id);
 
   // ---- not read yet: nothing to test, no Test me button ----
-  assert.equal(await page.locator('a:has-text("Test me")').count(), 0);
+  assert.equal(await page.isVisible('a:has-text("Test me")'), false);
   await page.goto(`${base}/#/test`);
   await page.waitForSelector('.empty');
   assert.match(await page.textContent('#view'), /No videos to test yet/);

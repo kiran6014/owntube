@@ -118,9 +118,11 @@ function render({ keepScroll = false } = {}) {
 
   // Another page: a playing video moves to the mini player (and to the browser's
   // picture-in-picture window where it can), unless you turned that off.
-  if (watching && !watching.isBackground()) {
-    // Not on the Test page: its sound would mix with the loop being asked.
-    if (watching.keepsPlaying() && !['test', 'subtitles'].includes(route.name) && route.page !== 'video') watching.background();
+  // Not on the Test page, also when it was in the mini player already: its sound
+  // would mix with the loop being asked, and its picture shows the subtitles.
+  const ownPlayer = ['test', 'subtitles'].includes(route.name) || route.page === 'video';
+  if (watching && (ownPlayer || !watching.isBackground())) {
+    if (watching.keepsPlaying() && !ownPlayer) watching.background();
     else closeWatch();
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
@@ -455,6 +457,7 @@ function videoMenu(v) {
     item('＋ Add to playlist…', () => addToPlaylistDialog([v.id])),
     item('✎ Rename', () => editVideo(v)),
     v.loops?.length ? item(v.loopsVerified ? '↩ Loops: mark as not checked' : '✓ Loops: mark as verified', () => toggleVerified(v)) : null,
+    v.loops?.length && canTest() ? item(v.testEligible ? '↩ Test: remove from eligible' : '🎓 Test: mark as eligible', () => toggleEligible(v)) : null,
     v.url ? item(`↗ ${OPEN_LABEL[v.source]}`, () => window.open(v.url, '_blank', 'noopener')) : null,
     item('🗑 Delete', () => deleteVideo(v)),
   );
@@ -466,6 +469,16 @@ async function toggleVerified(v) {
     await api.setLoopsVerified(v.id, !v.loopsVerified);
     await refresh();
     toast(v.loopsVerified ? 'Marked as not checked.' : 'Loops marked as verified.');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function toggleEligible(v) {
+  try {
+    await api.setTestEligible(v.id, !v.testEligible);
+    await refresh();
+    toast(v.testEligible ? 'Removed from the test eligible videos.' : 'Test eligible: it is listed under “What to test”.');
   } catch (err) {
     toast(err.message, 'error');
   }
