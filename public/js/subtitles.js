@@ -116,6 +116,7 @@ export function renderSubtitles(view) {
     if (stopped) return;
     capture.close();
     box.hidden = true;
+    screen.querySelector('.ocr-mark')?.remove();
     status.textContent = 'Finished.';
     stopBtn.textContent = 'Done';
     if (gaps.length) fillGaps(gaps, gapsBox, stopBtn, close);
