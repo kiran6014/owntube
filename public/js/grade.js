@@ -134,7 +134,7 @@ const STOP = new Set(
   'alors au aucun aussi autre avant avec avoir bon car ce cela ces cet cette ceux chaque ci comme comment dans des du dedans dehors depuis devrait doit donc dos début elle elles en encore est et étaient étais était étions été être eu fait faites fois font hors ici il ils je juste la le les leur là ma maintenant mais mes mine moins mon même ni nommés notre nous ou où par parce pas peut peu pièce plupart pour pourquoi quand que quel quelle quelles quels qui sa sans ses seulement si sien son sont sous soyez sujet sur ta tandis tellement tels tes ton tous tout toute toutes très tu voient vont votre vous vu ça sont avait avaient sera seront serait leurs dont entre aux une un lui nos vos cette celui celle ont été elle aussi'.split(' '),
 );
 
-function shuffle(list, rand) {
+export function shuffle(list, rand) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i -= 1) {
     const k = Math.floor(rand() * (i + 1));
@@ -182,6 +182,29 @@ export function makeQuiz(text, { count = 5, rand = Math.random } = {}) {
     questions.push({ sentence: s, before: sn.slice(0, at), after: sn.slice(at + answer.length), answer, choices: shuffle([answer, ...distractors], rand) });
   }
   return questions;
+}
+
+/**
+ * Blanks words of one subtitle line (🧪 Test, "Fill the gap"): about one in
+ * four, at most 3, content words first and never the word before an apostrophe.
+ * Returns the line in pieces, in order: [{ text } | { gap }].
+ */
+export function makeGaps(line, { rand = Math.random } = {}) {
+  const text = norm(String(line || ''));
+  const all = [...text.matchAll(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?!['\p{L}\p{N}])/gu)];
+  const content = all.filter((m) => contentWord(m[0]));
+  const from = content.length ? content : [...all].sort((x, y) => y[0].length - x[0].length).slice(0, 1);
+  const count = Math.max(1, Math.min(3, Math.round(words(text).length / 4)));
+  const chosen = shuffle(from, rand).slice(0, count).sort((x, y) => x.index - y.index);
+  const out = [];
+  let at = 0;
+  for (const m of chosen) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    out.push({ gap: m[0] });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
 }
 
 // ---------- level guess ----------

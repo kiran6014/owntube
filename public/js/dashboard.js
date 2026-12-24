@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { h, formatTime, prefs } from './ui.js';
 import { feedPanel, when, EXT_STATE } from './family.js';
 import { today } from './tracking.js';
+import { TEST_SHORT } from './test-core.js';
 import { sessionRow } from './practice.js';
 
 let ticket = 0;
@@ -103,7 +104,7 @@ function personCard(p, span) {
         )
       : h('p', { class: 'muted' }, `Nothing watched in the last ${span} days.`),
     p.tests.length
-      ? h('div', {}, h('h4', {}, 'Loop dictation tests'), h('ul', { class: 'assign-list' }, p.tests.map((t) => h('li', {}, h('span', { class: 'assign-title', title: t.title }, t.title || 'Test'), h('span', { class: 'sched' }, t.mode === 'both' ? 'French + English' : 'French'), h('span', { class: 'muted' }, `${t.loops} loop(s) · ${new Date(t.date).toLocaleDateString()}`), h('b', {}, `${t.score}%`)))))
+      ? h('div', {}, h('h4', {}, 'Loop tests'), h('ul', { class: 'assign-list' }, p.tests.map((t) => h('li', {}, h('span', { class: 'assign-title', title: t.title }, t.title || 'Test'), h('span', { class: 'sched' }, TEST_SHORT[t.mode] || 'French'), h('span', { class: 'muted' }, `${t.loops} loop(s) · ${new Date(t.date).toLocaleDateString()}`), h('b', {}, `${t.score}%`)))))
       : null,
     practiceSection(p.practice, span),
     h('h4', {}, 'Most replayed parts'),

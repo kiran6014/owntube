@@ -97,8 +97,17 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await api('PATCH', `/api/videos/${video.id}/loops/${last.id}`, { en: '' });
   await page.reload();
   await page.click('button:has-text("1 missing")');
+  // The slide shows by itself, large enough to read, and stays after the loop has played.
+  await page.waitForSelector('dialog .test-player iframe');
+  await page.waitForTimeout(4500);
+  const box = await page.locator('dialog .test-player iframe').boundingBox();
+  assert.ok(box.width > 300 && box.height > 160, `picture visible in the dialog (${JSON.stringify(box)})`);
+  assert.match(await page.frameLocator('dialog .test-player iframe').locator('body').textContent(), /À demain/);
+  const now = await page.evaluate(() => [window.__p.getCurrentTime(), window.__p.getPlayerState()]);
+  assert.ok(now[0] > 30 && now[0] < 33 && now[1] === 2, `paused on this loop's slide (${now})`);
   await page.click('dialog button[aria-label^="Show"]');
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__p.getPlayerState()), 1, 'plays again');
   if (shots) await page.screenshot({ path: path.join(shots, 'ocr-missing.png') });
   await page.fill('dialog textarea[lang="en"]', 'See you tomorrow!');
   await page.click('dialog button:has-text("Save")');

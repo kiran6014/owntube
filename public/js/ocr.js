@@ -11,7 +11,7 @@ const STRIP = 0.175;
 /** A line read with less certainty than this is not kept. */
 const SURE = 60;
 /** Seconds into a loop when the picture is read (the slide of the loop before can linger). */
-const readAt = (loop) => loop.a + Math.min(2, (loop.b - loop.a) * 0.6);
+export const readAt = (loop) => loop.a + Math.min(2, (loop.b - loop.a) * 0.6);
 
 export const canReadScreen = () => Boolean(navigator.mediaDevices?.getDisplayMedia);
 

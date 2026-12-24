@@ -393,6 +393,7 @@ export async function createApp(options = {}) {
     const shared = req.actor.role === 'admin' ? null : family.sharedVideo(req.actor.id, id);
     if (!shared) throw new HttpError(404, 'That video is no longer in your library.');
     const copy = { ...structuredClone(shared), notes: [], loops: [], addedAt: new Date().toISOString() };
+    delete copy.testEligible; // the owner practised it, not this person
     data.videos.push(copy);
     return copy;
   }
@@ -741,6 +742,11 @@ export async function createApp(options = {}) {
           if (req.body.textVerified === true) v.textVerified = new Date().toISOString();
           else delete v.textVerified;
         }
+        // "Test eligible": practised, so the 🧪 Test page lists it by name.
+        if (req.body.testEligible !== undefined) {
+          if (req.body.testEligible === true) v.testEligible = new Date().toISOString();
+          else delete v.testEligible;
+        }
         return v;
       });
       // A fun-time video stays locked for the child after renaming it.
@@ -985,6 +991,32 @@ export async function createApp(options = {}) {
         return { loop: first, loops: v.loops };
       });
       res.json(r);
+    }),
+  );
+
+  // Cut one loop in two at `at` seconds. The first half keeps the id. `parts` may
+  // give the name and texts of each half; without them the texts are cleared,
+  // because a whole text would be a wrong answer for half a loop.
+  app.post(
+    '/api/videos/:id/loops/:loopId/split',
+    wrap(async (req, res) => {
+      const at = Math.round(Number(req.body?.at) * 100) / 100;
+      const parts = Array.isArray(req.body?.parts) ? req.body.parts : [];
+      const r = await req.store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        const l = (v.loops || []).find((x) => x.id === req.params.loopId);
+        if (!l) throw new HttpError(404, 'That saved loop no longer exists.');
+        if (!(at - l.a >= 0.3 && l.b - at >= 0.3)) throw new HttpError(400, 'Split inside the loop, at least 0.3 seconds from its start and its end.');
+        if (v.loops.length >= MAX_LOOPS) throw new HttpError(400, `A video can have at most ${MAX_LOOPS} saved loops.`);
+        const cleared = { label: l.label, ...(l.fr === undefined ? {} : { fr: '' }), ...(l.en === undefined ? {} : { en: '' }) };
+        const half = (part, a, b) => readLoopBody({ ...(part && typeof part === 'object' ? part : {}), a, b }, cleared);
+        const second = { id: newId(), ...half(parts[1], at, l.b), ...(l.auto ? { auto: true } : {}), createdAt: new Date().toISOString() };
+        Object.assign(l, half(parts[0], l.a, at));
+        v.loops.push(second);
+        v.loops.sort((x, y) => x.a - y.a);
+        return { loop: l, second, loops: v.loops };
+      });
+      res.status(201).json(r);
     }),
   );
 
@@ -2161,9 +2193,9 @@ export async function createApp(options = {}) {
     }),
   );
 
-  // ---------- loop dictation (🧪 Test) ----------
+  // ---------- loop tests (🧪 Test) ----------
   app.get('/api/test-results', (req, res) => {
-    res.set('Cache-Control', 'no-store').json({ results: (req.store.data.results || []).filter((r) => r.kind === 'loops').slice(-200) });
+    res.set('Cache-Control', 'no-store').json({ results: (req.store.data.results || []).filter((r) => r.kind === 'loops').slice(-1000) }); // enough history for the spaced replay
   });
   app.post(
     '/api/test-results',
