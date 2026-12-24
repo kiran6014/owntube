@@ -12,7 +12,7 @@ window.__ytMuted = window.__ytMuted || false; window.__ytVol = 100;
 window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }, Player: function (el, opts) {
   let t = 0, st = 1, rate = Number(sessionStorage.getItem('ytRate') || window.__startRate || 1); let shownRate = rate; window.__rate = () => rate; window.__setRate = (r) => { rate = r; shownRate = r; }; const dur = 600;
   const f = document.createElement('iframe'); f.style.border = '0'; el.replaceWith(f);
-  const slides = [[5, 'Je m\u2019appelle Camille.', 'My name is Camille.'], [7, 'J\u2019aime vraiment la musique.', 'I really love music.'], [9, 'Il fait très beau à la mer.', 'The weather is lovely at the sea.'], [30, 'À demain !', 'See you tomorrow!']];
+  const slides = [[5, 'Je m\u2019appelle Camille.', 'My name is Camille.'], [7, 'J\u2019aime vraiment la musique.', 'I really love music.'], [9, 'Il fait très beau à la mer.', 'The weather is lovely at the sea.'], [30, 'À demain !', '']];
   const css = 'position:absolute;left:0;right:0;height:17.5%;background:#000;color:#fff;font:bold 3.6vw sans-serif;display:flex;align-items:center;justify-content:center;';
   let shown = '';
   setInterval(() => {
@@ -82,11 +82,28 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await page.click('button:has-text("Read 1 video")');
   await page.waitForTimeout(6000);
   if (shots) await page.screenshot({ path: path.join(shots, 'ocr-reading.png') });
-  await page.waitForSelector('.ocr-screen button:has-text("Done")', { timeout: 90000 }).catch(async () => { throw new Error(await page.textContent('.ocr-screen')); });
+  await page.waitForSelector('.ocr-gaps li', { timeout: 90000 }).catch(async () => { throw new Error(await page.textContent('.ocr-screen')); });
   const log = await page.textContent('.ocr-log');
   console.log(log);
   assert.match(log, /4 of 4 loops saved/);
-  await page.click('.ocr-screen button:has-text("Done")');
+  assert.match(await page.textContent('.ocr-gaps'), /Missing lines \(1\)/);
+  await page.fill('.ocr-gaps textarea[lang="en"]', 'See you tomorrow!');
+  if (shots) await page.screenshot({ path: path.join(shots, 'ocr-gaps.png'), fullPage: true });
+  await page.click('.ocr-screen button:has-text("Save and close")');
+  await page.waitForSelector('.ocr-screen', { state: 'detached' });
+  assert.equal((await api('GET', '/api/library')).videos.find((x) => x.id === video.id).loops[3].en, 'See you tomorrow!');
+  // ---- later: ✎ missing, with the slide shown on ▶ ----
+  const last = (await api('GET', '/api/library')).videos.find((x) => x.id === video.id).loops[3];
+  await api('PATCH', `/api/videos/${video.id}/loops/${last.id}`, { en: '' });
+  await page.reload();
+  await page.click('button:has-text("1 missing")');
+  await page.click('dialog button[aria-label^="Show"]');
+  await page.waitForTimeout(2000);
+  if (shots) await page.screenshot({ path: path.join(shots, 'ocr-missing.png') });
+  await page.fill('dialog textarea[lang="en"]', 'See you tomorrow!');
+  await page.click('dialog button:has-text("Save")');
+  await page.waitForSelector('button:has-text("missing")', { state: 'detached' });
+  assert.equal(await page.locator('dialog .test-player iframe').count(), 0, 'player closed with the dialog');
   const v = (await api('GET', '/api/library')).videos.find((x) => x.id === video.id);
   assert.ok(v.textVerified, 'marked as read');
   console.log(v.loops.map((l) => `${l.fr} / ${l.en}`).join(' | '));
