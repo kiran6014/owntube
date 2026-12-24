@@ -564,7 +564,7 @@ For videos that show French across the top of the picture and English across the
 
 Check a video's loops and mark them verified (✓). Then open **💬 Subtitles** in Chrome or Edge on a computer, tick the videos, press **📷 Read** and share this tab once. Owntube plays each loop muted, reads both lines up to 2 seconds in and **saves them by itself**. Keep the tab in front; you can leave it running. The video is then marked **💬** on its thumbnail.
 
-- A line that can't be read well is left out. If more than half of a video's loops are unreadable, the video is not changed.
+- A line that can't be read well is left out. At the end, type it in under its picture and press **Save and close**; later, **✎ missing** beside the video does the same, with **▶** to see the slide. If more than half of a video's loops are unreadable, the video is not changed.
 - **✎ Texts** corrects a line. **Remove 💬** leaves the video out of Test and Reading.
 - It is free and stays on your computer (Tesseract, served by Owntube).
 

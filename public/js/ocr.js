@@ -42,6 +42,30 @@ function strip(frame, rect, bottom) {
 }
 
 /**
+ * The shared picture can arrive a second or more late, and would then still show
+ * the slide before. So a small mark above the video is flipped, and the picture
+ * is only read once it shows the flip: then it is at least as new as that moment.
+ */
+async function waitForPicture(frame, mark) {
+  const white = mark.dataset.white !== '1';
+  mark.dataset.white = white ? '1' : '0';
+  mark.style.background = white ? '#fff' : '#000';
+  const dot = document.createElement('canvas');
+  dot.width = dot.height = 1;
+  const ctx = dot.getContext('2d', { willReadFrequently: true });
+  const began = Date.now();
+  while (Date.now() - began < 4000) {
+    await sleep(40);
+    const r = mark.getBoundingClientRect();
+    const sx = frame.videoWidth / window.innerWidth;
+    const sy = frame.videoHeight / window.innerHeight;
+    ctx.drawImage(frame, (r.left + r.width / 2) * sx, (r.top + r.height / 2) * sy, 1, 1, 0, 0, 1, 1);
+    if (ctx.getImageData(0, 0, 1, 1).data[0] > 128 === white) return;
+  }
+  throw new Error('The shared picture stopped updating. Share this Owntube tab and keep it in front.');
+}
+
+/**
  * Asks for the tab once. Returns { alive(), readVideo(), close() }. Throws when
  * the tab is not shared. Call it from a click.
  */
@@ -64,7 +88,7 @@ export async function startCapture() {
   /**
    * Plays each loop of `video` in `stage` (inside `box`, which is 16:9 and
    * wholly on screen) and returns [{ loop, fr, en }]; a line that could not be
-   * read well is ''.
+   * read well is '', and that row also has `top` and `bottom`, its two pictures.
    */
   async function readVideo(video, { box, stage, onProgress, stopped }) {
     const loops = [...(video.loops || [])].sort((x, y) => x.a - y.a);
@@ -83,6 +107,9 @@ export async function startCapture() {
       });
     });
     if (player.element) player.element.muted = true;
+    box.parentNode.querySelector('.ocr-mark')?.remove();
+    const mark = h('div', { class: 'ocr-mark', 'aria-hidden': 'true' });
+    box.before(mark);
     const rows = [];
     for (let i = 0; i < loops.length && !stopped(); ) {
       // A hidden tab is not drawn: wait until you are back.
@@ -103,15 +130,16 @@ export async function startCapture() {
         if (Date.now() - began > 20000) throw new Error('The video stopped playing.');
         await sleep(80);
       }
-      await sleep(150); // the shared picture arrives a moment late
       if (stopped()) break;
       if (document.hidden) continue; // read this loop again
+      mark.scrollIntoView({ block: 'start' }); // the mark and the whole video on screen
+      await waitForPicture(frame, mark);
       const rect = box.getBoundingClientRect();
       const top = strip(frame, rect, false);
       const bottom = strip(frame, rect, true);
       const fr = kept((await reader.fr.recognize(top)).data);
       const en = kept((await reader.en.recognize(bottom)).data);
-      rows.push({ loop, fr, en });
+      rows.push({ loop, fr, en, ...(fr && en ? {} : { top: top.toDataURL('image/png'), bottom: bottom.toDataURL('image/png') }) });
       i += 1;
     }
     player?.destroy();
