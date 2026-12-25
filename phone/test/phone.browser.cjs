@@ -19,6 +19,17 @@ window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }, Pl
   window.__p = this; setTimeout(() => opts.events.onReady(), 50);
 } };
 setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady(), 20);`;
+// A tall reel in a stand-in for Facebook's player.
+const FB_STUB = `
+const subs = {};
+window.FB = { init() {}, Event: { subscribe: (n, f) => { subs[n] = f; }, unsubscribe() {} }, XFBML: { parse(host) {
+  const el = host.querySelector('.fb-video'); const f = document.createElement('iframe'); f.srcdoc = '<body style="margin:0;height:100vh;background:linear-gradient(#654,#246)">';
+  f.style.cssText = 'width:400px;height:711px;border:0'; el.append(f);
+  let t = 0, muted = false; const on = {}; const emit = (n) => on[n] && on[n](); setInterval(() => { t += 0.1; }, 100);
+  const p = { subscribe: (n, f) => { on[n] = f; return { release() {} }; }, getCurrentPosition: () => t, getDuration: () => 60, seek: (x) => { t = x; }, play: () => emit('startedPlaying'), pause: () => emit('paused'), isMuted: () => muted, unmute() {}, getVolume: () => 1, setVolume() {} };
+  setTimeout(() => { subs['xfbml.ready']({ type: 'video', id: el.id, instance: p }); p.play(); }, 100);
+} } };
+window.fbAsyncInit();`;
 const quiet = { log() {}, error: console.error };
 const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.'], ['Elle aime le café.', 'She likes coffee.'], ['Nous allons à la plage.', 'We are going to the beach.'], ['Mon frère mange une pomme.', 'My brother is eating an apple.'], ['Le chat dort encore.', 'The cat is still asleep.'], ['On se retrouve demain devant la gare, vers huit heures et demie.', 'We will meet tomorrow in front of the station, around half past eight.']];
 
@@ -48,6 +59,8 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   const v2 = await video('bcdefghijkl', 'Les courses au marché');
   for (const [i, [fr, en]] of LINES.entries()) await api('POST', `/api/videos/${v1.id}/loops`, { a: 5 + i * 2, b: 6 + i * 2, fr, en });
   await api('PATCH', `/api/videos/${v1.id}`, { testEligible: true });
+  const reel = (await api('POST', '/api/videos/facebook', { url: 'https://www.facebook.com/reel/1234567890123456', title: 'A reel' })).video;
+  const drive = (await api('POST', '/api/videos/drive', { url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view', title: 'From Drive' })).video;
   const list = (await api('POST', '/api/playlists', { name: 'Commute' })).playlist;
   await api('POST', `/api/playlists/${list.id}/videos`, { videoIds: [v1.id, v2.id] });
   const child = async (name) => (await api('POST', '/api/admin/users', { name, email: `${name.toLowerCase()}@example.com`, password: 'child-pass-1' })).user;
@@ -67,7 +80,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
   const context = async () => {
     const ctx = await browser.newContext({ ...iphone });
-    await ctx.route(/^https:\/\//, (rt) => (rt.request().url().includes('iframe_api') ? rt.fulfill({ contentType: 'application/javascript', body: STUB }) : rt.abort()));
+    await ctx.route(/^https:\/\//, (rt) => (rt.request().url().includes('connect.facebook.net') ? rt.fulfill({ contentType: 'application/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: FB_STUB }) : rt.request().url().includes('iframe_api') ? rt.fulfill({ contentType: 'application/javascript', body: STUB }) : rt.abort()));
     const page = await ctx.newPage();
     page.setDefaultTimeout(6000);
     page.on('pageerror', (e) => errors.push(e.message));
@@ -110,6 +123,9 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await page.selectOption('select[aria-label="Pause"]', '0');
   await page.click('.loop >> nth=1');
   await page.waitForSelector('.now:has-text("Loop 2 of 6 · 2/2")');
+  assert.equal(await page.textContent('.cap-fr'), LINES[1][0]);
+  assert.equal(await page.textContent('.cap-en'), LINES[1][1]);
+  await page.waitForTimeout(400);
   await shot('player');
   await page.waitForSelector('.now:has-text("Loop 3 of 6 · 1/2")');
   await page.click('button[aria-label="Next"]');
@@ -118,6 +134,21 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   const at = await page.evaluate(() => window.__p.getCurrentTime());
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => window.__p.getCurrentTime()), at, 'stays paused');
+  // Subtitles: text size, hiding the English, only text.
+  const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cap-fr')).fontSize));
+  const small = await size();
+  await page.click('button[aria-label="Larger text"]');
+  assert.ok((await size()) > small);
+  await page.click('.cap-en');
+  assert.equal(await page.textContent('.cap-en'), 'Show English');
+  await page.click('.cap-en');
+  assert.equal(await page.textContent('.cap-en'), LINES[3][1]);
+  await page.click('button:has-text("Only text")');
+  assert.equal(await page.isVisible('.loop'), false);
+  assert.ok((await page.locator('.frame').boundingBox()).height < 80);
+  await shot('only-text');
+  await page.click('button:has-text("Show video")');
+  assert.equal(await page.isVisible('.loop >> nth=3'), true);
   await page.click('button[aria-label="Play"]');
   await page.waitForSelector('button.big[aria-label="Pause"]');
   // Dark screen: a tap pauses, two taps leave.
@@ -132,8 +163,16 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(await page.isVisible('.loop'), false);
   await page.click('button[aria-label="Next"]');
   await page.waitForSelector('.top h1:has-text("Les courses")');
-  await page.waitForSelector('text=No saved loops yet');
   await page.waitForSelector('.frame.started');
+  // No loops: the picture fills the screen and the controls go away by themselves.
+  assert.equal((await page.locator('.frame').boundingBox()).height, page.viewportSize().height);
+  assert.doesNotMatch(await page.textContent('#view'), /No saved loops/);
+  await shot('full-controls');
+  await page.waitForSelector('.watch.idle', { state: 'attached' });
+  await page.waitForTimeout(400);
+  await shot('full');
+  await page.click('.shield', { position: { x: 180, y: 300 } });
+  await page.waitForSelector('.watch:not(.idle)', { state: 'attached' });
   await page.evaluate(() => window.__p.pauseVideo());
   await page.click('a[aria-label="Back"]');
   await page.waitForSelector('.top h1:has-text("Commute")');
@@ -142,6 +181,29 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await page.waitForSelector('.go-on:has-text("Les courses")');
   await page.click('.seg button:has-text("All videos")');
   await shot('play');
+
+  // ---- a Facebook reel and a Drive video use the whole screen ----
+  await page.goto(`${base}/#/v/${reel.id}`);
+  await page.waitForSelector('.frame.started');
+  await page.waitForTimeout(300);
+  const box = await page.locator('.fb-host iframe').boundingBox();
+  const { width, height } = page.viewportSize();
+  assert.ok(Math.abs(box.width - width) < 2 || Math.abs(box.height - height) < 2, 'the reel is as large as fits');
+  assert.ok(box.width <= width + 1 && box.height <= height + 1 && box.x >= -1 && box.y >= -1, 'and not cut off');
+  await page.waitForSelector('.watch.idle', { state: 'attached' });
+  await page.waitForTimeout(400);
+  await shot('reel');
+  await page.goto(`${base}/#/v/${drive.id}`);
+  await page.waitForSelector('.watch.plain', { state: 'attached' });
+  assert.ok((await page.locator('.stage iframe').boundingBox()).height > height - 80);
+  // Lying on its side: the picture and the text side by side.
+  await page.setViewportSize({ width: 750, height: 342 });
+  await page.goto(`${base}/#/v/${v1.id}`);
+  await page.waitForSelector('.frame.started');
+  await page.waitForTimeout(300);
+  await shot('landscape');
+  await page.setViewportSize({ width, height });
+  await page.goto(`${base}/#/play`);
 
   // ---- a loop test ----
   await page.click('.tabs a:has-text("Test")');

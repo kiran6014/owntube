@@ -7,7 +7,9 @@ It has its own server and its own address. It keeps no data: it logs in to the O
 ## What it does
 
 - **Play**: go on where you stopped, videos with loops, all videos, playlists. Loops repeat 1 to 10 times or forever, with a pause in between, a speed, and what comes next (next loop, start over, stop). Or play the whole video.
-- **Dark screen** (the moon): a black page with the current line in very dim text, for listening at night. Tap to pause or play, tap twice to leave.
+- **Subtitles** under a small picture: the loop's French and English in big letters. Tap the English to hide or show it, **A−** and **A+** change the size, **Only text** shrinks the picture to a strip. The texts are the ones saved with the loops.
+- **Videos without loops** (Facebook reels, for example) fill the screen. The controls go away while they play; tap the picture to bring them back.
+- **Dark screen** (the moon): a black page with the subtitles in dim letters, for listening at night. Tap to pause or play, tap twice to leave.
 - **Test**: the loop tests of the website. The first choice is the meaning check, which needs no typing.
 - **Dashboard** (parent only): per child the minutes watched, practice sites, tasks, fun minutes and test scores. Mark a task done, give or remove a task, add or take away fun minutes.
 - Children log in with their own account. They see Play, and Test when you allowed test modes for them. Fun-time videos stay on the website, which counts their minutes.

@@ -1,5 +1,6 @@
-// The player: saved loops with repeats, a pause between them and speed; or the
-// whole video. The controls sit at the bottom, in reach of one thumb.
+// The player. A video with saved loops: a small picture, the loop's French and
+// English in big letters under it, and the list of loops. A video without loops
+// fills the screen. The controls sit at the bottom, in reach of one thumb.
 import { videoById, playlistById } from '/js/state.js';
 import { h, toast, prefs, formatTime } from '/js/ui.js';
 import { createPlayer } from '/js/player.js';
@@ -18,7 +19,9 @@ function pick(label, options, value, onPick) {
   return h('label', { class: 'pick' }, h('span', { class: 'cap' }, label), sel);
 }
 
-/** The lines to show for a loop. */
+const SIZES = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75]; // of the subtitle text
+
+/** The lines to show for a loop in the list. */
 export function linesOf(loop, i) {
   const { fr, en } = answerOf(loop);
   const main = fr || en || loop.label || `Loop ${i + 1}`;
@@ -37,7 +40,9 @@ export function renderPlayer(view, id, listId) {
 
   const loops = [...(video.loops || [])].sort((x, y) => x.a - y.a);
   const canControl = video.source !== 'drive'; // Drive's player can't be controlled
-  let mode = loops.length && canControl ? prefs.get(`phoneMode:${id}`, 'loops') : 'whole';
+  const full = !loops.length || !canControl; // nothing to list: the picture gets the whole screen
+  const hasText = !full && loops.some((l) => answerOf(l).fr || answerOf(l).en);
+  let mode = !full ? prefs.get(`phoneMode:${id}`, 'loops') : 'whole';
   let rounds = 0; // whole video: times it was played to the end
   let player = null;
   let tracking = null;
@@ -49,7 +54,7 @@ export function renderPlayer(view, id, listId) {
 
   // ---------- parts of the screen ----------
   const stage = h('div', { class: 'stage' });
-  const shield = h('button', { class: 'shield', type: 'button', 'aria-label': 'Play or pause', onclick: () => toggle() });
+  const shield = h('button', { class: 'shield', type: 'button', 'aria-label': full ? 'Show or hide the controls' : 'Play or pause', onclick: () => (full ? showChrome(screen.classList.contains('idle')) : toggle()) });
   const hint = h('p', { class: 'start-hint', hidden: true }, 'Tap the video once to start');
   const frame = h('div', { class: 'frame' }, stage, canControl ? shield : null);
   const settings = h('div', { class: 'picks' });
@@ -67,6 +72,37 @@ export function renderPlayer(view, id, listId) {
     bar,
     h('div', { class: 'ctls' }, ctl('prev', 'Previous', () => step(-1)), ctl('−3', 'Back 3 seconds', () => jump(-3)), playBtn, ctl('+3', 'Forward 3 seconds', () => jump(3)), ctl('next', 'Next', () => step(1))),
   );
+
+  // ---------- subtitles: the loop's own text, French over English ----------
+  const frLine = h('p', { class: 'cap-fr', lang: 'fr' });
+  const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
+  const sizeBtn = (label, name, dir) => h('button', { class: 'tool', type: 'button', 'aria-label': name, onclick: () => resize(dir) }, label);
+  const focusBtn = h('button', { class: 'tool', type: 'button', 'aria-pressed': 'false', onclick: () => {
+    const on = screen.classList.toggle('focus');
+    focusBtn.setAttribute('aria-pressed', String(on));
+    focusBtn.textContent = on ? 'Show video' : 'Only text';
+    window.scrollTo(0, 0);
+    if (!on) reveal(shownLoop);
+  } }, 'Only text');
+  const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine), h('div', { class: 'cap-tools' }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn));
+  let textOf = null; // the loop whose text is shown
+
+  function resize(dir) {
+    const at = SIZES.indexOf(prefs.get('phoneText', 1));
+    prefs.set('phoneText', SIZES[Math.min(SIZES.length - 1, Math.max(0, (at < 0 ? 2 : at) + dir))]);
+    drawText();
+  }
+  function drawText() {
+    const { fr, en } = textOf ? answerOf(textOf) : { fr: '', en: '' };
+    const show = prefs.get('phoneEnglish', true);
+    screen.style.setProperty('--size', prefs.get('phoneText', 1));
+    frLine.textContent = darkFr.textContent = fr;
+    enLine.textContent = show ? en : 'Show English';
+    enLine.hidden = !en;
+    enLine.classList.toggle('off', !show);
+    enLine.setAttribute('aria-label', show ? `${en} (tap to hide the English)` : 'Show English');
+    darkEn.textContent = show ? en : '';
+  }
 
   // ---------- loops ----------
   const runner = new LoopRunner({
@@ -118,7 +154,7 @@ export function renderPlayer(view, id, listId) {
   }
 
   function draw() {
-    seg.hidden = !loops.length || !canControl;
+    seg.hidden = full;
     seg.replaceChildren(...[['loops', `Loops (${loops.length})`], ['whole', 'Whole video']].map(([m, t]) => h('button', { type: 'button', 'aria-pressed': String(m === mode), onclick: () => setMode(m) }, t)));
     loopList.hidden = mode !== 'loops';
     drawSettings();
@@ -168,7 +204,8 @@ export function renderPlayer(view, id, listId) {
   });
 
   // ---------- dark screen, for listening at night ----------
-  const darkLine = h('p', { class: 'dark-line' });
+  const darkFr = h('p', { class: 'dark-line', lang: 'fr' });
+  const darkEn = h('p', { class: 'dark-line en' });
   const darkInfo = h('p', { class: 'dark-info' });
   let tapTimer = null;
   const dark = h('div', { class: 'dark', role: 'button', tabindex: 0, hidden: true, 'aria-label': 'Dark screen. Tap to pause or play, tap twice to leave.', onclick: () => {
@@ -179,8 +216,25 @@ export function renderPlayer(view, id, listId) {
       return;
     }
     tapTimer = setTimeout(() => { tapTimer = null; toggle(); }, 320);
-  } }, darkLine, darkInfo, h('p', { class: 'dark-info' }, 'Tap: pause or play · Tap twice: leave'));
-  const darkBtn = h('button', { class: 'round', type: 'button', 'aria-label': 'Dark screen', onclick: () => { dark.hidden = false; dark.focus(); } }, icon('moon', 22));
+  } }, darkFr, darkEn, darkInfo, h('p', { class: 'dark-info' }, 'Tap: pause or play · Tap twice: leave'));
+  const darkBtn = h('button', { class: 'round', type: 'button', 'aria-label': 'Dark screen', onclick: () => { dark.hidden = false; dark.focus({ preventScroll: true }); } }, icon('moon', 22));
+
+  // ---------- full screen: the controls go away while the video plays ----------
+  let idleTimer = null;
+  function showChrome(on) {
+    if (!full) return;
+    clearTimeout(idleTimer);
+    screen.classList.toggle('idle', !on);
+    if (on && canControl) idleTimer = setTimeout(() => (started && !shownPaused && !scrubbing ? showChrome(false) : showChrome(true)), 3500);
+  }
+
+  /** Brings a loop's line just under the picture and its text. */
+  function reveal(l) {
+    const row = l && [...loopList.querySelectorAll('.loop')].find((b) => b.dataset.id === l.id);
+    if (!row || screen.classList.contains('focus')) return;
+    row.style.scrollMarginTop = `${head.offsetHeight + 8}px`;
+    row.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
 
   // ---------- what is shown now ----------
   let shownLoop;
@@ -192,13 +246,20 @@ export function renderPlayer(view, id, listId) {
       playBtn.replaceChildren(icon(paused ? 'start' : 'pause', 34));
       playBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
       awake.set(!paused);
+      if (paused) showChrome(true);
     }
     const l = mode === 'loops' ? runner.current : null;
     const i = loops.indexOf(l);
     const lap = l ? (runner.repeat === Infinity ? `${runner.done + 1}×` : `${Math.min(runner.done + 1, runner.repeat)}/${runner.repeat}`) : '';
     const text = l ? `Loop ${i + 1} of ${loops.length} · ${lap}` : video.title;
     if (now.textContent !== text) now.textContent = text;
-    darkLine.textContent = l ? linesOf(l, i).main : video.title;
+    // The whole video has subtitles too, wherever there is a loop.
+    const t = l || !player ? 0 : player.getTime();
+    const spoken = l || loops.find((x) => t >= x.a && t < x.b) || null;
+    if (spoken !== textOf) {
+      textOf = spoken;
+      drawText();
+    }
     darkInfo.textContent = `${paused ? 'Paused' : 'Playing'}${l ? ` · ${text}` : ''}`;
     if (l !== shownLoop) {
       shownLoop = l;
@@ -207,10 +268,20 @@ export function renderPlayer(view, id, listId) {
         b.classList.toggle('on', on);
         if (on) b.setAttribute('aria-current', 'true');
         else b.removeAttribute('aria-current');
-        if (on && started) b.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }
+      if (started) reveal(l);
     }
   }
+
+  // ---------- the screen ----------
+  const head = h('div', { class: 'head' }, h('header', { class: 'top sub' }, back, h('h1', {}, video.title), canControl ? darkBtn : null), frame, hint, hasText ? captions : null);
+  const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}` }, head, full ? null : [seg, settings, loopList], canControl ? controls : null, dark);
+  if (full && canControl) controls.prepend(settings);
+  drawLoops();
+  view.replaceChildren(screen);
+  drawText();
+  draw();
+  showChrome(true);
 
   // ---------- the player ----------
   const startAt = mode === 'loops' ? savedLoop.a : prefs.get(`pos:${id}`, video.start || 0);
@@ -277,26 +348,11 @@ export function renderPlayer(view, id, listId) {
     return p;
   }
 
-  drawLoops();
-  view.replaceChildren(
-    h('header', { class: 'top sub' }, back, h('h1', {}, video.title), canControl ? darkBtn : null),
-    frame,
-    hint,
-    canControl ? null : h('p', { class: 'card note' }, 'Google Drive’s player has its own controls: loops, repeat and speed are not available for this video.'),
-    seg,
-    canControl ? settings : null,
-    loopList,
-    canControl && !loops.length ? h('p', { class: 'muted pad' }, 'No saved loops yet. Make them on the Owntube website and they show up here.') : null,
-    canControl ? controls : null,
-    dark,
-  );
-  for (const n of [...view.childNodes]) if (n.nodeType === 3) n.remove(); // replaceChildren prints a bare null
-  draw();
-
   return () => {
     closed = true;
     clearInterval(timer);
     clearTimeout(tapTimer);
+    clearTimeout(idleTimer);
     awake.stop();
     closePlayer()?.destroy();
   };
