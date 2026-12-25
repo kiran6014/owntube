@@ -29,11 +29,19 @@ const GAPS = [0, 1, 2, 3, 5, 8];
  * A small button that shows its current setting and opens a list of choices
  * on click (used for the loop repeats, the pause between them and what comes after).
  */
-function pickMenu({ label, options, value, show, onPick }) {
+function pickMenu({ label, options, value, show, onPick, extra = null }) {
   let current = value;
   const btn = h('button', { class: 'btn small pick-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const list = h('div', { class: 'menu-list pick-list', role: 'menu', 'aria-label': label, hidden: true });
   const wrap = h('span', { class: 'menu pick' }, btn, list);
+  // An on/off choice under the list (extra: { text, on, onToggle }); the menu stays open.
+  const extraCheck = h('span', { class: 'pick-check', 'aria-hidden': 'true' });
+  const extraBtn = extra && h('button', { class: 'pick-extra', type: 'button', role: 'menuitemcheckbox', onclick: () => { extra.on = !extra.on; drawExtra(); extra.onToggle(extra.on); } }, extraCheck, extra.text);
+  function drawExtra() {
+    extraCheck.textContent = extra.on ? '☑' : '☐';
+    extraBtn.setAttribute('aria-checked', String(extra.on));
+  }
+  if (extra) drawExtra();
   const textOf = (v) => options.find(([o]) => o === v)?.[1] ?? String(v);
   function update() {
     btn.textContent = show(current);
@@ -43,6 +51,7 @@ function pickMenu({ label, options, value, show, onPick }) {
       ...options.map(([v, text]) =>
         h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(v === current), onclick: () => pick(v) }, h('span', { class: 'pick-check', 'aria-hidden': 'true' }, v === current ? '✓' : ''), text),
       ),
+      ...(extra ? [extraBtn] : []),
     );
   }
   function pick(v) {
@@ -317,7 +326,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // ---------- study tools ----------
   const loop = { a: null, b: null, on: false, repeat: prefs.get('loopRepeat', Infinity), gap: prefs.get('loopGap', 0), done: 0, waiting: null, half: halfFrom(prefs.get('loopHalf', 'all')), full: false };
   const loopStatus = h('span', { class: 'loop-status' });
-  const loopBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', title: 'Loop between A and B (R)', onclick: () => setLoop(!loop.on) }, '🔁 Loop');
+  const loopBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', title: 'Loop between A and B (R)', onclick: () => setLoop(!loop.on) }, 'Loop');
   const speedSelect = h(
     'select',
     { class: 'chip', 'aria-label': 'Playback speed', title: 'Speed ([ and ])', onchange: (e) => setRate(Number(e.target.value)) },
@@ -350,10 +359,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   });
 
   // ---------- half of a loop: hear the French, guess the English (or the other way round) ----------
-  // For saved loops only. The other line, and the picture with its subtitles,
-  // stay hidden until you ask; then the whole loop can be played once.
+  // For saved loops only. The other line stays hidden until you ask (and the
+  // picture too, if you chose that); then the whole loop can be played once.
   let guessing = false; // a half loop was started and is still the one in use
   let revealed = false;
+  let hidePicture = prefs.get('halfHidePicture', false);
   const halfMenu = pickMenu({
     label: 'Part of the loop',
     options: [
@@ -370,6 +380,15 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       if (l && (loop.on || guessing)) playSavedLoop(l);
       else renderLoops();
       updateHalfUi();
+    },
+    extra: {
+      text: 'Hide the video while testing',
+      on: hidePicture,
+      onToggle: (on) => {
+        hidePicture = on;
+        prefs.set('halfHidePicture', on);
+        updateHalfUi();
+      },
     },
   });
   /** The stretch that is played now: all of A-B, or half of a saved loop. */
@@ -424,7 +443,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const l = guessing ? video.loops.find((x) => x.id === activeLoopId) : null;
     const guess = l ? guessOf(loop.half) : null;
     halfPanel.hidden = !guess;
-    halfCover.hidden = !guess || revealed;
+    halfCover.hidden = !guess || revealed || !hidePicture;
     updateLine();
     if (!guess) return;
     revealBtn.hidden = revealed;
@@ -546,7 +565,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   const testBtn = h('a', { class: 'btn', href: `#/test/${video.id}`, title: 'Test yourself on this video’s loops' }, '🧪 Test me');
   paintEligible();
-  const textMark = video.textVerified ? h('span', { class: 'text-mark', title: 'Subtitles read: ready to test and read' }, '💬 ✓') : null;
+  const textMark = video.textVerified ? h('span', { class: 'text-mark', role: 'img', title: 'Subtitles read: ready to test and read', 'aria-label': 'Subtitles read' }, '💬') : null;
   const savedLoopsSection = h(
     'div',
     { class: 'saved-loops' },
@@ -560,7 +579,6 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('button', { class: 'btn small icon', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
         h('button', { class: 'btn small icon', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
-        h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
         video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
         verifyBtn, canTest() ? eligibleBtn : null, textMark,
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
@@ -1524,6 +1542,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
               h('button', { class: 'btn small', type: 'button', title: 'Set end point (B)', onclick: setB }, 'Set B'),
               loopBtn,
               h('button', { class: 'btn small', type: 'button', title: 'Clear A-B (X)', onclick: clearLoop }, 'Clear'),
+              h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
               loopStatus,
             ),
             studyRow('Repeats', repeatMenu, gapMenu, thenMenu, halfMenu),

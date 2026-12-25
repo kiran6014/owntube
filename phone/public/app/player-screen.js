@@ -69,6 +69,7 @@ export function renderPlayer(view, id, listId) {
   const settings = h('div', { class: 'picks' });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'What to play' });
   const halves = h('div', { class: 'seg halves', role: 'group', 'aria-label': 'Part of each loop' });
+  const modes = h('div', { class: 'modes' }, seg, halves);
   const loopList = h('ol', { class: 'card rows loop-rows' });
   const now = h('span', { class: 'now', role: 'status' });
   const clock = h('span', { class: 'clock' });
@@ -101,7 +102,6 @@ export function renderPlayer(view, id, listId) {
     const on = screen.classList.toggle('focus');
     focusBtn.setAttribute('aria-pressed', String(on));
     focusBtn.textContent = on ? 'Show video' : 'Only text';
-    window.scrollTo(0, 0);
     if (!on) reveal(shownLoop);
   } }, 'Only text');
   const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine, noEnglish, noText), guessRow, h('div', { class: 'cap-tools', hidden: !hasText }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn, explain));
@@ -158,7 +158,7 @@ export function renderPlayer(view, id, listId) {
 
   function drawHalves() {
     halves.hidden = mode !== 'loops';
-    halves.replaceChildren(...[['all', 'Whole loop'], ['first', 'French half'], ['second', 'English half']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === runner.half), onclick: () => {
+    halves.replaceChildren(...[['all', 'Whole loop', 'Whole loop'], ['first', 'French', 'French half'], ['second', 'English', 'English half']].map(([v, t, name]) => h('button', { type: 'button', 'aria-label': name, 'aria-pressed': String(v === runner.half), onclick: () => {
       if (v === runner.half) return;
       prefs.set('phoneHalf', v);
       runner.half = v;
@@ -209,7 +209,7 @@ export function renderPlayer(view, id, listId) {
 
   function draw() {
     seg.hidden = full;
-    seg.replaceChildren(...[['loops', `Loops (${loops.length})`], ['whole', 'Whole video']].map(([m, t]) => h('button', { type: 'button', 'aria-pressed': String(m === mode), onclick: () => setMode(m) }, t)));
+    seg.replaceChildren(...[['loops', `Loops (${loops.length})`, `Loops (${loops.length})`], ['whole', 'Video', 'Whole video']].map(([m, t, name]) => h('button', { type: 'button', 'aria-label': name, 'aria-pressed': String(m === mode), onclick: () => setMode(m) }, t)));
     loopList.hidden = mode !== 'loops';
     drawHalves();
     drawSettings();
@@ -286,12 +286,12 @@ export function renderPlayer(view, id, listId) {
     if (on && canControl) idleTimer = setTimeout(() => (started && !shownPaused && !scrubbing ? showChrome(false) : showChrome(true)), 3500);
   }
 
-  /** Brings a loop's line just under the picture and its text. */
+  /** Scrolls the list, and nothing else, to a loop. */
   function reveal(l) {
     const row = l && [...loopList.querySelectorAll('.loop')].find((b) => b.dataset.id === l.id);
     if (!row || screen.classList.contains('focus')) return;
-    row.style.scrollMarginTop = `${head.offsetHeight + 8}px`;
-    row.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const top = loopList.scrollTop + row.getBoundingClientRect().top - loopList.getBoundingClientRect().top;
+    loopList.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   // ---------- what is shown now ----------
@@ -333,7 +333,7 @@ export function renderPlayer(view, id, listId) {
 
   // ---------- the screen ----------
   const head = h('div', { class: 'head' }, h('header', { class: 'top sub' }, back, h('h1', {}, video.title), canControl ? darkBtn : null, home), frame, peek, hint, full ? null : captions);
-  const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}${facebook ? ' fb' : ''}` }, head, full ? null : [seg, halves, settings, loopList], canControl ? controls : null, dark);
+  const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}${facebook ? ' fb' : ''}` }, head, full ? null : [modes, settings, loopList], canControl ? controls : null, dark);
   if (full && canControl) controls.prepend(settings);
   drawLoops();
   view.replaceChildren(screen);
@@ -393,6 +393,7 @@ export function renderPlayer(view, id, listId) {
       // that a tap on the picture pauses, without YouTube's overlay.
       frame.classList.add('started');
       drawText();
+      reveal(shownLoop);
     }
     if (mode === 'loops') runner.tick();
     ticks += 1;
