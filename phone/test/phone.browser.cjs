@@ -68,6 +68,8 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await api('POST', `/api/videos/${cut.id}/loops`, { a: 5, b: 8, label: 'Une phrase très longue…' });
   const bare = await video('ghijklmnopq', 'Bare loops');
   await api('POST', `/api/videos/${bare.id}/loops`, { a: 5, b: 8, label: 'Sentence 1' });
+  const french = await video('hijklmnopqr', 'French only');
+  await api('POST', `/api/videos/${french.id}/loops`, { a: 5, b: 8, fr: 'Je reste.' });
   const list = (await api('POST', '/api/playlists', { name: 'Commute' })).playlist;
   await api('POST', `/api/playlists/${list.id}/videos`, { videoIds: [v1.id, v2.id] });
   const child = async (name) => (await api('POST', '/api/admin/users', { name, email: `${name.toLowerCase()}@example.com`, password: 'child-pass-1' })).user;
@@ -117,7 +119,13 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await shot('sign-in');
   await signIn(page, 'p@example.com', 'parent-pass-1');
   assert.deepEqual(await page.locator('.tabs a').allTextContents(), ['Play', 'Test', 'Dashboard']);
-  assert.equal(await page.locator('.rows .row').count(), 3, 'videos with loops first');
+  assert.deepEqual(await page.locator('.seg button').allTextContents(), ['With subtitles', 'With loops', 'Playlists']);
+  assert.deepEqual(await page.locator('.rows .row b').allTextContents(), ['Un matin à la gare : dialogue lent avec sous-titres'], 'videos with subtitles first');
+  await shot('home-subtitles');
+  await page.click('.seg button:has-text("With loops")');
+  assert.equal(await page.locator('.rows .row').count(), 4);
+  assert.deepEqual(await page.locator('.rows .row:has-text("No English text yet") b').allTextContents(), ['French only']);
+  await shot('home-loops');
   await page.click('.seg button:has-text("Playlists")');
   await page.click('.rows a:has-text("Commute")');
   await page.waitForSelector('.top h1:has-text("Commute")');
@@ -141,6 +149,11 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   const at = await page.evaluate(() => window.__p.getCurrentTime());
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => window.__p.getCurrentTime()), at, 'stays paused');
+  // Explain: a link to Google AI Mode with the prompt and both lines.
+  const google = new URL(await page.getAttribute('.captions a:has-text("Explain")', 'href'));
+  assert.equal(google.origin + google.pathname + google.searchParams.get('udm'), 'https://www.google.com/search50');
+  assert.match(google.searchParams.get('q'), /^Act as my French tutor/);
+  assert.ok(google.searchParams.get('q').endsWith(`French: ${LINES[3][0]}\nEnglish: ${LINES[3][1]}`));
   // Subtitles: text size, hiding the English, only text.
   const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cap-fr')).fontSize));
   const small = await size();
@@ -158,6 +171,10 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(await page.isVisible('.loop >> nth=3'), true);
   await page.click('button[aria-label="Play"]');
   await page.waitForSelector('button.big[aria-label="Pause"]');
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.click('.captions a:has-text("Explain")')]);
+  await tab.close();
+  await page.click('button.big[aria-label="Play"]'); // Explain paused it
+  await page.waitForSelector('button.big[aria-label="Pause"]');
   // The list scrolls to the loop that plays, so tap by script here.
   const tapPart = (sel) => page.locator(sel).evaluate((b) => b.click());
   // Half a loop: the English is hidden until you ask, then the whole loop once.
@@ -169,6 +186,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(await page.textContent('.cap-fr'), LINES[1][0]);
   assert.equal(await page.isVisible('.cap-en'), false);
   assert.equal(await page.isVisible('.cover'), true);
+  assert.equal(await page.isVisible('.captions a:has-text("Explain")'), false, 'no explanation while you guess');
   assert.ok(!(await page.textContent('#view')).includes(LINES[1][1]), 'the answer is nowhere on the screen');
   await page.waitForTimeout(400);
   await shot('half');
@@ -213,7 +231,6 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(await page.evaluate(() => window.__p), null, 'leaving stops the video');
   await page.click('a[aria-label="Back"]');
   await page.waitForSelector('.go-on:has-text("Les courses")');
-  await page.click('.seg button:has-text("All videos")');
   await shot('play');
 
   // ---- a Facebook reel and a Drive video use the whole screen ----
@@ -253,6 +270,10 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   // Loops whose text a test can't use, and loops without any text.
   await page.goto(`${base}/#/v/${cut.id}`);
   await page.waitForSelector('.cap-fr:has-text("Une phrase très longue…")');
+  await page.goto(`${base}/#/v/${french.id}`);
+  await page.waitForSelector('.cap-fr:has-text("Je reste.")');
+  assert.equal(await page.isVisible('.no-en'), true);
+  await shot('no-english');
   await page.goto(`${base}/#/v/${bare.id}`);
   await page.waitForSelector('.cap-none:has-text("no subtitle text yet")');
   await page.waitForSelector('.frame.started');

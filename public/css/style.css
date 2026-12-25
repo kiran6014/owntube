@@ -441,6 +441,7 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-bott
 /* ---------- toasts ---------- */
 .toasts { position: fixed; z-index: 100; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(520px, calc(100vw - 24px)); }
 .toast { background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); font-size: 0.93rem; }
+.toast-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .toast.error { background: var(--error); color: var(--white, #fff); }
 .toast.warn { background: var(--accent-2); color: #111; }
 
@@ -862,6 +863,13 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .half-text p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .half-text .half-fr { font-size: 1.5rem; font-weight: 600; line-height: 1.3; }
 .half-text .half-en { font-size: 1.25rem; line-height: 1.35; }
+.line-panel { display: flex; align-items: center; gap: 12px; margin: 10px 0 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.line-panel[hidden] { display: none; }
+.line-text { flex: 1; min-width: 0; min-height: 3.1rem; display: grid; align-content: center; }
+.line-text p { margin: 0; overflow-wrap: anywhere; }
+.line-text .line-fr { font-size: 1.15rem; font-weight: 600; line-height: 1.35; }
+.line-text .line-en { color: var(--muted); line-height: 1.35; }
+.explain-btn { flex: none; }
 .half-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 /* YouTube with Owntube's own control bar (no YouTube overlay at all) */

@@ -6,9 +6,9 @@ It has its own server and its own address. It keeps no data: it logs in to the O
 
 ## What it does
 
-- **Play**: go on where you stopped, videos with loops, all videos, playlists. Loops repeat 1 to 10 times or forever, with a pause in between, a speed, and what comes next (next loop, start over, stop). Or play the whole video.
+- **Play**: go on where you stopped, videos with subtitles, videos with loops, playlists. (A video with neither, and in no playlist, is only on the website.) Loops repeat 1 to 10 times or forever, with a pause in between, a speed, and what comes next (next loop, start over, stop). Or play the whole video.
 - **Half a loop**: **French half** plays only the first half of each loop and hides the English (and the picture) until you tap **Show the English**; **English half** is the other way round. **Play the full loop** plays both once.
-- **Subtitles** under a small picture: the loop's French and English in big letters. Tap the English to hide or show it, **A−** and **A+** change the size, **Only text** shrinks the picture to a strip. The texts are the ones saved with the loops, or the loop's name; a message says so when there is no text yet.
+- **Subtitles** under a small picture: the loop's French and English in big letters. Tap the English to hide or show it, **A−** and **A+** change the size, **Only text** shrinks the picture to a strip. The texts are the ones saved with the loops, or the loop's name; a message says so when there is no text, or no English, yet. **Explain** (parent only) pauses and opens Google AI Mode in a new tab with a French tutor prompt and the line.
 - **Videos without loops** (Facebook reels, for example) fill the screen. The controls go away while they play; tap the picture (or, for Facebook, the small button at the top) to bring them back.
 - **Home** (the house) on the player goes back to the list of videos.
 - **Updates load by themselves** when you come back to the app, never in the middle of a video or a test. Your account (top right on Play) shows the version and has **Clear cache and reload**, which keeps you logged in.

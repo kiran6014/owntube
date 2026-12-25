@@ -1,6 +1,7 @@
 // The Play tab: go on where you stopped, your videos, and your playlists.
 import { state, videoById, playlistById } from '/js/state.js';
 import { h, thumbnail, prefs } from '/js/ui.js';
+import { captionOf } from '/js/loop-half.js';
 import { icon } from './icons.js';
 
 // Earned fun-time videos stay on the website, which counts their minutes.
@@ -9,13 +10,18 @@ const videosOf = (list) => list.videoIds.map(videoById).filter(playable);
 const link = (v, list) => `#/v/${encodeURIComponent(v.id)}${list ? `?list=${encodeURIComponent(list)}` : ''}`;
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+/** Subtitles were read, or a loop has both its French and its English. */
+const hasSubtitles = (v) => (v.loops || []).some((l) => captionOf(l).en && captionOf(l).fr) || Boolean(v.textVerified && v.loops?.length);
+/** Its loops have French, but none has English. */
+const onlyFrench = (v) => (v.loops || []).some((l) => captionOf(l).sure && captionOf(l).fr) && !v.loops.some((l) => captionOf(l).en);
+
 function videoRow(v, list) {
   const loops = v.loops?.length || 0;
   return h(
     'a',
     { class: 'row', href: link(v, list) },
     thumbnail({ ...v, loops: [] }, { badge: false }),
-    h('span', { class: 'row-text' }, h('b', {}, v.title), h('span', { class: 'muted' }, loops ? `🔁 ${count(loops, 'loop')}` : 'No loops', v.testEligible ? ' · 🎓' : '')),
+    h('span', { class: 'row-text' }, h('b', {}, v.title), h('span', { class: 'muted' }, loops ? `🔁 ${count(loops, 'loop')}` : 'No loops', v.testEligible ? ' · 🎓' : '', onlyFrench(v) ? ' · No English text yet' : '')),
   );
 }
 
@@ -23,12 +29,15 @@ export function renderLists(view, header) {
   const videos = state.videos.filter(playable);
   const lists = [...state.playlists, ...state.sharedPlaylists].filter((p) => !p.earned && videosOf(p).length);
   const looped = videos.filter((v) => v.loops?.length);
-  const kinds = [['loops', 'With loops', looped.length], ['all', 'All videos', videos.length], ['lists', 'Playlists', lists.length]].filter(([, , n]) => n);
+  const subtitled = videos.filter(hasSubtitles);
+  const kinds = [['text', 'With subtitles', subtitled.length], ['loops', 'With loops', looped.length], ['lists', 'Playlists', lists.length]].filter(([, , n]) => n);
+  // Nothing of the three yet (a child's new library, say): just the videos.
+  if (!kinds.length && videos.length) kinds.push(['all', 'Videos', videos.length]);
   if (!kinds.length) {
     view.replaceChildren(header, h('div', { class: 'empty' }, h('h2', {}, 'No videos yet'), h('p', {}, 'Add videos on the Owntube website. They show up here by themselves.')));
     return;
   }
-  let kind = prefs.get('phoneKind', 'loops');
+  let kind = prefs.get('phoneKind', 'text');
   if (!kinds.some(([k]) => k === kind)) kind = kinds[0][0];
   const body = h('div', { class: 'card rows' });
   const search = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search', autocomplete: 'off', oninput: () => draw() });
@@ -41,7 +50,7 @@ export function renderLists(view, header) {
     const rows =
       kind === 'lists'
         ? lists.filter((p) => match(p.name)).map((p) => h('a', { class: 'row', href: `#/play/${encodeURIComponent(p.id)}` }, h('span', { class: 'tile-ico' }, icon('list')), h('span', { class: 'row-text' }, h('b', {}, p.name), h('span', { class: 'muted' }, count(videosOf(p).length, 'video'))), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')))
-        : (kind === 'loops' ? looped : videos).filter((v) => match(v.title)).map((v) => videoRow(v));
+        : ({ text: subtitled, loops: looped }[kind] || videos).filter((v) => match(v.title)).map((v) => videoRow(v));
     body.replaceChildren(...(rows.length ? rows : [h('p', { class: 'muted pad' }, 'Nothing found.')]));
   }
   draw();

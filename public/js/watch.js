@@ -4,7 +4,8 @@ import { api, uploadForm } from './api.js';
 import { canTest, hasTest } from './test.js';
 import { answerOf, splitText } from './test-core.js';
 import { captionOf, guessOf, halfFrom, spanOf } from './loop-half.js';
-import { state, videoById, playlistById, refresh } from './state.js';
+import { explainLine } from './explain.js';
+import { state, videoById, playlistById, refresh, isAdmin } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
@@ -384,12 +385,47 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   let halfShown = null; // what halfText shows, so a repeat doesn't announce it again
   const revealBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => { revealed = true; updateHalfUi(); fullBtn.focus(); } });
   const fullBtn = h('button', { class: 'btn', type: 'button', onclick: () => playFullLoop() }, '▶ Play the full loop');
-  const halfPanel = h('section', { class: 'half-panel', hidden: true, 'aria-label': 'Guess the other half' }, halfText, h('div', { class: 'half-actions' }, revealBtn, fullBtn));
+  /** 💡 on a subtitle line (the parent's): Google explains it in a window beside the video. */
+  const explainBtn = () => h('button', { class: 'btn explain-btn', type: 'button', title: 'Let Google AI Mode explain this line, in a window beside the video', onclick: () => {
+    if (!lineLoop) return;
+    pauseToRead();
+    explainLine(captionOf(lineLoop));
+  } }, '💡 Explain');
+  const halfExplain = explainBtn();
+  const halfPanel = h('section', { class: 'half-panel', hidden: true, 'aria-label': 'Guess the other half' }, halfText, h('div', { class: 'half-actions' }, revealBtn, fullBtn, halfExplain));
+  // The subtitle of the loop that plays, or was played last, under the video.
+  let lineLoop = null;
+  const lineText = h('div', { class: 'line-text' });
+  const lineExplain = explainBtn();
+  const linePanel = h('section', { class: 'line-panel', hidden: true, 'aria-label': 'Subtitle' }, lineText, lineExplain);
+  let lineShown = null; // what lineText shows
+  function updateLine() {
+    if (!player?.controllable) return;
+    const t = player.getTime();
+    const now = video.loops.find((x) => x.id === activeLoopId) || video.loops.find((x) => t >= x.a && t < x.b);
+    lineLoop = now || video.loops.find((x) => x.id === lineLoop?.id) || null;
+    const { fr, en, sure } = lineLoop ? captionOf(lineLoop) : { fr: '', en: '' };
+    const secret = !halfPanel.hidden && !revealed; // the answer must not be on the page
+    halfExplain.hidden = !isAdmin() || !fr || secret; // the explanation gives the answer away
+    linePanel.hidden = !halfPanel.hidden || !video.loops.some((x) => captionOf(x).fr);
+    const shown = secret ? '' : JSON.stringify([fr, en, sure]);
+    if (shown === lineShown) return;
+    lineShown = shown;
+    lineExplain.hidden = !isAdmin() || !fr;
+    if (secret) return lineText.replaceChildren();
+    lineText.replaceChildren(
+      fr || en ? h('p', { class: 'line-fr', lang: fr && sure ? 'fr' : null }, fr || en) : h('p', { class: 'muted' }, lineLoop ? 'No text is saved for this loop.' : 'The subtitle shows here when a loop starts.'),
+      ...(fr && en ? [h('p', { class: 'line-en' }, en)] : []),
+    );
+  }
+  const lineTimer = setInterval(updateLine, 250);
+  cleanups.push(() => clearInterval(lineTimer));
   function updateHalfUi() {
     const l = guessing ? video.loops.find((x) => x.id === activeLoopId) : null;
     const guess = l ? guessOf(loop.half) : null;
     halfPanel.hidden = !guess;
     halfCover.hidden = !guess || revealed;
+    updateLine();
     if (!guess) return;
     revealBtn.hidden = revealed;
     revealBtn.textContent = `Show the ${guess.name}`;
@@ -812,6 +848,20 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (!player) return;
     userPausedLoop = !player.isPaused();
     player.toggle();
+  }
+  /** Pauses, also in the silence between two repeats; Play goes on with the same loop. */
+  function pauseToRead() {
+    if (loop.waiting) {
+      clearTimeout(loop.waiting);
+      loop.waiting = null;
+      if (!loop.on) loop.done = loop.full ? 0 : loop.repeat - 1; // the next loop was due: this one once more first
+      loop.on = true;
+      player.hold?.(false);
+      player.seek(span().a);
+      player.pause();
+      userPausedLoop = true;
+      updateLoopUi();
+    } else if (!player.isPaused()) togglePlay();
   }
   /** Waits between repeats: hold quietly where the player can (YouTube), else pause. */
   function holdPlayer() {
@@ -1904,7 +1954,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, halfPanel, ytBar, loopBar, markBar, title, meta, controls, driveNotice, heatPanel),
+      h('div', { class: 'watch-main' }, slot, linePanel, halfPanel, ytBar, loopBar, markBar, title, meta, controls, driveNotice, heatPanel),
       h('div', { class: 'watch-side', id: 'watch-side' }, pinRightBtn, navPanel, study, notesPanel, subsPanel),
       queuePanel,
     );

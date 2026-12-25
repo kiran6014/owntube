@@ -1,11 +1,12 @@
 // The player. A video with saved loops: a small picture, the loop's French and
 // English in big letters under it, and the list of loops. A video without loops
 // fills the screen. The controls sit at the bottom, in reach of one thumb.
-import { videoById, playlistById } from '/js/state.js';
+import { videoById, playlistById, isAdmin } from '/js/state.js';
 import { h, toast, prefs, formatTime } from '/js/ui.js';
 import { createPlayer } from '/js/player.js';
 import { trackWatching } from '/js/tracking.js';
 import { captionOf, guessOf, halfFrom, spanOf } from '/js/loop-half.js';
+import { explainUrl } from '/js/explain.js';
 import { icon } from './icons.js';
 import { LoopRunner } from './loop-runner.js';
 import { keepAwake } from './awake.js';
@@ -86,6 +87,9 @@ export function renderPlayer(view, id, listId) {
   const frLine = h('p', { class: 'cap-fr', lang: 'fr' });
   const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { if (guessing()) return; prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
   const noText = h('p', { class: 'cap-none' });
+  const noEnglish = h('p', { class: 'cap-none no-en' }, 'No English text yet');
+  // Google AI Mode explains the line. A plain link: the iPhone always opens those.
+  const explain = h('a', { class: 'tool', target: '_blank', rel: 'noopener', onclick: () => { if (!facebook && !shownPaused) toggle(); } }, 'Explain');
   // Playing half a loop: the other line stays hidden until you ask for it.
   let revealed = false;
   const guessing = () => (mode === 'loops' ? guessOf(runner.half) : null);
@@ -100,7 +104,7 @@ export function renderPlayer(view, id, listId) {
     window.scrollTo(0, 0);
     if (!on) reveal(shownLoop);
   } }, 'Only text');
-  const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine, noText), guessRow, h('div', { class: 'cap-tools', hidden: !hasText }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn));
+  const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine, noEnglish, noText), guessRow, h('div', { class: 'cap-tools', hidden: !hasText }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn, explain));
   let textOf = null; // the loop whose text is shown
 
   function resize(dir) {
@@ -128,6 +132,9 @@ export function renderPlayer(view, id, listId) {
     noText.textContent = hide && hasText ? 'Listen, then guess.' : hasText ? 'No text is saved for this loop.' : 'The loops of this video have no subtitle text yet. Read or type it on the Owntube website under 💬 Subtitles, and it shows here.';
     enLine.textContent = show ? en : 'Show English';
     enLine.hidden = !en;
+    noEnglish.hidden = !fr || !sure || Boolean(en) || hide || !show;
+    explain.hidden = !isAdmin() || !fr || hide; // the explanation gives the answer away
+    if (!explain.hidden) explain.href = explainUrl({ fr, en });
     enLine.classList.toggle('off', !show);
     enLine.setAttribute('aria-label', guess ? en : show ? `${en} (tap to hide the English)` : 'Show English');
     darkEn.textContent = show ? en : '';
