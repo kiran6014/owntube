@@ -7,7 +7,11 @@
 //   - it pauses when the computer reports no mouse or keyboard use for a few
 //     minutes (Chrome's idle detection, once allowed), and a session paused for
 //     15 minutes ends by itself,
-//   - "Done" ends it. The site's daily time ends it too.
+//   - "Done" ends it. The site's daily time ends it too, unless the parent lets
+//     the child go on with what they are doing (atEnd 'extend').
+//   - "Still there?" checks: the Chrome extension asks, in a window over the
+//     site. Without it this page asks (presence.js), and the clock stops until
+//     the child comes back here and answers.
 // Every 20 seconds the time is sent to the server, which never credits more
 // than the time that really passed and never more than today's minutes.
 // Reminders at 5, 2 and 1 minutes left: in this tab's title, as a message
@@ -17,11 +21,13 @@ import { api } from './api.js';
 import { isAdmin, state } from './state.js';
 import { h, toast, openModal, confirmDialog } from './ui.js';
 import { today } from './tracking.js';
+import { askPresence, myPresenceRules, nextCheckIn } from './presence.js';
 
 const BEAT_MS = 20_000;
 const TICK_MS = 1000;
 const SLEEP_GAP_MS = 90_000; // a gap longer than this between ticks = the computer slept: not counted
 const AUTO_END_PAUSED_MS = 15 * 60_000;
+const PAGE_COUNTDOWN = 60; // seconds to come back to this tab and answer
 
 const REMINDERS = [5, 2, 1]; // minutes left
 
@@ -32,6 +38,7 @@ export const ENDED = {
   stopped: 'page closed',
   replaced: 'started another site',
   closed: 'page closed',
+  away: 'no answer to “Still there?”',
 };
 
 export const duration = (s) => {
@@ -63,7 +70,7 @@ async function idlePermission() {
 let run = null; // { id, name, url, maxMinutes, idleMinutes, saved, pending, last, idle, pausedSince, timers, detector, bar }
 
 function counting() {
-  return Boolean(run) && document.hidden && !run.idle;
+  return Boolean(run) && document.hidden && !run.idle && !run.asking;
 }
 
 /** Adds the time since the last tick if the clock was running. */
@@ -88,6 +95,8 @@ async function send(end = null, { keepalive = false } = {}) {
     const { session } = await api.practiceReport(r.id, { seconds, end, counting: counting() }, { keepalive });
     if (run !== r) return;
     r.saved = session.seconds;
+    r.checking = Boolean(session.checking); // the extension is asking right now
+    r.ending = false;
     if (!session.open) finish(session);
   } catch (err) {
     if (run !== r) return;
@@ -104,6 +113,7 @@ function finish(session) {
   document.removeEventListener('visibilitychange', r.onVisibility);
   window.removeEventListener('pagehide', r.onHide);
   r.abort?.abort();
+  r.asking?.cancel();
   r.bar.remove();
   document.title = r.title;
   const how = session.endedBy === 'done' ? '' : ` (${ENDED[session.endedBy] || 'stopped'})`;
@@ -122,8 +132,9 @@ async function startIdleWatch(r) {
       r.idle = detector.userState === 'idle' || detector.screenState === 'locked';
       accumulate();
       paint();
+      if (r.idle) checkPresence(r, 'idle');
     });
-    await detector.start({ threshold: Math.max(60, (r.idleMinutes || 3) * 60) * 1000, signal: r.abort.signal });
+    await detector.start({ threshold: Math.max(60, Math.min((r.idleMinutes || 3) * 60, r.rules?.idleSeconds || Infinity)) * 1000, signal: r.abort.signal });
     r.idleWatch = true;
     paint();
   } catch {
@@ -140,10 +151,35 @@ function notify(title, body) {
   }
 }
 
+/** "Still there?" asked by this page, when no extension does it. */
+async function checkPresence(r, kind) {
+  if (run !== r || !r.rules || r.asking) return;
+  accumulate();
+  r.asking = askPresence({ kind, name: r.name, countdown: PAGE_COUNTDOWN });
+  accumulate(); // stops the clock
+  paint();
+  const here = await r.asking.answer;
+  if (run !== r) return;
+  r.asking = null;
+  r.idle = false;
+  r.checkAt = r.saved + r.pending + nextCheckIn(r.rules);
+  accumulate();
+  paint();
+  if (here === false) send('away');
+}
+
 /** Reminders at 5, 2 and 1 minutes left (each once), then "Done" by itself at the limit. */
 function remind(r, total) {
   const left = r.limit - total;
-  if (left <= 0 && !r.ending) {
+  if (left <= 0 && r.extend) {
+    if (r.over) return;
+    r.over = true;
+    for (const m of REMINDERS) r.reminded.add(m);
+    toast(`Today’s time on ${r.name} is done. You can finish what you are doing, then press Done.`, 'warn', 10000);
+    notify(`⏰ Today’s time on ${r.name} is done`, 'You can finish what you are doing. Then press Done in Owntube.');
+    return;
+  }
+  if (left <= 0 && !r.ending && !r.checking) {
     r.ending = true;
     send('limit');
     return;
@@ -154,8 +190,9 @@ function remind(r, total) {
   const m = Math.min(...due);
   const text = `${m} minute${m === 1 ? '' : 's'} left on ${r.name}`;
   document.title = `⏰ ${m} min left · ${r.title}`;
-  toast(`${text}. The time stops at the end${r.extension ? ' and the site’s tab closes' : ''}.`, 'warn', 10000);
-  notify(`⏰ ${text}`, r.extension ? 'When the time is up, the site’s tab closes.' : 'When the time is up, practice time stops counting.');
+  const end = r.extend ? 'You can finish what you are doing after that' : r.extension ? 'When the time is up, the site’s tab closes' : 'When the time is up, practice time stops counting';
+  toast(`${text}. ${end}.`, 'warn', 10000);
+  notify(`⏰ ${text}`, `${end}.`);
 }
 
 function paint() {
@@ -163,15 +200,18 @@ function paint() {
   const r = run;
   const total = r.saved + r.pending + (r.wasCounting ? Math.max(0, Math.min(Date.now() - r.last, SLEEP_GAP_MS)) / 1000 : 0);
   r.time.textContent = clock(total);
-  r.left.textContent = `${duration(Math.max(0, r.limit - total))} left today`;
+  r.left.textContent = r.extend && total >= r.limit ? `extra time: ${duration(total - r.limit)}` : `${duration(Math.max(0, r.limit - total))} left today`;
   remind(r, total);
-  const status = counting()
-    ? 'counting'
-    : r.idle
-      ? 'paused: no activity'
-      : 'paused while you’re on Owntube';
+  if (counting() && total >= r.checkAt) return checkPresence(r, 'random');
+  const status = r.asking || r.checking
+    ? 'paused: answer “Still there?”'
+    : counting()
+      ? 'counting'
+      : r.idle
+        ? 'paused: no activity'
+        : 'paused while you’re on Owntube';
   r.status.textContent = status;
-  r.bar.classList.toggle('paused', !counting());
+  r.bar.classList.toggle('paused', !counting() || r.checking);
 }
 
 function begin(session, site, { extension = false } = {}) {
@@ -184,6 +224,10 @@ function begin(session, site, { extension = false } = {}) {
     limit: session.limitSeconds || (site?.maxMinutes || session.maxMinutes || 15) * 60,
     reminded: new Set(),
     extension,
+    extend: session.atEnd === 'extend',
+    // Who asks "Still there?": the extension if it can, else this page.
+    rules: extensionAsks ? null : myPresenceRules(),
+    checkAt: Infinity,
     title: document.title,
     idleMinutes: site?.idleMinutes || 3,
     saved: session.seconds || 0,
@@ -194,6 +238,8 @@ function begin(session, site, { extension = false } = {}) {
     pausedSince: null,
     timers: [],
   };
+  if (r.rules) r.checkAt = r.saved + nextCheckIn(r.rules);
+  if (r.extend && r.saved >= r.limit) r.over = true;
   r.time = h('b', { class: 'practice-time' }, '0:00');
   r.status = h('span', { class: 'practice-status' });
   r.left = h('span', { class: 'practice-left muted' });
@@ -255,6 +301,7 @@ export async function resumePractice() {
   try {
     const data = await api.practice(today());
     extensionOn = data.extension?.state === 'ok';
+    extensionAsks = Boolean(data.extension?.asks);
     if (data.open) begin(data.open, data.sites.find((s) => s.id === data.open.siteId), { extension: extensionOn });
   } catch {
     /* page off or server busy */
@@ -264,6 +311,7 @@ export async function resumePractice() {
 // ---------- the Practice page ----------
 let ticket = 0;
 let extensionOn = false; // the child's Chrome extension reports (it closes the tab when time is up)
+let extensionAsks = false; // … and is new enough to ask "Still there?"
 
 export async function renderPractice(view) {
   if (!view) return;
@@ -281,6 +329,7 @@ export async function renderPractice(view) {
   const admin = isAdmin();
   const perm = await idlePermission();
   extensionOn = data.extension?.state === 'ok';
+  extensionAsks = Boolean(data.extension?.asks);
 
   // Reminders as browser notifications (the Owntube tab is in the background while practising).
   const notifyBox =
@@ -312,12 +361,24 @@ export async function renderPractice(view) {
     admin || !data.sites.length
       ? null
       : extensionOn
-        ? h('p', { class: 'hint' }, '⏰ Each site has a time limit for today. The Owntube Chrome extension shows reminders at 5, 2 and 1 minutes left and closes the site’s tab when the time is up.')
+        ? h('p', { class: 'hint' }, '⏰ Each site has a time limit for today. The Owntube Chrome extension shows reminders at 5, 2 and 1 minutes left and closes the site’s tab when the time is up, unless the site says you may finish what you’re doing.')
         : h(
             'p',
             { class: 'hint warn-note' },
             '⏰ Each site has a time limit for today. The Owntube Chrome extension isn’t reporting from your Chrome right now, so the site’s tab won’t close by itself when the time is up. Practice time still stops counting at the limit, and your parent sees it.',
           );
+
+  const rules = myPresenceRules();
+  const presenceBox =
+    !rules || !data.sites.length
+      ? null
+      : h(
+          'p',
+          { class: 'hint' },
+          extensionAsks
+            ? `👋 Now and then a small window asks “Still there?”. Answer within ${rules.countdown} seconds, or the clock stops and the site closes.`
+            : `👋 Now and then Owntube asks “Still there?” (you hear a sound). Come back to this tab and answer within ${PAGE_COUNTDOWN} seconds, or the session ends.`,
+        );
 
   const idleBox =
     perm === 'unsupported'
@@ -369,6 +430,7 @@ export async function renderPractice(view) {
         ? h('div', { class: 'practice-grid' }, data.sites.map((s) => siteCard(s, data, rerender)))
         : h('div', { class: 'empty' }, h('h2', {}, 'No practice sites yet'), h('p', {}, admin ? 'Add a site with “＋ Add a site” and choose which children see it.' : 'Your parent hasn’t added any practice sites for you yet.')),
       extBox,
+      presenceBox,
       notifyBox,
       idleBox,
       data.recent.length
@@ -407,6 +469,8 @@ function siteCard(s, data, rerender) {
   const st = s.status || { state: 'ready' };
   const sessions = s.sessionsPerDay || 1;
   const limits = `${s.maxMinutes} min a day · ${sessions === 1 ? 'one session' : `${sessions} sessions`} a day`;
+  const who = isAdmin() ? 'they’re' : 'you’re';
+  const atEnd = s.atEnd === 'extend' ? `may finish what ${who} doing when time is up` : 'closes when time is up';
   // What the child sees: open, running, finished for today, or locked behind another site.
   const stateLine = isAdmin()
     ? null
@@ -432,7 +496,7 @@ function siteCard(s, data, rerender) {
     'article',
     { class: `panel practice-card${blocked ? ' is-locked' : ''}` },
     h('div', { class: 'practice-icon', 'aria-hidden': 'true' }, st.state === 'locked' && !isAdmin() ? '🔒' : (s.name || host).slice(0, 1).toUpperCase()),
-    h('div', { class: 'practice-text' }, h('h3', {}, s.name), h('span', { class: 'muted' }, host), h('span', { class: 'muted' }, limits)),
+    h('div', { class: 'practice-text' }, h('h3', {}, s.name), h('span', { class: 'muted' }, host), h('span', { class: 'muted' }, limits), h('span', { class: 'muted' }, atEnd)),
     stateLine,
     isAdmin() ? h('p', { class: 'muted practice-who' }, names.length ? `For ${names.join(', ')}` : 'Not shown to any child yet') : null,
     order.length ? h('p', { class: 'muted practice-who' }, `🔒 Order: ${order.join(' · ')}`) : null,
@@ -478,6 +542,12 @@ async function editSite(site, data, rerender) {
     const idle = h('input', { type: 'number', min: 1, max: 30, value: site?.idleMinutes || 3 });
     const max = h('input', { type: 'number', min: 5, max: 240, value: site?.maxMinutes || 15 });
     const perDay = h('input', { type: 'number', min: 1, max: 10, value: site?.sessionsPerDay || 1 });
+    const atEnd = h(
+      'select',
+      {},
+      h('option', { value: 'close', selected: site?.atEnd !== 'extend' }, 'Force close the site (e.g. games, Duolingo)'),
+      h('option', { value: 'extend', selected: site?.atEnd === 'extend' }, 'Let them finish what they’re doing (e.g. Khan Academy)'),
+    );
     // Per child: show the site, and optionally only after another site is finished for the day.
     const boxes = children.map((c) => {
       const box = h('input', { type: 'checkbox', checked: Boolean(site?.childIds?.includes(c.id)) });
@@ -505,6 +575,7 @@ async function editSite(site, data, rerender) {
             idleMinutes: Number(idle.value),
             maxMinutes: Number(max.value),
             sessionsPerDay: Number(perDay.value),
+            atEnd: atEnd.value,
             childIds: picked.map((b) => b.c.id),
             after: Object.fromEntries(picked.filter((b) => b.after.value).map((b) => [b.c.id, b.after.value])),
           });
@@ -533,7 +604,9 @@ async function editSite(site, data, rerender) {
         h('label', { class: 'field' }, h('span', {}, 'Sessions a day'), perDay),
         h('label', { class: 'field' }, h('span', {}, 'Pause after no activity (min)'), idle),
       ),
-      h('p', { class: 'hint' }, 'A session counts once it has a minute of practice. Reminders come at 5, 2 and 1 minutes left; with the Owntube Chrome extension, the site’s tab closes when the time is up.'),
+      h('p', { class: 'hint' }, 'A session counts once it has a minute of practice. Reminders come at 5, 2 and 1 minutes left.'),
+      h('label', { class: 'field' }, h('span', {}, 'When the time is up'), atEnd),
+      h('p', { class: 'hint' }, 'Force close needs the Owntube Chrome extension on the child’s Chrome. Extra time after the limit counts as practice too (at most 4 hours a day on one site), and “Still there?” checks go on as long as they are switched on for the child on the Family page.'),
       h('p', { class: 'hint' }, 'The site opens in a new tab. Most sites (Khan Academy, Duolingo…) don’t allow being shown inside Owntube.'),
       h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, site ? 'Save' : 'Add site')),
     );

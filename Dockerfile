@@ -16,6 +16,8 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY server.js ./
 COPY lib ./lib
 COPY public ./public
+# For Settings › Download the extension.
+COPY extension ./extension
 
 # Library, uploads, thumbnails and subtitles live in /data (a volume), so
 # rebuilding or updating the container never touches them.

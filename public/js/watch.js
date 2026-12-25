@@ -8,6 +8,7 @@ import { state, videoById, playlistById, refresh } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
+import { goAway, myPresenceRules, watchPresence } from './presence.js';
 import { renameVideoDialog } from './add.js';
 import { startFun, idlePlayer } from './fun.js';
 import { ACTIONS, settings, keyMap, shortcutKeys, keyLabel, toggleFocus, setPane, setDrawer, drawerOpen, onLook } from './settings.js';
@@ -1946,6 +1947,21 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (player.controllable) {
       tracking = trackWatching(player, video);
       cleanups.unshift(() => tracking?.stop());
+      // "Still there?" checks for children. Not for fun-time videos: those spend
+      // minutes instead of earning them.
+      const rules = myPresenceRules();
+      if (rules && !video.earned) {
+        cleanups.push(
+          watchPresence(player, {
+            name: `“${video.title}”`,
+            rules,
+            onAway: () => {
+              api.presenceAway(video.title).catch(() => {});
+              goAway(); // app.js closes the player there, which sends the last watch time
+            },
+          }),
+        );
+      }
     }
   }
   // Fun-time videos: the server must say yes (tasks done, minutes left) and

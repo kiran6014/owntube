@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Owntube Activity",
-  "version": "1.3.3",
-  "description": "Records which websites (domain only) you visit in Chrome and for how long, and sends it to your parent's Owntube dashboard. Shows reminders and closes practice sites when the time your parent set is up. Hides the overlay YouTube draws over videos embedded in Owntube.",
+  "version": "1.4.0",
+  "description": "Records which websites (domain only) you visit in Chrome and for how long, and sends it to your parent's Owntube dashboard. Shows reminders and closes practice sites when the time your parent set is up. Asks \"Still there?\" now and then while practice time counts. Hides the overlay YouTube draws over videos embedded in Owntube.",
   "permissions": ["tabs", "idle", "alarms", "storage", "notifications"],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [

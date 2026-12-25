@@ -13,7 +13,15 @@
 // Owntube how much time is left (GET /ext/practice), shows a reminder at 5, 2
 // and 1 minutes left, and when the time is up closes the site's tabs and tells
 // Owntube (POST /ext/practice/<id>/closed). Same conditions: only after the
-// notice was acknowledged and the extension is connected.
+// notice was acknowledged and the extension is connected. Sites the parent set
+// to "let them finish" stay open; the child is only told that the time is up.
+//
+// "Still there?" checks: while practice time counts, a small window
+// (presence.html) asks for an answer after no mouse or keyboard for a while,
+// and at random moments (rules from Owntube, set by the parent). Owntube stops
+// the clock while asking (POST /ext/practice/<id>/presence). No answer: the
+// site's tabs close and the session ends. For videos the Owntube page asks by
+// itself; without an answer it goes to #/away and that tab is closed here.
 import { getConfig, domainOf, localDay, onHost, IDLE_SECONDS, REPORT_MINUTES } from './shared.js';
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -127,20 +135,151 @@ function practiceAgainIn(seconds) {
   chrome.alarms.create('practice', { when: Date.now() + Math.max(s, 30) * 1000 });
 }
 
+const siteTabs = async (host) => (await chrome.tabs.query({})).filter((t) => t.url && onHost(t.url, host));
+
 /** Closes every tab of the site and returns how many were closed. */
 async function closeSiteTabs(host) {
-  const tabs = (await chrome.tabs.query({})).filter((t) => t.url && onHost(t.url, host));
+  const tabs = await siteTabs(host);
   if (tabs.length) await chrome.tabs.remove(tabs.map((t) => t.id)).catch(() => {});
   return tabs.length;
 }
 
+// ---------- "Still there?" checks ----------
+const WORDS = ['apple', 'river', 'music', 'tiger', 'cloud', 'lemon', 'piano', 'robot', 'snow', 'train', 'garden', 'pencil', 'orange', 'rocket', 'window', 'island'];
+const PRESENCE_RECHECK_S = 30; // look for no activity this often while time counts
+const AWAY_TAB_MS = 60_000; // #/away pages older than this (from the history) aren't closed
+const randomMs = ([a, b]) => (a + Math.random() * (b - a)) * 1000;
+
+/** What to do for an answer: a button after no activity; a word to type or tap for a random check. */
+function challenge(kind) {
+  if (kind === 'idle') return { type: 'button' };
+  const words = [...WORDS].sort(() => Math.random() - 0.5).slice(0, 4);
+  return { type: Math.random() < 0.5 ? 'type' : 'tap', word: words[Math.floor(Math.random() * 4)], words };
+}
+
+async function tellPresence(id, body) {
+  const { cfg } = await ready();
+  const res = await fetch(`${cfg.serverUrl}/ext/practice/${id}/presence`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token}` },
+    body: JSON.stringify(body),
+  });
+  // 404: the session is gone (Owntube was reset), nothing left to tell.
+  if (!res.ok && res.status !== 404) throw new Error(`Owntube answered ${res.status}.`);
+  return res.json();
+}
+
+async function openAskWindow() {
+  const win = await chrome.windows.create({ url: chrome.runtime.getURL('presence.html'), type: 'popup', focused: true, width: 440, height: 360 });
+  return win.id;
+}
+
+/**
+ * Looks whether to ask now. Called with every practice check. Returns the
+ * seconds until it wants to look again.
+ * storage.presence = { id, nextAt, seenAt, ask: null | { name, until, windowId, type, word, words } }
+ */
+async function checkPresence(session) {
+  const { presence: saved } = await chrome.storage.local.get('presence');
+  const rules = session?.open ? session.presence : null;
+  if (!rules) {
+    if (saved) {
+      await chrome.storage.local.set({ presence: null });
+      if (saved.ask) await chrome.windows.remove(saved.ask.windowId).catch(() => {});
+    }
+    return Infinity;
+  }
+  const now = Date.now();
+  const p = saved?.id === session.id ? saved : { id: session.id, seenAt: now, nextAt: rules.everySeconds ? now + randomMs(rules.everySeconds) : null, ask: null };
+  if (p.ask) {
+    // The window counts down by itself; this is for when it was lost.
+    if (now < p.ask.until) return (p.ask.until - now) / 1000 + 2;
+    await nobodyThere(p, session.name, session.host);
+    return Infinity;
+  }
+  // Time that doesn't count (the child is on Owntube) moves the random check on.
+  if (!session.counting && p.nextAt) p.nextAt += now - p.seenAt;
+  p.seenAt = now;
+  if (session.counting) {
+    const idle = (await chrome.idle.queryState(Math.max(15, rules.idleSeconds))) !== 'active';
+    const random = Boolean(p.nextAt) && now >= p.nextAt;
+    if (idle || random) {
+      const { open } = await tellPresence(session.id, { state: 'asking' });
+      if (!open) return Infinity;
+      const ask = { name: session.name, host: session.host, every: rules.everySeconds, until: Date.now() + rules.countdown * 1000, windowId: null, ...challenge(idle ? 'idle' : 'random') };
+      await chrome.storage.local.set({ presence: { ...p, ask } });
+      ask.windowId = await openAskWindow();
+      await chrome.storage.local.set({ presence: { ...p, ask } });
+      return rules.countdown + 2;
+    }
+  }
+  await chrome.storage.local.set({ presence: p });
+  return Math.min(PRESENCE_RECHECK_S, p.nextAt ? (p.nextAt - now) / 1000 : Infinity);
+}
+
+/** The window's answer: true or, when its countdown ran out, false. */
+async function presenceAnswer(here) {
+  const { presence: p } = await chrome.storage.local.get('presence');
+  if (!p?.ask) return;
+  const { name, host, windowId, every } = p.ask;
+  if (!here) return nobodyThere(p, name, host);
+  await chrome.storage.local.set({
+    presence: { ...p, seenAt: Date.now(), nextAt: every ? Date.now() + randomMs(every) : null, ask: null },
+    presencePending: { id: p.id, body: { state: 'here' } },
+  });
+  await chrome.windows.remove(windowId).catch(() => {});
+  await sendPending();
+  practiceAgainIn(PRESENCE_RECHECK_S);
+}
+
+/** Nobody answered: end the session in Owntube and close the question and the site's tabs. */
+async function nobodyThere(p, name, host) {
+  const tabs = (await siteTabs(host)).length;
+  await chrome.storage.local.set({ presence: null, presencePending: { id: p.id, body: { state: 'away', tabs } } });
+  await chrome.windows.remove(p.ask.windowId).catch(() => {});
+  chrome.action.setBadgeText({ text: '' });
+  const r = await sendPending().catch(() => null);
+  if (r && !r.ended) return; // the child had pressed Done in Owntube meanwhile
+  await closeSiteTabs(host);
+  notify(`practice-${p.id}-away`, `${name} was closed`, 'Nobody answered “Still there?”. The time earned before that is kept.');
+}
+
+/** Tells Owntube the answer; tried again at the next check if it can't be reached. */
+async function sendPending() {
+  const { presencePending: m } = await chrome.storage.local.get('presencePending');
+  if (!m) return null;
+  const r = await tellPresence(m.id, m.body);
+  await chrome.storage.local.set({ presencePending: null });
+  return r;
+}
+
+/** An Owntube tab whose video was stopped because nobody answered (…/#/away?t=<when>). */
+async function closeAwayTab(tabId, url) {
+  const m = /#\/away\?t=(\d+)$/.exec(url);
+  if (!m || Math.abs(Date.now() - Number(m[1])) > AWAY_TAB_MS) return;
+  const { tracking, cfg } = await ready();
+  if (!tracking || new URL(url).origin !== new URL(cfg.serverUrl).origin) return;
+  // A moment for the page to send its last watch time.
+  setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), 1000);
+}
+
+// One practice check or answer at a time, so two events can't ask twice.
+let practiceQueue = Promise.resolve();
+function practiceSerial(fn) {
+  const run = practiceQueue.then(fn, fn);
+  practiceQueue = run.catch(() => {});
+  return practiceQueue;
+}
+const checkPractice = () => practiceSerial(practiceStep);
+
 let lastPracticeCheck = 0;
-async function checkPractice() {
+async function practiceStep() {
   lastPracticeCheck = Date.now();
   const { tracking, cfg } = await ready();
   if (!tracking) return;
   let session;
   try {
+    await sendPending();
     const res = await fetch(`${cfg.serverUrl}/ext/practice`, { headers: { Authorization: `Bearer ${cfg.token}` } });
     if (!res.ok) return;
     ({ session } = await res.json());
@@ -150,6 +289,7 @@ async function checkPractice() {
   const { practiceSeen = {} } = await chrome.storage.local.get('practiceSeen');
   if (!session) {
     chrome.action.setBadgeText({ text: '' });
+    await checkPresence(null);
     return;
   }
   if (!practiceSeen[session.id]) {
@@ -157,6 +297,7 @@ async function checkPractice() {
     practiceSeen[session.id] = { reminded: session.reminders.filter((m) => m * 60 >= session.limitSeconds - 2) };
   }
   const seen = practiceSeen[session.id];
+  let again = Infinity;
   if (session.open) {
     const left = session.remaining;
     // Reminders at 5, 2 and 1 minutes left: once each, only the latest if several are due.
@@ -164,13 +305,17 @@ async function checkPractice() {
     if (due.length) {
       seen.reminded.push(...due);
       const m = Math.min(...due);
-      notify(`practice-${session.id}-${m}`, `⏰ ${m} minute${m === 1 ? '' : 's'} left on ${session.name}`, `When today’s time is up, ${session.name} will close.`);
+      notify(`practice-${session.id}-${m}`, `⏰ ${m} minute${m === 1 ? '' : 's'} left on ${session.name}`, session.atEnd === 'extend' ? 'After that you can finish what you are doing.' : `When today’s time is up, ${session.name} will close.`);
+    }
+    if (session.overtime && !seen.overtime) {
+      seen.overtime = true;
+      notify(`practice-${session.id}-end`, `Today’s time on ${session.name} is done`, 'You can finish what you are doing. Then press Done in Owntube.');
     }
     chrome.action.setBadgeBackgroundColor({ color: '#ffb020' });
-    chrome.action.setBadgeText({ text: left <= 300 ? `${Math.max(1, Math.ceil(left / 60))}m` : '' });
+    chrome.action.setBadgeText({ text: session.overtime ? '✓' : left <= 300 ? `${Math.max(1, Math.ceil(left / 60))}m` : '' });
     // Ask again at the next reminder or the end, whichever comes first (and at least every minute).
     const marks = [...session.reminders.map((m) => left - m * 60 - 1), left + 2].filter((x) => x > 0);
-    practiceAgainIn(Math.min(PRACTICE_RECHECK_S, ...marks, session.counting ? Infinity : PRACTICE_RECHECK_S));
+    again = Math.min(PRACTICE_RECHECK_S, ...marks);
   } else if (session.closeTabs && !seen.closed) {
     const tabs = await closeSiteTabs(session.host);
     seen.closed = true;
@@ -189,6 +334,8 @@ async function checkPractice() {
   // Keep only the latest few sessions.
   const keep = Object.fromEntries(Object.entries(practiceSeen).slice(-20));
   await chrome.storage.local.set({ practiceSeen: keep });
+  again = Math.min(again, await checkPresence(session));
+  if (Number.isFinite(again)) practiceAgainIn(again);
 }
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
@@ -212,6 +359,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
 });
 chrome.tabs.onActivated.addListener(() => checkpoint());
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.url) closeAwayTab(tabId, change.url);
   if (change.url && tab.active) {
     checkpoint();
     // A practice site may just have been opened from Owntube: start the reminders without waiting a minute.
@@ -219,12 +367,29 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   }
 });
 chrome.windows.onFocusChanged.addListener(() => checkpoint());
-chrome.idle.onStateChanged.addListener(() => checkpoint());
+chrome.idle.onStateChanged.addListener(async () => {
+  checkpoint();
+  // Ask "Still there?" right away instead of at the next look.
+  if ((await chrome.storage.local.get('presence')).presence) checkPractice();
+});
+// The question was closed instead of answered: show it again while there is time.
+chrome.windows.onRemoved.addListener((windowId) =>
+  practiceSerial(async () => {
+    const { presence: p } = await chrome.storage.local.get('presence');
+    if (!p?.ask || p.ask.windowId !== windowId || p.ask.until - Date.now() < 1000) return;
+    p.ask.windowId = await openAskWindow();
+    await chrome.storage.local.set({ presence: p });
+  }),
+);
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.acknowledged || changes.serverUrl || changes.token) checkpoint().then(report);
 });
 // Pages of the extension ask for a report now ("Save and test").
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg?.type === 'presence') {
+    practiceSerial(() => presenceAnswer(msg.here === true)).then(() => reply({}));
+    return true;
+  }
   if (msg?.type === 'report-now') {
     checkpoint()
       .then(report)
