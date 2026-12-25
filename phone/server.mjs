@@ -7,6 +7,7 @@
 // Settings (environment): PORT (3020), HOST (127.0.0.1), OWNTUBE_URL (http://127.0.0.1:3000).
 import http from 'node:http';
 import https from 'node:https';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,8 +47,17 @@ function fileFor(pathname) {
   return file.startsWith(PAGES + path.sep) && TYPES[path.extname(file)] ? file : null;
 }
 
+/** Changes whenever one of the app's files does, so an open app can notice an update. */
+function versionOf() {
+  const hash = crypto.createHash('sha256');
+  const pages = fs.readdirSync(PAGES, { recursive: true }).map((f) => path.join(PAGES, f)).filter((f) => TYPES[path.extname(f)]);
+  for (const f of [...pages.sort(), ...[...SHARED_FILES].map((n) => path.join(SHARED, n))]) hash.update(path.basename(f)).update(fs.readFileSync(f));
+  return hash.digest('hex').slice(0, 8);
+}
+
 export function createPhoneServer({ owntubeUrl = 'http://127.0.0.1:3000', log = console } = {}) {
   const target = new URL(owntubeUrl);
+  const version = versionOf();
   const client = target.protocol === 'https:' ? https : http;
 
   function passOn(req, res) {
@@ -92,6 +102,7 @@ export function createPhoneServer({ owntubeUrl = 'http://127.0.0.1:3000', log = 
     // YouTube's embedded player needs the page origin as referrer.
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     if (pathname === '/healthz') return res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end('ok');
+    if (pathname === '/version') return res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end(version);
 
     const file = ['GET', 'HEAD'].includes(req.method) ? fileFor(pathname) : null;
     fs.stat(file || '', (err, info) => {

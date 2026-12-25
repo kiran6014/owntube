@@ -19,14 +19,17 @@ window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }, Pl
   window.__p = this; setTimeout(() => opts.events.onReady(), 50);
 } };
 setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady(), 20);`;
-// A tall reel in a stand-in for Facebook's player.
+// A tall reel in a stand-in for Facebook's player. Like an iPhone it ignores
+// play() after a pause, until you tap inside its own frame.
 const FB_STUB = `
 const subs = {};
 window.FB = { init() {}, Event: { subscribe: (n, f) => { subs[n] = f; }, unsubscribe() {} }, XFBML: { parse(host) {
   const el = host.querySelector('.fb-video'); const f = document.createElement('iframe'); f.srcdoc = '<body style="margin:0;height:100vh;background:linear-gradient(#654,#246)">';
   f.style.cssText = 'width:400px;height:711px;border:0'; el.append(f);
-  let t = 0, muted = false; const on = {}; const emit = (n) => on[n] && on[n](); setInterval(() => { t += 0.1; }, 100);
-  const p = { subscribe: (n, f) => { on[n] = f; return { release() {} }; }, getCurrentPosition: () => t, getDuration: () => 60, seek: (x) => { t = x; }, play: () => emit('startedPlaying'), pause: () => emit('paused'), isMuted: () => muted, unmute() {}, getVolume: () => 1, setVolume() {} };
+  let t = 0, muted = false, st = 0, stopped = false; const on = {}; const emit = (n) => on[n] && on[n](); setInterval(() => { if (st) t += 0.1; }, 100);
+  const go = () => { st = 1; emit('startedPlaying'); }; const halt = () => { st = 0; stopped = true; emit('paused'); };
+  f.addEventListener('load', () => f.contentDocument.addEventListener('click', () => (st ? halt() : go()))); window.__fb = { time: () => t, made: (window.__fb?.made || 0) + 1 };
+  const p = { subscribe: (n, f) => { on[n] = f; return { release() {} }; }, getCurrentPosition: () => t, getDuration: () => 60, seek: (x) => { t = x; }, play: () => stopped || go(), pause: halt, isMuted: () => muted, unmute() {}, getVolume: () => 1, setVolume() {} };
   setTimeout(() => { subs['xfbml.ready']({ type: 'video', id: el.id, instance: p }); p.play(); }, 100);
 } } };
 window.fbAsyncInit();`;
@@ -61,6 +64,10 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await api('PATCH', `/api/videos/${v1.id}`, { testEligible: true });
   const reel = (await api('POST', '/api/videos/facebook', { url: 'https://www.facebook.com/reel/1234567890123456', title: 'A reel' })).video;
   const drive = (await api('POST', '/api/videos/drive', { url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view', title: 'From Drive' })).video;
+  const cut = await video('fghijklmnop', 'Cut-off names');
+  await api('POST', `/api/videos/${cut.id}/loops`, { a: 5, b: 8, label: 'Une phrase très longue…' });
+  const bare = await video('ghijklmnopq', 'Bare loops');
+  await api('POST', `/api/videos/${bare.id}/loops`, { a: 5, b: 8, label: 'Sentence 1' });
   const list = (await api('POST', '/api/playlists', { name: 'Commute' })).playlist;
   await api('POST', `/api/playlists/${list.id}/videos`, { videoIds: [v1.id, v2.id] });
   const child = async (name) => (await api('POST', '/api/admin/users', { name, email: `${name.toLowerCase()}@example.com`, password: 'child-pass-1' })).user;
@@ -110,7 +117,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await shot('sign-in');
   await signIn(page, 'p@example.com', 'parent-pass-1');
   assert.deepEqual(await page.locator('.tabs a').allTextContents(), ['Play', 'Test', 'Dashboard']);
-  assert.equal(await page.locator('.rows .row').count(), 1, 'videos with loops first');
+  assert.equal(await page.locator('.rows .row').count(), 3, 'videos with loops first');
   await page.click('.seg button:has-text("Playlists")');
   await page.click('.rows a:has-text("Commute")');
   await page.waitForSelector('.top h1:has-text("Commute")');
@@ -193,6 +200,36 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await page.waitForSelector('.watch.idle', { state: 'attached' });
   await page.waitForTimeout(400);
   await shot('reel');
+  // The phone's own button pauses it; "play" is then ignored, so say what to do.
+  await page.click('.peek');
+  await page.waitForSelector('.watch:not(.idle)', { state: 'attached' });
+  await page.click('button.big[aria-label="Pause"]');
+  await page.click('button.big[aria-label="Play"]');
+  await page.waitForSelector('.start-hint:has-text("Tap the video to go on")');
+  await shot('reel-stuck');
+  const tapVideo = () => page.touchscreen.tap(width / 2, height / 2);
+  await tapVideo();
+  await page.waitForSelector('button.big[aria-label="Pause"]');
+  assert.equal(await page.isVisible('.start-hint'), false);
+  await page.waitForSelector('.watch.idle', { state: 'attached' });
+  await tapVideo(); // pauses, and the controls come back
+  await page.waitForSelector('.watch:not(.idle) button.big[aria-label="Play"]');
+  await page.click('button.big[aria-label="Play"]');
+  await page.waitForSelector('.start-hint:has-text("Tap the video to go on")');
+  const stoppedAt = await page.evaluate(() => window.__fb.time());
+  await page.click('button.big[aria-label="Play"]'); // again: a fresh player, same second
+  await page.waitForSelector('button.big[aria-label="Pause"]');
+  assert.equal(await page.evaluate(() => window.__fb.made), 2);
+  assert.ok((await page.evaluate(() => window.__fb.time())) >= stoppedAt);
+  await page.click('a[aria-label^="Home"]');
+  await page.waitForSelector('.top h1:has-text("Play")');
+  // Loops whose text a test can't use, and loops without any text.
+  await page.goto(`${base}/#/v/${cut.id}`);
+  await page.waitForSelector('.cap-fr:has-text("Une phrase très longue…")');
+  await page.goto(`${base}/#/v/${bare.id}`);
+  await page.waitForSelector('.cap-none:has-text("no subtitle text yet")');
+  await page.waitForSelector('.frame.started');
+  await shot('no-text');
   await page.goto(`${base}/#/v/${drive.id}`);
   await page.waitForSelector('.watch.plain', { state: 'attached' });
   assert.ok((await page.locator('.stage iframe').boundingBox()).height > height - 80);
@@ -266,6 +303,19 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.doesNotMatch(await kid.textContent('#view'), /Cartoon|Fun/, 'fun-time videos stay on the website');
   await kid.goto(`${base}/#/dash`);
   await kid.waitForSelector('.top h1:has-text("Play")');
+
+  // ---- a new version: loaded when you come back to the app; the cache button ----
+  await page.evaluate(() => { window.__old = true; });
+  await page.route('**/version', (rt) => rt.fulfill({ body: 'ffffffff' }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction(() => !window.__old && document.querySelector('.top'));
+  await page.evaluate(() => { window.__old = true; });
+  await page.click('button[aria-label="Your account"]');
+  await page.waitForSelector('.version:has-text("Version ffffffff")');
+  await shot('account');
+  await page.click('button:has-text("Clear cache and reload")');
+  await page.waitForFunction(() => !window.__old && document.querySelector('.top'));
+  assert.equal(await page.isVisible('input[name=email]'), false, 'still logged in');
 
   // ---- log out ----
   await page.click('button[aria-label="Your account"]');

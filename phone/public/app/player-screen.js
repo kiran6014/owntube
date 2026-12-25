@@ -5,10 +5,11 @@ import { videoById, playlistById } from '/js/state.js';
 import { h, toast, prefs, formatTime } from '/js/ui.js';
 import { createPlayer } from '/js/player.js';
 import { trackWatching } from '/js/tracking.js';
-import { answerOf } from '/js/test-core.js';
 import { icon } from './icons.js';
 import { LoopRunner } from './loop-runner.js';
 import { keepAwake } from './awake.js';
+import { captionOf } from './caption.js';
+import { steady } from './steady.js';
 
 const FOREVER = 'forever';
 const times = (v) => (v === FOREVER ? Infinity : Number(v));
@@ -23,7 +24,7 @@ const SIZES = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75]; // of the subtitle text
 
 /** The lines to show for a loop in the list. */
 export function linesOf(loop, i) {
-  const { fr, en } = answerOf(loop);
+  const { fr, en } = captionOf(loop);
   const main = fr || en || loop.label || `Loop ${i + 1}`;
   return { main, sub: fr && en ? en : '' };
 }
@@ -32,8 +33,9 @@ export function renderPlayer(view, id, listId) {
   const video = videoById(id);
   const list = listId && playlistById(listId);
   const back = h('a', { class: 'round', href: list ? `#/play/${encodeURIComponent(list.id)}` : '#/play', 'aria-label': 'Back' }, icon('back'));
+  const home = h('a', { class: 'round', href: '#/play', 'aria-label': 'Home: choose a video' }, icon('home', 22));
   if (!video || video.locked) {
-    view.replaceChildren(h('header', { class: 'top sub' }, back, h('h1', {}, 'Video')), h('p', { class: 'muted pad' }, video ? 'Fun-time videos play on the Owntube website.' : 'This video is no longer in your library.'));
+    view.replaceChildren(h('header', { class: 'top sub' }, back, h('h1', {}, 'Video'), home), h('p', { class: 'muted pad' }, video ? 'Fun-time videos play on the Owntube website.' : 'This video is no longer in your library.'));
     return null;
   }
   prefs.set('phoneLast', { id, list: list?.id || null });
@@ -41,7 +43,9 @@ export function renderPlayer(view, id, listId) {
   const loops = [...(video.loops || [])].sort((x, y) => x.a - y.a);
   const canControl = video.source !== 'drive'; // Drive's player can't be controlled
   const full = !loops.length || !canControl; // nothing to list: the picture gets the whole screen
-  const hasText = !full && loops.some((l) => answerOf(l).fr || answerOf(l).en);
+  const hasText = loops.some((l) => captionOf(l).fr || captionOf(l).en);
+  // Facebook's player needs your taps itself (see steady.js): nothing lies over it.
+  const facebook = video.source === 'facebook';
   let mode = !full ? prefs.get(`phoneMode:${id}`, 'loops') : 'whole';
   let rounds = 0; // whole video: times it was played to the end
   let player = null;
@@ -56,7 +60,8 @@ export function renderPlayer(view, id, listId) {
   const stage = h('div', { class: 'stage' });
   const shield = h('button', { class: 'shield', type: 'button', 'aria-label': full ? 'Show or hide the controls' : 'Play or pause', onclick: () => (full ? showChrome(screen.classList.contains('idle')) : toggle()) });
   const hint = h('p', { class: 'start-hint', hidden: true }, 'Tap the video once to start');
-  const frame = h('div', { class: 'frame' }, stage, canControl ? shield : null);
+  const frame = h('div', { class: 'frame' }, stage, canControl && !facebook ? shield : null);
+  const peek = full && facebook ? h('button', { class: 'round peek', type: 'button', 'aria-label': 'Show the controls', onclick: () => showChrome(true) }, icon('sliders', 22)) : null;
   const settings = h('div', { class: 'picks' });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'What to play' });
   const loopList = h('ol', { class: 'card rows loop-rows' });
@@ -76,6 +81,7 @@ export function renderPlayer(view, id, listId) {
   // ---------- subtitles: the loop's own text, French over English ----------
   const frLine = h('p', { class: 'cap-fr', lang: 'fr' });
   const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
+  const noText = h('p', { class: 'cap-none' });
   const sizeBtn = (label, name, dir) => h('button', { class: 'tool', type: 'button', 'aria-label': name, onclick: () => resize(dir) }, label);
   const focusBtn = h('button', { class: 'tool', type: 'button', 'aria-pressed': 'false', onclick: () => {
     const on = screen.classList.toggle('focus');
@@ -84,7 +90,7 @@ export function renderPlayer(view, id, listId) {
     window.scrollTo(0, 0);
     if (!on) reveal(shownLoop);
   } }, 'Only text');
-  const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine), h('div', { class: 'cap-tools' }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn));
+  const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine, noText), h('div', { class: 'cap-tools', hidden: !hasText }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn));
   let textOf = null; // the loop whose text is shown
 
   function resize(dir) {
@@ -93,10 +99,14 @@ export function renderPlayer(view, id, listId) {
     drawText();
   }
   function drawText() {
-    const { fr, en } = textOf ? answerOf(textOf) : { fr: '', en: '' };
+    const { fr, en, sure } = textOf ? captionOf(textOf) : { fr: '', en: '' };
     const show = prefs.get('phoneEnglish', true);
     screen.style.setProperty('--size', prefs.get('phoneText', 1));
     frLine.textContent = darkFr.textContent = fr;
+    frLine.lang = sure ? 'fr' : '';
+    frLine.hidden = !fr;
+    noText.hidden = Boolean(fr || en) || (hasText && !textOf);
+    noText.textContent = hasText ? 'No text is saved for this loop.' : 'The loops of this video have no subtitle text yet. Read or type it on the Owntube website under 💬 Subtitles, and it shows here.';
     enLine.textContent = show ? en : 'Show English';
     enLine.hidden = !en;
     enLine.classList.toggle('off', !show);
@@ -108,7 +118,8 @@ export function renderPlayer(view, id, listId) {
   const runner = new LoopRunner({
     loops,
     repeat: times(prefs.get('phoneRepeat', 3)),
-    gap: Number(prefs.get('phoneGap', 1)),
+    // Facebook can't be started again by itself after a pause, so it never stops between repeats.
+    gap: facebook ? 0 : Number(prefs.get('phoneGap', 1)),
     then: prefs.get('phoneThen', 'next'),
     onLap: () => tracking?.loop(),
     onChange: () => {
@@ -135,11 +146,11 @@ export function renderPlayer(view, id, listId) {
         rounds = 0;
         if (!whole) runner.set({ repeat: times(v) });
       }),
-      ...(video.source === 'facebook' ? [] : [pick('Speed', [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.25, 1.5].map((r) => [r, `${r}×`]), prefs.get('phoneRate', 1), (v) => { prefs.set('phoneRate', Number(v)); player?.setRate(Number(v)); })]),
+      ...(facebook ? [] : [pick('Speed', [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.25, 1.5].map((r) => [r, `${r}×`]), prefs.get('phoneRate', 1), (v) => { prefs.set('phoneRate', Number(v)); player?.setRate(Number(v)); })]),
       ...(whole ? [] : [
-        pick('Pause', [[0, 'None'], [1, '1 s'], [2, '2 s'], [3, '3 s'], [5, '5 s'], [8, '8 s']], prefs.get('phoneGap', 1), (v) => { prefs.set('phoneGap', Number(v)); runner.set({ gap: Number(v) }); }),
+        facebook ? null : pick('Pause', [[0, 'None'], [1, '1 s'], [2, '2 s'], [3, '3 s'], [5, '5 s'], [8, '8 s']], prefs.get('phoneGap', 1), (v) => { prefs.set('phoneGap', Number(v)); runner.set({ gap: Number(v) }); }),
         pick('Then', [['next', 'Next loop'], ['around', 'Next, then start over'], ['stop', 'Stop']], prefs.get('phoneThen', 'next'), (v) => { prefs.set('phoneThen', v); runner.set({ then: v }); }),
-      ]),
+      ].filter(Boolean)),
     );
   }
 
@@ -164,6 +175,8 @@ export function renderPlayer(view, id, listId) {
   // ---------- controls ----------
   function toggle() {
     if (!player) return;
+    // Facebook ignored "play" and you press it again: start its player anew, at the same second.
+    if (started && player.isStuck?.()) return openPlayer(player.getTime());
     if (mode === 'loops') runner.toggle();
     else player.toggle();
     paint();
@@ -274,8 +287,8 @@ export function renderPlayer(view, id, listId) {
   }
 
   // ---------- the screen ----------
-  const head = h('div', { class: 'head' }, h('header', { class: 'top sub' }, back, h('h1', {}, video.title), canControl ? darkBtn : null), frame, hint, hasText ? captions : null);
-  const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}` }, head, full ? null : [seg, settings, loopList], canControl ? controls : null, dark);
+  const head = h('div', { class: 'head' }, h('header', { class: 'top sub' }, back, h('h1', {}, video.title), canControl ? darkBtn : null, home), frame, peek, hint, full ? null : captions);
+  const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}${facebook ? ' fb' : ''}` }, head, full ? null : [seg, settings, loopList], canControl ? controls : null, dark);
   if (full && canControl) controls.prepend(settings);
   drawLoops();
   view.replaceChildren(screen);
@@ -284,40 +297,50 @@ export function renderPlayer(view, id, listId) {
   showChrome(true);
 
   // ---------- the player ----------
-  const startAt = mode === 'loops' ? savedLoop.a : prefs.get(`pos:${id}`, video.start || 0);
-  player = createPlayer(stage, video, {
-    startAt,
-    ownControls: true,
-    subtitles: false,
-    onReady: () => {
-      if (closed) return;
-      if (!canControl) return;
-      player.setRate(prefs.get('phoneRate', 1));
-      tracking = trackWatching(player, video);
-      runner.player = player;
-      if (mode === 'loops') runner.play(savedLoop);
-      setTimeout(() => { if (!started && !closed) hint.hidden = false; }, 1500);
-    },
-    onEnded: () => {
-      if (mode === 'loops') return runner.videoEnded();
-      rounds += 1;
-      prefs.set(`pos:${id}`, 0);
-      if (rounds < times(prefs.get('phoneRepeatWhole', 1))) {
-        player.seek(0);
-        player.play();
-      } else if (list && neighbour(1)) openVideo(neighbour(1));
-    },
-    onError: (message) => {
-      hint.hidden = true;
-      stage.replaceChildren(h('p', { class: 'player-error' }, message));
-      closePlayer();
-    },
-  });
-  if (player.element) player.element.controls = false; // our own controls are below
+  function openPlayer(from) {
+    closePlayer()?.destroy();
+    hint.hidden = true;
+    const made = createPlayer(stage, video, {
+      startAt: from,
+      ownControls: true,
+      subtitles: false,
+      onReady: () => {
+        if (closed || !canControl || !player) return;
+        player.setRate(prefs.get('phoneRate', 1));
+        tracking = trackWatching(player, video);
+        runner.player = player;
+        if (mode === 'loops') runner.play(runner.current || savedLoop, started ? from : undefined);
+        else if (started) player.play();
+        setTimeout(() => { if (!started && !closed) hint.hidden = false; }, 1500);
+      },
+      onEnded: () => {
+        if (mode === 'loops') return runner.videoEnded();
+        rounds += 1;
+        prefs.set(`pos:${id}`, 0);
+        if (rounds < times(prefs.get('phoneRepeatWhole', 1))) {
+          player.seek(0);
+          player.play();
+        } else if (list && neighbour(1)) openVideo(neighbour(1));
+      },
+      onError: (message) => {
+        hint.hidden = true;
+        stage.replaceChildren(h('p', { class: 'player-error' }, message));
+        closePlayer();
+      },
+    });
+    player = facebook ? steady(made, { onStuck: (stuck) => {
+      hint.textContent = started ? 'Tap the video to go on' : 'Tap the video once to start';
+      hint.hidden = !stuck;
+      if (stuck) showChrome(true);
+    } }) : made;
+    if (player.element) player.element.controls = false; // our own controls are below
+  }
+  openPlayer(mode === 'loops' ? savedLoop.a : prefs.get(`pos:${id}`, video.start || 0));
 
   let ticks = 0;
   const timer = setInterval(() => {
     if (!player || !canControl) return;
+    player.watch?.();
     if (!started && !player.isPaused()) {
       started = true;
       hint.hidden = true;
