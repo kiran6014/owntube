@@ -12,15 +12,16 @@ window.__ytMuted = window.__ytMuted || false; window.__ytVol = 100;
 window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }, Player: function (el, opts) {
   let t = 0, st = 1, rate = Number(sessionStorage.getItem('ytRate') || window.__startRate || 1); let shownRate = rate; window.__rate = () => rate; window.__setRate = (r) => { rate = r; shownRate = r; }; const dur = 600;
   const f = document.createElement('iframe'); f.style.border = '0'; el.replaceWith(f);
-  const slides = [[5, 'Je m\u2019appelle Camille.', 'My name is Camille.'], [7, 'J\u2019aime vraiment la musique.', 'I really love music.'], [9, 'Il fait très beau à la mer.', 'The weather is lovely at the sea.'], [30, 'À demain !', '']];
-  const css = 'position:absolute;left:0;right:0;height:17.5%;background:#000;color:#fff;font:bold 3.6vw sans-serif;display:flex;align-items:center;justify-content:center;';
+  const slides = [[5, 'Je m\u2019appelle Camille.', 'My name is Camille.'], [7, 'J\u2019aime vraiment la musique.', 'I really love music.'], [9, 'Il fait très beau à la mer.', 'The weather is lovely at the sea.'], [30, 'À demain !', ''], [36, 'Je prends mon sac.', 'I take my bag.'], [40, 'Je mange.', 'I eat.']];
+  const css = 'position:absolute;left:0;right:0;height:15.5%;background:#000;color:#fff;font:bold 3.6vw sans-serif;display:flex;align-items:center;justify-content:center;';
   let shown = '';
   setInterval(() => {
     const s = slides.filter((x) => t >= x[0] - 0.3).pop();
     const d = f.contentDocument;
     if (!d || !d.body || !s || shown === s[1]) return;
     shown = s[1];
-    d.body.style.cssText = 'margin:0;background:#56a;height:100vh;';
+    // The scene reaches a little into both strips, as on the real slides.
+    d.body.style.cssText = 'margin:0;height:100vh;background:repeating-radial-gradient(ellipse at 30% 50%, #c63 0 9px, #38a 11px 23px, #dc6 25px 31px, #222 33px 40px);';
     d.body.innerHTML = '<div style="' + css + 'top:0">' + s[1] + '</div><div style="' + css + 'bottom:0">' + s[2] + '</div>';
   }, 100);
   const set = (s) => { if (s !== st) { st = s; opts.events.onStateChange && opts.events.onStateChange({ data: s }); } };
@@ -58,6 +59,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
     await fetch(`${base}/api/videos/${video.id}/loops`, { method: 'POST', headers: J, body: JSON.stringify({ a: 5 + i * 2, b: 6.5 + i * 2, label: `${texts[i][0]} — ${texts[i][1]}` }) });
   }
   await fetch(`${base}/api/videos/${video.id}/loops`, { method: 'POST', headers: J, body: JSON.stringify({ a: 30, b: 33, label: 'Sentence 4' }) });
+  for (const a of [36, 40]) await fetch(`${base}/api/videos/${video.id}/loops`, { method: 'POST', headers: J, body: JSON.stringify({ a, b: a + 3 }) });
 
   const browser = await chromium.launch({ channel: 'chromium', args: ['--auto-accept-this-tab-capture'] });
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' });
@@ -85,7 +87,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await page.waitForSelector('.ocr-gaps li', { timeout: 90000 }).catch(async () => { throw new Error(await page.textContent('.ocr-screen')); });
   const log = await page.textContent('.ocr-log');
   console.log(log);
-  assert.match(log, /4 of 4 loops saved/);
+  assert.match(log, /6 of 6 loops saved/);
   assert.match(await page.textContent('.ocr-gaps'), /Missing lines \(1\)/);
   await page.fill('.ocr-gaps textarea[lang="en"]', 'See you tomorrow!');
   if (shots) await page.screenshot({ path: path.join(shots, 'ocr-gaps.png'), fullPage: true });
@@ -119,6 +121,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   assert.match(v.loops[0].fr, /^Je m.appelle Camille\.$/);
   assert.equal(v.loops[1].en, 'I really love music.');
   assert.equal(v.loops[2].en, 'The weather is lovely at the sea.');
+  assert.deepEqual(v.loops.slice(4).map((l) => [l.fr, l.en]), [['Je prends mon sac.', 'I take my bag.'], ['Je mange.', 'I eat.']], 'short lines');
   await page.waitForSelector('.subs-row:has-text("subtitles read")');
   if (shots) await page.screenshot({ path: path.join(shots, 'subtitles-page.png') });
   await page.goto(`${base}/#/library`);

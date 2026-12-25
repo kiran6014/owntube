@@ -27,8 +27,21 @@ main.append(watchHost, view);
 const searchInput = document.getElementById('search');
 let watching = null; // { key, videoId, listId, destroy, background, foreground, isBackground }
 let filters = { source: 'all', language: prefs.get('languageFilter', 'all'), loops: prefs.get('loopsFilter', 'all') };
+let playlistLoops = prefs.get('playlistLoopsFilter', 'all'); // the same filter on playlist pages
 /** Loop status of a video: 'verified', 'check' (has loops, not checked yet) or 'none'. */
 const loopStatus = (v) => (!v.loops?.length ? 'none' : v.loopsVerified ? 'verified' : 'check');
+
+/** The menu that filters by loop status, for the Library and the playlist pages. */
+const loopFilter = (value, onPick) =>
+  h(
+    'select',
+    { class: 'chip', 'aria-label': 'Filter by loop status', onchange: (e) => onPick(e.target.value) },
+    [['all', 'All loop states'], ['verified', '✓ Loops verified'], ['check', '🔁 Loops to check'], ['none', 'No loops']].map(([v, l]) => h('option', { value: v, selected: v === value }, l)),
+  );
+const playlistFilter = (redraw) => loopFilter(playlistLoops, (v) => { playlistLoops = v; prefs.set('playlistLoopsFilter', v); redraw(); });
+/** The rows of a playlist to show: [video, its place in the playlist]. */
+const playlistRows = (videos) => videos.map((v, i) => [v, i]).filter(([v]) => playlistLoops === 'all' || loopStatus(v) === playlistLoops);
+const nothingLeft = () => h('div', { class: 'empty' }, h('h2', {}, 'Nothing matches'), h('p', {}, 'No video of this playlist has this loop status.'));
 
 // ---------- routing ----------
 function parseRoute() {
@@ -370,11 +383,7 @@ function renderLibrary() {
     { class: 'page-header' },
     h('h1', {}, viewingChild() ? `${state.actor.name}’s library` : 'Library'),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by source' }, chip('all', 'All'), chip('youtube', 'YouTube'), chip('drive', 'Google Drive'), chip('facebook', 'Facebook'), chip('upload', 'Uploaded')),
-    h(
-      'select',
-      { class: 'chip', 'aria-label': 'Filter by loop status', onchange: (e) => { filters.loops = e.target.value; prefs.set('loopsFilter', filters.loops); renderLibrary(); } },
-      [['all', 'All loop states'], ['verified', '✓ Loops verified'], ['check', '🔁 Loops to check'], ['none', 'No loops']].map(([v, l]) => h('option', { value: v, selected: v === filters.loops }, l)),
-    ),
+    loopFilter(filters.loops, (v) => { filters.loops = v; prefs.set('loopsFilter', v); renderLibrary(); }),
     langs.length
       ? h(
           'select',
@@ -553,6 +562,7 @@ function renderPlaylist(id) {
   }
   const videos = p.videoIds.map(videoById).filter(Boolean);
   if (p.readonly) return renderSharedPlaylist(p, videos);
+  const rows = playlistRows(videos);
 
   const nameInput = h('input', {
     class: 'playlist-name',
@@ -580,7 +590,8 @@ function renderPlaylist(id) {
     h('button', { class: 'btn', type: 'button', onclick: () => openAddDialog({ playlistId: p.id }) }, '＋ New video'),
     h('button', { class: 'btn danger', type: 'button', onclick: () => deletePlaylist(p) }, 'Delete playlist'),
     isAdmin() ? shareSwitch(p) : null,
-    h('p', { class: 'sub' }, `${videos.length} video${videos.length === 1 ? '' : 's'} · drag ⠿ to reorder`),
+    videos.length ? playlistFilter(() => renderPlaylist(id)) : null,
+    h('p', { class: 'sub' }, `${rows.length < videos.length ? `${rows.length} of ` : ''}${videos.length} video${videos.length === 1 ? '' : 's'} · drag ⠿ to reorder`),
   );
 
   const sync = p.youtubeListId
@@ -602,19 +613,19 @@ function renderPlaylist(id) {
   const list = h(
     'ol',
     { class: 'rows', id: 'playlist-rows' },
-    videos.map((v, i) =>
+    rows.map(([v, place], i) =>
       h(
         'li',
         { class: 'row', dataset: { id: v.id } },
         h('span', { class: 'handle', title: 'Drag to reorder', 'aria-hidden': 'true' }, '⠿'),
-        h('span', { class: 'index' }, String(i + 1)),
+        h('span', { class: 'index' }, String(place + 1)),
         thumbnail(v, { badge: false, tag: 'a', href: `#/watch/${v.id}?list=${p.id}`, 'aria-label': `Play ${v.title}` }),
         h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, v.title), h('div', { class: 'card-meta' }, sourceBadge(v.source), v.language ? h('span', { class: 'lang' }, v.language) : null)),
         h(
           'div',
           { class: 'row-actions' },
           h('button', { class: 'icon-btn', type: 'button', title: 'Move up', 'aria-label': `Move ${v.title} up`, disabled: i === 0, onclick: () => move(i, i - 1) }, '↑'),
-          h('button', { class: 'icon-btn', type: 'button', title: 'Move down', 'aria-label': `Move ${v.title} down`, disabled: i === videos.length - 1, onclick: () => move(i, i + 1) }, '↓'),
+          h('button', { class: 'icon-btn', type: 'button', title: 'Move down', 'aria-label': `Move ${v.title} down`, disabled: i === rows.length - 1, onclick: () => move(i, i + 1) }, '↓'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Rename', 'aria-label': `Rename ${v.title}`, onclick: () => editVideo(v) }, '✎'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Remove from playlist', 'aria-label': `Remove ${v.title} from playlist`, onclick: () => removeFromPlaylist(p, v) }, '✕'),
         ),
@@ -622,7 +633,11 @@ function renderPlaylist(id) {
     ),
   );
 
-  async function saveOrder(ids) {
+  /** Saves a new order of the rows shown; videos the filter hides keep their place. */
+  async function saveOrder(shown) {
+    const moved = new Set(shown);
+    let next = 0;
+    const ids = p.videoIds.map((x) => (moved.has(x) ? shown[next++] : x));
     try {
       await api.updatePlaylist(p.id, { videoIds: ids });
     } catch (err) {
@@ -631,13 +646,13 @@ function renderPlaylist(id) {
     await refresh();
   }
   function move(from, to) {
-    const ids = [...p.videoIds];
+    const ids = rows.map(([v]) => v.id);
     const [item] = ids.splice(from, 1);
     ids.splice(to, 0, item);
     saveOrder(ids);
   }
 
-  view.replaceChildren(...[header, sync, list].filter(Boolean));
+  view.replaceChildren(...[header, sync, rows.length ? list : nothingLeft()].filter(Boolean));
   if (window.Sortable) {
     window.Sortable.create(list, {
       handle: '.handle',
@@ -675,24 +690,26 @@ function shareSwitch(p) {
 
 /** A playlist someone else shared: play it, nothing to edit. */
 function renderSharedPlaylist(p, videos) {
+  const rows = playlistRows(videos);
   view.replaceChildren(
     h(
       'div',
       { class: 'page-header' },
       h('h1', {}, p.name),
       h('a', { class: `btn primary${videos.length ? '' : ' disabled'}`, href: videos.length ? `#/watch/${videos[0].id}?list=${p.id}` : null, 'aria-disabled': videos.length ? null : 'true' }, '▶ Play all'),
-      h('p', { class: 'sub' }, `Shared by ${p.owner.name} · ${videos.length} video${videos.length === 1 ? '' : 's'} · notes and loops you add are saved in your own library`),
+      videos.length ? playlistFilter(() => renderSharedPlaylist(p, videos)) : null,
+      h('p', { class: 'sub' }, `Shared by ${p.owner.name} · ${rows.length < videos.length ? `${rows.length} of ` : ''}${videos.length} video${videos.length === 1 ? '' : 's'} · notes and loops you add are saved in your own library`),
       p.earned ? h('p', { class: 'sub' }, '🎮 Fun-time playlist: it opens when today’s tasks are done, and uses your fun-time minutes while a video plays.') : null,
     ),
-    videos.length
+    videos.length && !rows.length ? nothingLeft() : videos.length
       ? h(
           'ol',
           { class: 'rows readonly' },
-          videos.map((v, i) =>
+          rows.map(([v, place]) =>
             h(
               'li',
               { class: 'row' },
-              h('span', { class: 'index' }, String(i + 1)),
+              h('span', { class: 'index' }, String(place + 1)),
               thumbnail(v, { badge: false, tag: 'a', href: `#/watch/${v.id}?list=${p.id}`, 'aria-label': `Play ${v.title}` }),
               h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, v.title), h('div', { class: 'card-meta' }, sourceBadge(v.source), v.language ? h('span', { class: 'lang' }, v.language) : null)),
             ),

@@ -464,6 +464,10 @@ Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep 
 
 Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sentences join the next one, and a stretch without punctuation is cut after about 20 seconds. Each loop is named after its sentence. Auto loops sit next to your own loops; **Replace the auto loops made before** swaps only the automatic ones. Not available for Google Drive videos (their player can't be controlled).
 
+### Explain a subtitle (Google AI Mode)
+
+When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) opens Google AI Mode in a small window with a French tutor prompt and the line. For the next line press **💡 Explain** again: it is copied, so click in the Google window, press **Ctrl+V** and **Enter** to go on in the same conversation. If you closed that window, press **Open a new one** in the message. If nothing opens the first time, allow pop-ups for Owntube. While you guess half of a loop, the button comes after **Show the English**. The prompt is at the top of `public/js/explain.js`.
+
 ### Auto loops from YouTube captions (many videos at once)
 
 For YouTube videos whose description lists chapters, like
@@ -487,7 +491,7 @@ Only the videos you choose are run, and only YouTube videos of the parent's libr
 
 **A stretch with no captions.** Sometimes YouTube writes no captions for a minute or two inside the chapter. The 60-second guard then skips the video and says "A loop would be 121 s long". In the loop helper, tick *Save loops around missing captions* (off by default, per run): the loops before and after the hole are saved, the hole stays uncovered, and the report lists it (for example 7:47–9:34) so you can fill it by hand with tap-to-mark or ✎.
 
-**Marking loops as verified.** After you have checked (and fixed) a video's loops, press **✓** in the *Saved loops* toolbar on the watch page, or use **⋮ › ✓ Loops: mark as verified** on its library card. The thumbnail badge then shows 🔁 12 ✓ in green. On the Library page the *loop status* menu filters by **✓ Loops verified**, **🔁 Loops to check** (has loops, not verified yet) and **No loops**. Verifying is only a mark you set: editing loops later does not remove it, and the auto loops run never sets or clears it.
+**Marking loops as verified.** After you have checked (and fixed) a video's loops, press **✓** in the *Saved loops* toolbar on the watch page, or use **⋮ › ✓ Loops: mark as verified** on its library card. The thumbnail badge then shows 🔁 12 ✓ in green. On the Library page the *loop status* menu filters by **✓ Loops verified**, **🔁 Loops to check** (has loops, not verified yet) and **No loops**; playlist pages have the same menu. Verifying is only a mark you set: editing loops later does not remove it, and the auto loops run never sets or clears it.
 
 Captions often come a little early or late. **Settings › Auto loops from YouTube captions** has *Move every loop boundary by (seconds)* for new loops (default 0); for loops already made, use **⇆ Shift loops** under Saved loops on a video.
 
@@ -808,6 +812,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-25: Explain a subtitle with Google, loop filter in playlists, better picture reading
+
+- **💡 Explain** (parent only): the watch page now shows the French and English of the current loop under the video, with a button that opens **Google AI Mode** in a small window at the right of the screen, asked with your tutor prompt and that line. The video pauses. From the second line on, the line is **copied** so you can paste it into the same Google conversation; Google does not let another page type into its window, bring it to the front or see whether it is still open. No key, no cost, nothing goes through Owntube's server.
+- **Playlist pages** have the *loop status* filter of the Library (all / verified / to check / no loops). Moving a video while filtering keeps the hidden ones in their place.
+- **Fix: short, clear subtitles were not read** ("I take my bag." ended up under *Missing lines*). White letters on black are now turned into black on white before reading, and bits of the scene along the edge of the strip no longer count against the subtitle or get saved with it.
+- **Phone app**: Play starts with **With subtitles**, then **With loops**, then **Playlists**; the list of all videos is gone. Loops with only French say **No English text yet**. **Explain** under the subtitles opens Google AI Mode in a new tab.
+- Tests: `test/ocr-text.test.js`. Browser checks: `node test/browser/explain.cjs`, `node test/browser/ocr.cjs`.
 
 ### 2026-12-25: "Still there?" checks, let them finish, download the extension
 

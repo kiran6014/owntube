@@ -5,20 +5,16 @@
 // or Edge on a computer.
 import { h } from './ui.js';
 import { createPlayer } from './player.js';
+import { subtitleOf } from './ocr-text.js';
 
 /** Share of the picture's height that holds each subtitle line. */
 const STRIP = 0.175;
-/** A line read with less certainty than this is not kept. */
-const SURE = 60;
 /** Seconds into a loop when the picture is read (the slide of the loop before can linger). */
 export const readAt = (loop) => loop.a + Math.min(2, (loop.b - loop.a) * 0.6);
 
 export const canReadScreen = () => Boolean(navigator.mediaDevices?.getDisplayMedia);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// Subtitles have no "|": the reader means a capital I.
-const clean = (text) => String(text || '').replace(/\|/g, 'I').replace(/\s+/g, ' ').trim().slice(0, 500);
-const kept = ({ text, confidence }) => (confidence >= SURE && /\p{L}.*\p{L}/u.test(text) ? clean(text) : '');
 
 async function makeReader() {
   const { default: Tesseract } = await import('/vendor/ocr/tesseract.esm.min.js');
@@ -39,6 +35,37 @@ function strip(frame, rect, bottom) {
   c.height = Math.round(height * sy * 2);
   c.getContext('2d').drawImage(frame, rect.left * sx, (bottom ? rect.bottom - height : rect.top) * sy, rect.width * sx, height * sy, 0, 0, c.width, c.height);
   return c;
+}
+
+/**
+ * The strip as dark letters on a light ground. Tesseract is made for that: a
+ * short white line on black, like "I take my bag.", it sometimes reads as nonsense.
+ */
+function darkOnLight(source) {
+  const { width, height } = source;
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0);
+  const image = ctx.getImageData(0, 0, width, height);
+  const px = image.data;
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
+  if (sum / (px.length / 4) / 3 >= 128) return c;
+  for (let i = 0; i < px.length; i += 4) {
+    px[i] = 255 - px[i];
+    px[i + 1] = 255 - px[i + 1];
+    px[i + 2] = 255 - px[i + 2];
+  }
+  ctx.putImageData(image, 0, 0);
+  return c;
+}
+
+/** Reads the subtitle in a strip; '' when it could not be read well. */
+async function read(worker, canvas, bottom) {
+  const { data } = await worker.recognize(darkOnLight(canvas), {}, { text: true, blocks: true });
+  return subtitleOf(data, { height: canvas.height, bottom });
 }
 
 /**
@@ -137,8 +164,8 @@ export async function startCapture() {
       const rect = box.getBoundingClientRect();
       const top = strip(frame, rect, false);
       const bottom = strip(frame, rect, true);
-      const fr = kept((await reader.fr.recognize(top)).data);
-      const en = kept((await reader.en.recognize(bottom)).data);
+      const fr = await read(reader.fr, top, false);
+      const en = await read(reader.en, bottom, true);
       rows.push({ loop, fr, en, ...(fr && en ? {} : { top: top.toDataURL('image/png'), bottom: bottom.toDataURL('image/png') }) });
       i += 1;
     }
