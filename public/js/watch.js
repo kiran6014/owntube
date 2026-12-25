@@ -404,19 +404,22 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   let halfShown = null; // what halfText shows, so a repeat doesn't announce it again
   const revealBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => { revealed = true; updateHalfUi(); fullBtn.focus(); } });
   const fullBtn = h('button', { class: 'btn', type: 'button', onclick: () => playFullLoop() }, '▶ Play the full loop');
-  /** 💡 on a subtitle line (the parent's): Google explains it in a window beside the video. */
-  const explainBtn = () => h('button', { class: 'btn explain-btn', type: 'button', title: 'Let Google AI Mode explain this line, in a window beside the video', onclick: () => {
-    if (!lineLoop) return;
+  /**
+   * 💡 on a subtitle line: Google explains it in a window beside the video. The
+   * parent always has this button, also while guessing; without a French line it says why.
+   */
+  const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Let Google AI Mode explain this line, in a window beside the video', onclick: () => {
+    updateLine();
+    const text = lineLoop && captionOf(lineLoop);
+    if (!text?.fr) return toast(video.loops.some((x) => captionOf(x).fr) && !lineLoop ? 'Play a loop first, then press Explain.' : `Nothing to explain yet: this ${lineLoop ? 'loop' : 'video'} has no French text. ${video.loops.length ? 'Read or type it under 💬 Subtitles.' : 'Save loops first, then read or type their text under 💬 Subtitles.'}`, 'info', 6000);
     pauseToRead();
-    explainLine(captionOf(lineLoop));
+    explainLine(text);
   } }, '💡 Explain');
-  const halfExplain = explainBtn();
-  const halfPanel = h('section', { class: 'half-panel', hidden: true, 'aria-label': 'Guess the other half' }, halfText, h('div', { class: 'half-actions' }, revealBtn, fullBtn, halfExplain));
+  const halfPanel = h('section', { class: 'half-panel', hidden: true, 'aria-label': 'Guess the other half' }, halfText, h('div', { class: 'half-actions' }, revealBtn, fullBtn, explainBtn()));
   // The subtitle of the loop that plays, or was played last, under the video.
   let lineLoop = null;
   const lineText = h('div', { class: 'line-text' });
-  const lineExplain = explainBtn();
-  const linePanel = h('section', { class: 'line-panel', hidden: true, 'aria-label': 'Subtitle' }, lineText, lineExplain);
+  const linePanel = h('section', { class: 'line-panel', hidden: true, 'aria-label': 'Subtitle' }, lineText, explainBtn());
   let lineShown = null; // what lineText shows
   function updateLine() {
     if (!player?.controllable) return;
@@ -425,15 +428,14 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     lineLoop = now || video.loops.find((x) => x.id === lineLoop?.id) || null;
     const { fr, en, sure } = lineLoop ? captionOf(lineLoop) : { fr: '', en: '' };
     const secret = !halfPanel.hidden && !revealed; // the answer must not be on the page
-    halfExplain.hidden = !isAdmin() || !fr || secret; // the explanation gives the answer away
-    linePanel.hidden = !halfPanel.hidden || !video.loops.some((x) => captionOf(x).fr);
-    const shown = secret ? '' : JSON.stringify([fr, en, sure]);
+    const some = video.loops.some((x) => captionOf(x).fr);
+    linePanel.hidden = !halfPanel.hidden || !(some || isAdmin());
+    const shown = secret ? '' : JSON.stringify([fr, en, sure, some, Boolean(lineLoop), video.loops.length > 0]);
     if (shown === lineShown) return;
     lineShown = shown;
-    lineExplain.hidden = !isAdmin() || !fr;
     if (secret) return lineText.replaceChildren();
     lineText.replaceChildren(
-      fr || en ? h('p', { class: 'line-fr', lang: fr && sure ? 'fr' : null }, fr || en) : h('p', { class: 'muted' }, lineLoop ? 'No text is saved for this loop.' : 'The subtitle shows here when a loop starts.'),
+      fr || en ? h('p', { class: 'line-fr', lang: fr && sure ? 'fr' : null }, fr || en) : h('p', { class: 'muted' }, lineLoop ? 'No text is saved for this loop.' : some ? 'The subtitle shows here when a loop starts.' : video.loops.length ? 'The loops of this video have no text yet.' : 'This video has no saved loops yet.'),
       ...(fr && en ? [h('p', { class: 'line-en' }, en)] : []),
     );
   }

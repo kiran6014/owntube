@@ -199,7 +199,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(await page.textContent('.cap-fr'), LINES[1][0]);
   assert.equal(await page.isVisible('.cap-en'), false);
   assert.equal(await page.isVisible('.cover'), true);
-  assert.equal(await page.isVisible('.captions a:has-text("Explain")'), false, 'no explanation while you guess');
+  assert.equal(await page.isVisible('.captions a:has-text("Explain")'), true, 'Explain stays while you guess');
   assert.ok(!(await page.textContent('#view')).includes(LINES[1][1]), 'the answer is nowhere on the screen');
   await page.waitForTimeout(400);
   await shot('half');

@@ -466,7 +466,7 @@ Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sente
 
 ### Explain a subtitle (Google AI Mode)
 
-When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) opens Google AI Mode in a small window with a French tutor prompt and the line. For the next line press **💡 Explain** again: it is copied, so click in the Google window, press **Ctrl+V** and **Enter** to go on in the same conversation. If you closed that window, press **Open a new one** in the message. If nothing opens the first time, allow pop-ups for Owntube. While you guess half of a loop, the button comes after **Show the English**. The prompt is at the top of `public/js/explain.js`.
+When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) opens Google AI Mode in a small window with a French tutor prompt and the line. For the next line press **💡 Explain** again: it is copied, so click in the Google window, press **Ctrl+V** and **Enter** to go on in the same conversation. If you closed that window, press **Open a new one** in the message. If nothing opens the first time, allow pop-ups for Owntube. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain.js`.
 
 ### Auto loops from YouTube captions (many videos at once)
 
@@ -812,6 +812,12 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-25: Explain is always there
+
+- **Fix: 💡 Explain disappeared** while you were guessing half of a loop, until you pressed *Show the English*. It now stays beside *Play the full loop*, on the website and in the phone app. The explanation contains both lines, so it does give the answer.
+- On the website the button is now under every video the parent opens (not Google Drive). Without a French line it says what is missing.
+- Browser check of every state: `node test/browser/explain.cjs`.
 
 ### 2026-12-25: compact study tools and phone player
 

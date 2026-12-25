@@ -60,7 +60,11 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   // ---- the first line opens the window, with the prompt and both lines ----
   await page.goto(`${base}/#/watch/${video.id}`);
   await page.waitForSelector('.line-panel .muted');
-  assert.equal(await page.isVisible('.line-panel .explain-btn'), false);
+  // Exactly one Explain button, whatever the page shows.
+  const oneButton = async (when) => assert.equal(await page.locator('.explain-btn:visible').count(), 1, `one Explain button ${when}`);
+  await oneButton('before a loop plays');
+  await page.click('.explain-btn:visible');
+  await page.waitForSelector('.toast:has-text("Play a loop first")');
   await page.click('.loops li:nth-child(1) .loop-play');
   await page.waitForSelector('.line-fr:has-text("Mes matières")');
   await shot('explain-line');
@@ -105,17 +109,41 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   assert.ok((await state()) === 1 && t >= 10 && t < 11.5, `the loop starts over (${t})`);
   await page.click('.loops li:nth-child(3) .loop-play');
   await page.waitForSelector('.line-panel:has-text("No text is saved")');
-  assert.equal(await page.isVisible('.line-panel .explain-btn'), false);
+  await oneButton('on a loop without text');
+  const windows = ctx.pages().length;
+  await page.click('.explain-btn:visible');
+  await page.waitForSelector('.toast:has-text("this loop has no French text")');
+  assert.equal(ctx.pages().length, windows, 'nothing opens without a line');
 
-  // ---- guessing: no explanation before the answer ----
-  await pick('Part of the loop', 'First half: hear the French, guess the English');
-  await page.click('.loops li:nth-child(1) .loop-play');
-  await page.waitForSelector('.half-panel:not([hidden])');
-  await page.waitForTimeout(400);
-  assert.equal(await page.isVisible('.explain-btn'), false);
-  assert.equal(await page.isVisible('.line-panel'), false, 'the answer is not shown there either');
-  await page.click('button:has-text("Show the English")');
-  await page.waitForSelector('.half-panel .explain-btn:visible');
+  // ---- guessing: the button stays, the answer is nowhere on the page ----
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  for (const [half, name] of [['First half: hear the French, guess the English', 'English'], ['Second half: hear the English, guess the French', 'French']]) {
+    await pick('Part of the loop', half);
+    await page.click('.loops li:nth-child(1) .loop-play');
+    await page.waitForSelector(`button:has-text("Show the ${name}")`);
+    await page.waitForTimeout(400);
+    await oneButton(`while the ${name} is hidden`);
+    assert.ok(!(await page.evaluate(() => document.querySelector('.watch').outerHTML)).includes(name === 'English' ? 'My favorite' : 'Mes matières'));
+    if (name === 'English') await shot('explain-half');
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.click('.explain-btn:visible');
+    await page.waitForFunction(() => navigator.clipboard.readText().then(Boolean));
+    assert.match(await copied(), /French: Mes matières[^]*English: My favorite/);
+    await page.click(`button:has-text("Show the ${name}")`);
+    await oneButton(`with the ${name} shown`);
+    await page.click('button:has-text("Play the full loop")');
+    await oneButton('in the full loop');
+  }
+  await pick('Part of the loop', 'Whole loop');
+  await oneButton('back on whole loops');
+
+  // ---- loops without text, and no loops at all ----
+  for (const [v, words] of [[check, 'have no text yet'], [none, 'no saved loops yet']]) {
+    await page.goto(`${base}/#/watch/${v.id}`);
+    await page.waitForSelector(`.line-panel:has-text("${words}")`);
+    await oneButton(`when the video says "${words}"`);
+    if (v === none) await shot('explain-no-loops');
+  }
 
   // ---- playlist page: the loop filter; moving a row keeps hidden ones in place ----
   await page.goto(`${base}/#/playlist/${list.id}`);
