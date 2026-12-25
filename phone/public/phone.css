@@ -29,7 +29,6 @@ html, body { margin: 0; background: var(--bg); color: var(--text); overscroll-be
 body { min-height: 100dvh; }
 [hidden] { display: none !important; }
 main { max-width: 560px; margin: 0 auto; padding: calc(var(--top) + 8px) 16px calc(96px + var(--bottom)); outline: none; }
-body[data-screen='player'] main { padding-bottom: calc(190px + var(--bottom)); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, a { touch-action: manipulation; -webkit-touch-callout: none; }
 a { color: inherit; text-decoration: none; }
@@ -97,12 +96,17 @@ input[type='search'], input[type='email'], input[type='password'], input[type='n
 body[data-screen='player'] .tabs, body:has(.test-run) .tabs { display: none; }
 
 /* ---------- player ---------- */
-/* The picture and the subtitles stay in place while the list of loops scrolls. */
-body[data-screen='player'] main { padding-top: 0; }
-.head { position: sticky; top: 0; z-index: 11; margin: 0 -16px; padding-top: var(--top); background: var(--bg); }
+/* The screen is one column that doesn't move; only the list of loops scrolls.
+   (If even that doesn't fit, with very large text, the column scrolls too.) */
+.watch:not(.full) { position: fixed; inset: 0; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+.watch:not(.full) > * { flex: none; }
+.watch:not(.full) > .loop-rows { flex: 1 1 0; min-height: 72px; }
+.head { padding-top: var(--top); }
 .watch .top { min-height: 60px; margin: 0; padding: 8px 16px; }
+.watch:not(.full) .top { min-height: 50px; padding: 5px 16px; }
+.watch:not(.full) .round { width: 40px; height: 40px; }
 .frame { position: relative; height: max(200px, 24dvh); background: #000; overflow: hidden; }
-.captions { padding: 14px 16px 10px; border-bottom: 0.5px solid var(--sep); }
+.captions { padding: 10px 16px 8px; border-bottom: 0.5px solid var(--sep); }
 .cap-text { max-height: 30dvh; overflow-y: auto; display: grid; align-content: start; gap: 6px; min-height: 5.2em; text-align: center; }
 .cap-fr { font-size: calc(1.5rem * var(--size, 1)); line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
 .cap-none { align-self: center; padding: 0 8px; color: var(--muted); font-size: 0.95rem; line-height: 1.4; }
@@ -110,15 +114,20 @@ body[data-screen='player'] main { padding-top: 0; }
 .cap-en.off { color: var(--muted); font-size: 0.9rem; }
 .cover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: #15151a; color: var(--muted); font-size: 0.9rem; pointer-events: none; }
 .guess .tool:first-child { background: var(--accent-bg); color: #fff; }
-.cap-tools { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
-.tool { min-width: 52px; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 22px; background: var(--card); font-weight: 600; font-size: 0.88rem; }
+.cap-tools { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+.tool { position: relative; min-width: 40px; min-height: 30px; padding: 2px 12px; border: 0; border-radius: 15px; background: var(--card); font-weight: 600; font-size: 0.78rem; }
+.tool::after { content: ''; position: absolute; inset: -4px; } /* easier to hit than it looks */
+/* Loops or video, and which part of each loop: one line, two on a very narrow phone. */
+.modes { display: flex; gap: 6px; padding: 8px 16px 0; }
+.modes .seg { flex: 1 1 auto; min-width: 0; margin: 0; border-radius: 10px; }
+.modes .seg button { flex: 1 1 auto; min-height: 30px; padding: 2px 5px; border-radius: 8px; font-size: 0.76rem; }
 .cap-none.no-en { font-size: 0.88rem; }
 a.tool { display: grid; place-items: center; color: inherit; text-decoration: none; }
 .tool:active { opacity: 0.6; }
 
 /* Only text: a strip of the picture stays, the subtitles take the screen. */
 .watch.focus > :not(.head, .controls-bar, .dark) { display: none; }
-.watch.focus .head { height: calc(100dvh - 180px - var(--bottom)); display: flex; flex-direction: column; }
+.watch.focus > .head { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .watch.focus .top { flex: none; }
 .watch.focus .frame { flex: none; height: 56px; }
 .watch.focus .stage { inset: 50% 0 auto; height: 200px; transform: translateY(-50%); }
@@ -154,14 +163,24 @@ a.tool { display: grid; place-items: center; color: inherit; text-decoration: no
 .start-hint { padding: 12px 0 0; text-align: center; color: var(--amber); font-size: 0.9rem; }
 .picks { display: flex; gap: 8px; }
 .pick { flex: 1; min-width: 0; position: relative; display: grid; justify-items: center; padding: 7px 4px 5px; border-radius: 14px; background: var(--card); }
+.watch:not(.full) .picks { gap: 6px; padding: 6px 16px 0; }
+.watch:not(.full) .pick { padding: 3px 4px 1px; border-radius: 10px; }
+.watch:not(.full) .pick .cap { font-size: 0.62rem; line-height: 1.2; }
+.watch:not(.full) .pick select { min-height: 22px; padding: 0; font-size: 16px; line-height: 1.2; } /* 16 px: smaller makes the iPhone zoom in */
 .pick select { width: 100%; padding: 2px 0; min-height: 26px; border: 0; background: none; -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center; font-weight: 600; font-size: 1rem; text-overflow: ellipsis; }
-.loop { width: 100%; min-height: 56px; padding: 10px 14px; border: 0; background: none; display: flex; align-items: center; gap: 12px; text-align: left; }
+.loop-rows { margin: 8px 16px 0; border-radius: 14px 14px 0 0; overflow-y: auto; overscroll-behavior: contain; }
+.loop { width: 100%; min-height: 48px; padding: 7px 14px; border: 0; background: none; display: flex; align-items: center; gap: 12px; text-align: left; }
 .loop .num { flex: none; min-width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--card-2); font-size: 0.8rem; font-weight: 600; }
 .loop b { -webkit-line-clamp: 4; }
 .loop .time { font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 .loop.on { background: #3a1c20; }
 .loop.on .num { background: var(--accent-bg); color: #fff; }
 .controls-bar { position: fixed; inset: auto 0 0; z-index: 20; padding: 10px max(18px, calc((100% - 480px) / 2)) calc(10px + var(--bottom)); background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 0.5px solid var(--sep); }
+/* With loops it is the last part of the column, and a little lower. */
+.watch:not(.full) > .controls-bar { position: sticky; bottom: 0; inset-inline: auto; margin-top: auto; padding: 8px 18px calc(6px + var(--bottom)); }
+.watch:not(.full) .controls-bar input { height: 26px; }
+.watch:not(.full) .ctl { width: 48px; height: 48px; }
+.watch:not(.full) .big { width: 56px; height: 56px; }
 .now-row { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .clock { flex: none; }
@@ -257,15 +276,25 @@ a.tool { display: grid; place-items: center; color: inherit; text-decoration: no
 .g.extra { color: var(--muted); }
 .score-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.92rem; }
 
+/* A short phone: a little less picture, so the list keeps room. */
+@media (orientation: portrait) and (max-height: 700px) { .watch:not(.full) .frame { height: 150px; } .watch.focus:not(.full) .frame { height: 56px; } }
+@media (orientation: portrait) and (max-height: 600px) { .watch:not(.full, .focus) .frame { height: 110px; } }
+@media (max-width: 350px) { .modes { flex-wrap: wrap; } }
+/* On its side: picture and text on the left, settings, list and controls on the right. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .watch:not(.full, .focus) .head { display: grid; grid-template-columns: 44% 1fr; }
-  .watch:not(.full, .focus) .top { grid-column: 1 / -1; min-height: 48px; padding: 2px 16px; }
-  .watch:not(.full) .captions { padding: 4px 16px; }
-  .watch:not(.full, .focus) .frame { height: 42dvh; }
-  .watch.focus .head { height: calc(100dvh - 110px); }
+  .watch:not(.full) { max-width: none; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  .watch:not(.full, .focus) { display: grid; grid-template: auto auto minmax(0, 1fr) auto / 46% minmax(0, 1fr); }
+  .watch:not(.full, .focus) > * { grid-column: 2; }
+  .watch:not(.full, .focus) > .modes { grid-row: 1; }
+  .watch:not(.full, .focus) > .picks { grid-row: 2; }
+  .watch:not(.full, .focus) > .loop-rows { grid-row: 3; min-height: 0; }
+  .watch:not(.full, .focus) > .controls-bar { grid-row: 4; }
+  .watch:not(.full, .focus) > .head { grid-column: 1; grid-row: 1 / -1; min-height: 0; max-height: 100dvh; display: flex; flex-direction: column; overflow-y: auto; }
+  .watch:not(.full, .focus) .frame { flex: 1 0 90px; height: auto; }
+  .watch:not(.full) .captions { padding: 4px 16px 8px; border: 0; }
+  .watch:not(.full, .focus) .cap-text { max-height: none; min-height: 0; }
   .now-row { display: none; }
-  .ctl { height: 44px; }
-  .big { width: 48px; height: 48px; }
-  body[data-screen='player'] main { padding-bottom: 120px; }
+  .watch .ctl { height: 44px; }
+  .watch .big { width: 48px; height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

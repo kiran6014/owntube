@@ -141,6 +141,19 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(await page.textContent('.cap-fr'), LINES[1][0]);
   assert.equal(await page.textContent('.cap-en'), LINES[1][1]);
   await page.waitForTimeout(400);
+  // Only the list of loops scrolls: the page, picture, text, buttons and controls stay.
+  const places = () => page.evaluate(() => ['.top', '.frame', '.cap-fr', '.cap-tools:not([hidden])', '.modes', '.picks', '.controls-bar'].map((x) => Math.round(document.querySelector(`.watch ${x}`).getBoundingClientRect().top)));
+  const fixed = await places();
+  const scrolled = await page.evaluate(() => {
+    const list = document.querySelector('.loop-rows');
+    list.scrollTo(0, 9999);
+    document.querySelector('.watch').scrollTo(0, 9999);
+    window.scrollTo(0, 9999);
+    return { list: list.scrollTop, watch: document.querySelector('.watch').scrollTop, page: window.scrollY, height: list.clientHeight };
+  });
+  assert.ok(scrolled.list > 0 && scrolled.watch === 0 && scrolled.page === 0, JSON.stringify(scrolled));
+  assert.deepEqual(await places(), fixed);
+  if (process.env.DEBUG) console.log(fixed, scrolled);
   await shot('player');
   await page.waitForSelector('.now:has-text("Loop 3 of 6 · 1/2")');
   await page.click('button[aria-label="Next"]');
@@ -178,7 +191,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   // The list scrolls to the loop that plays, so tap by script here.
   const tapPart = (sel) => page.locator(sel).evaluate((b) => b.click());
   // Half a loop: the English is hidden until you ask, then the whole loop once.
-  await tapPart('.halves button:has-text("French half")');
+  await tapPart('.halves button[aria-label="French half"]');
   await page.selectOption('select[aria-label="Repeat"]', '10');
   await tapPart('.loop >> nth=1'); // 7 to 8 s
   await page.waitForSelector('.now:has-text("Loop 2 of 6 · 2/10")');
@@ -198,7 +211,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await shot('half-answer');
   await page.waitForSelector('.now:has-text("Loop 3 of 6 · 1/10")');
   assert.equal(await page.isVisible('.cap-en'), false, 'the next loop is a new guess');
-  await tapPart('.halves button:has-text("English half")');
+  await tapPart('.halves button[aria-label="English half"]');
   await page.waitForSelector('button:has-text("Show the French")');
   assert.equal(await page.isVisible('.cap-fr'), false);
   await tapPart('.halves button:has-text("Whole loop")');
@@ -211,7 +224,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await page.dblclick('.dark', { position: { x: 100, y: 100 } });
   assert.equal(await page.isVisible('.dark'), false);
   // The whole video, then the next one in the playlist.
-  await page.click('.seg button:has-text("Whole video")');
+  await page.click('.seg button[aria-label="Whole video"]');
   assert.equal(await page.isVisible('.loop'), false);
   await page.click('button[aria-label="Next"]');
   await page.waitForSelector('.top h1:has-text("Les courses")');
@@ -281,11 +294,24 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await page.goto(`${base}/#/v/${drive.id}`);
   await page.waitForSelector('.watch.plain', { state: 'attached' });
   assert.ok((await page.locator('.stage iframe').boundingBox()).height > height - 80);
+  // From the Home Screen there is no browser bar, so more loops fit; a small iPhone has less.
+  for (const [name, w, hh] of [['player-home-screen', 390, 844], ['player-small', 375, 667], ['player-narrow', 320, 568]]) {
+    await page.setViewportSize({ width: w, height: hh });
+    await page.goto(`${base}/#/play`);
+    await page.goto(`${base}/#/v/${v1.id}`);
+    await page.waitForSelector('.frame.started');
+    await page.click('.seg button[aria-label^="Loops"]');
+    await page.waitForTimeout(500);
+    if (w >= 375) assert.ok(await page.evaluate(() => document.querySelector('.modes').offsetHeight < 50 && [...document.querySelectorAll('.modes button')].every((b) => b.scrollWidth <= b.clientWidth)), `${name}: one line, nothing cut off`);
+    await shot(name);
+    assert.ok((await page.locator('.loop-rows').boundingBox()).height >= 72, `${name}: room for the list`);
+  }
   // Lying on its side: the picture and the text side by side.
   await page.setViewportSize({ width: 750, height: 342 });
   await page.goto(`${base}/#/v/${v1.id}`);
   await page.waitForSelector('.frame.started');
   await page.waitForTimeout(300);
+  assert.ok((await page.locator('.loop-rows').boundingBox()).height >= 72, 'on its side: room for the list');
   await shot('landscape');
   await page.setViewportSize({ width, height });
   await page.goto(`${base}/#/play`);

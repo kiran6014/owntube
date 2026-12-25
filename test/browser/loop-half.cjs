@@ -41,6 +41,8 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await post(`/api/videos/${video.id}/loops`, { a: 10, b: 14, label: 'Un café, s’il vous plaît. — A coffee, please.', auto: true });
   await post(`/api/videos/${video.id}/loops`, { a: 20, b: 24, label: 'L’addition ! — The bill!', auto: true });
 
+  await fetch(`${base}/api/videos/${video.id}`, { method: 'PATCH', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ textVerified: true }) });
+
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'dark' });
   await ctx.addCookies([{ name: 'owntube_session', value: cookie.split('=')[1], url: base }]);
@@ -65,7 +67,13 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
   // ---- first half: 10 to 12 ----
   await pick('Part of the loop', 'First half: hear the French, guess the English');
+  await page.waitForSelector('.half-panel:not([hidden])');
+  assert.equal(await page.isVisible('.half-cover'), false, 'the video stays visible unless you choose otherwise');
+  await page.click('button.pick-btn[aria-label^="Part of the loop"]');
+  await page.click('[role="menuitemcheckbox"]:has-text("Hide the video while testing")');
   await page.waitForSelector('.half-cover:not([hidden])');
+  await shot('hide-option');
+  await page.keyboard.press('Escape');
   await page.evaluate(() => { window.__log.length = 0; });
   await page.waitForFunction(() => window.__log.filter((e) => e[0] === 'seek').length >= 2);
   const times = await page.evaluate(() => document.querySelector('.yt-time').textContent);
@@ -103,6 +111,26 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await page.waitForSelector('.half-cover:not([hidden])');
   await page.keyboard.press('x');
   assert.equal(await page.isVisible('.half-cover'), false);
+
+  assert.equal(await page.evaluate(() => localStorage.getItem('owntube:halfHidePicture')), 'true', 'remembered');
+
+  // ---- study tools: each row on one line, no scrollbar, the 💬 mark included ----
+  for (const width of [1920, 1400, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(200);
+    const rows = await page.evaluate(() => {
+      const bar = document.querySelector('.saved-loops-actions');
+      const ab = [...document.querySelectorAll('.study-row')].find((r) => r.textContent.startsWith('A-B')).querySelectorAll('button');
+      const spread = (els) => { const m = [...els].map((e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; }); return Math.max(...m) - Math.min(...m); };
+      const right = document.querySelector('.study').getBoundingClientRect().right;
+      return { mark: !!bar.querySelector('.text-mark'), save: ab[ab.length - 1].getAttribute('aria-label'), scroll: bar.scrollWidth - bar.clientWidth, bar: spread(bar.children), ab: spread(ab), spare: Math.round(right - 15 - ab[ab.length - 1].getBoundingClientRect().right), spareBar: Math.round(right - 15 - bar.lastElementChild.getBoundingClientRect().right), widths: [...ab].map((e) => Math.round(e.offsetWidth)) };
+    });
+    if (process.env.DEBUG) console.log(width, rows);
+    assert.ok(rows.mark, 'the 💬 mark is there');
+    assert.equal(rows.save, 'Save A-B');
+    assert.ok(rows.scroll <= 0 && rows.bar < 6 && rows.ab < 6, `one line each at ${width}: ${JSON.stringify(rows)}`);
+    if (width === 1400) await shot('study-tools');
+  }
 
   assert.deepEqual(errors, []);
   await browser.close();

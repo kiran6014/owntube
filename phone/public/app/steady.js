@@ -39,6 +39,7 @@ export function steady(player, { onStuck, clock = Date.now } = {}) {
       askedAt = null;
       setStuck(false);
       movedAt = -Infinity;
+      last = null; // the last bit played before the pause is not playing either
       return player.pause();
     },
     toggle: () => (isPaused() ? self.play() : self.pause()),

@@ -446,7 +446,7 @@ These loops are marked as *auto* loops, like the ones from ⚡ Auto loops: **�
 
 ### Saved loops
 
-Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep the current loop. The toolbar buttons are icons; hover one to see its name. The list follows the video's time order, so a loop you add lands where it belongs; the order button (**⏱ / ⇣ / ⇡**) switches to newest-added at the bottom or at the top. Loop numbers always follow the video's time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
+Under **Study tools › Saved loops**, press the red **＋** in the *A-B loop* row (Save A-B, or `L`) to keep the current loop. The toolbar buttons are icons; hover one to see its name. The list follows the video's time order, so a loop you add lands where it belongs; the order button (**⏱ / ⇣ / ⇡**) switches to newest-added at the bottom or at the top. Loop numbers always follow the video's time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
 
 - Click a saved loop to play it with your repeat and pause settings. `⏮`/`⏭` (or `,`/`.`) go to the previous/next saved loop.
 - **✎** renames a loop or adjusts its times (for example `1:23.4`). **✕** deletes it.
@@ -454,7 +454,7 @@ Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep 
 - **Selecting loops**: **Shift+click** a second loop (in the list or on the loop bar) to select it and everything between it and the one you were on; **Ctrl+click** (⌘ on a Mac) adds or removes a single loop; **Esc** clears the selection. **⇆ Shift time** then moves only the selected loops. When exactly two loops that follow one another are selected, **⨝ Merge** joins them into one.
 - **⇆ Shift loops** moves every loop start and end by some seconds (for example +0.5 when loops cut the end of sentences; a minus number moves them earlier). It asks first whether your own loops move too, and the last number is remembered in this browser.
 - Videos with saved loops carry a **🔁 number** badge on their thumbnail in the Library and playlists. Clicking a loop on the bar under the video scrolls the list to it.
-- Under *Repeats*, **◐ French** plays only the first half of each saved loop, so you can guess the English (**◑ English** is the other way round). **Show the English** gives the answer, **▶ Play the full loop** plays both halves once.
+- Under *Repeats*, **◐ French** plays only the first half of each saved loop, so you can guess the English (**◑ English** is the other way round). **Show the English** gives the answer, **▶ Play the full loop** plays both halves once. The video stays visible; tick **Hide the video while testing** in the same menu if its subtitles give the answer away.
 - Under *Repeats*, **⏭ › Then next saved loop** lets you work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **⏹ Then stop** pauses the video when the repeats are done.
 
 **⚡ Auto loops: one loop per sentence.** Instead of setting A and B for every sentence, press **⚡ Auto loops** and give Owntube the words with their times:
@@ -812,6 +812,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-25: compact study tools and phone player
+
+- **Study tools**: the red **＋** (Save A-B) is now in the *A-B loop* row. The subtitle mark is a small 💬 with a tick, and the *Saved loops* toolbar always fits on one line, without a scrollbar.
+- **Hide the video while testing**: a new tick in the menu of the **◯ Whole** button (under *Repeats*), remembered in this browser. It is **off** at first, so the video now stays visible while you guess half of a loop. In the phone app the picture is still hidden while you guess.
+- **Phone app player**: smaller buttons, *Loops / Video* and *Whole loop / French / English* on one line, and **only the list of loops scrolls**. The big subtitles are unchanged; the picture is only lower on short screens. With the phone on its side, the list and the controls sit beside the picture.
+- Fix (phone app): **Play** pressed right after pausing a Facebook video could be taken for another pause.
+- Browser checks: `node test/browser/loop-half.cjs`, `node phone/test/phone.browser.cjs`.
 
 ### 2026-12-25: Explain a subtitle with Google, loop filter in playlists, better picture reading
 

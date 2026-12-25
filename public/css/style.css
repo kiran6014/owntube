@@ -314,30 +314,35 @@ select.chip { padding-right: 26px; }
 .muted { color: var(--muted); }
 /* Study tools: one labelled row per group, same-size buttons and menus. */
 .study-grid { display: flex; flex-direction: column; gap: 10px; }
-.study-row { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); align-items: start; gap: 8px; }
+.study-row { display: grid; grid-template-columns: 4.4em minmax(0, 1fr); align-items: start; gap: 8px; }
 .study-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 8px; }
-.study-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.study .btn.small { min-height: 32px; min-width: 2.8em; padding: 4px 10px; }
+.study-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.study .btn.small { min-height: 32px; min-width: 2.8em; padding: 4px 7px; }
 .study select.chip { min-height: 32px; border-radius: 8px; padding-top: 4px; padding-bottom: 4px; background: var(--surface-2); }
 /* Repeats: three small buttons that show their setting and open a list of choices. */
 .pick .pick-btn { min-width: 3.2em; font-variant-numeric: tabular-nums; }
 .pick-list { left: 0; right: auto; min-width: 200px; }
 .pick-list button { display: flex; gap: 6px; align-items: center; }
-.pick-check { width: 1em; color: var(--accent-2); }
+/* The last button is near the edge of the panel: its list opens to the left. */
+.pick:last-child .pick-list { left: auto; right: 0; min-width: 236px; }
+.pick-check { flex: none; width: 1em; color: var(--accent-2); }
+.pick-list .pick-extra { border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .study .loop-status { flex-basis: 100%; min-width: 0; font-size: 0.82rem; }
 .study .loop-status:empty { display: none; }
 .study-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
 .small-note { font-size: 0.85rem; }
 @media (pointer: coarse) { .study .btn.small, .study select.chip { min-height: 38px; } }
-@media (max-width: 420px) { .study-row { grid-template-columns: 1fr; gap: 4px; } .study-label { padding-top: 0; } }
+@media (max-width: 420px), (min-width: 1000px) and (max-width: 1299px) { .study-row { grid-template-columns: 1fr; gap: 4px; } .study-label { padding-top: 0; } }
 .saved-loops { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
 .saved-loops-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .saved-loops-head h3 { font-size: 0.95rem; margin: 0; white-space: nowrap; }
-.saved-loops-actions { flex-wrap: nowrap; gap: 4px; overflow-x: auto; }
+/* Always one line: the buttons give way a little when the panel is narrow. */
+.saved-loops-actions { flex-wrap: nowrap; min-width: 0; max-width: 100%; gap: 3px; }
 /* Icon-only buttons (the name shows on hover). */
 .study .btn.small.icon { min-width: 32px; padding: 4px 6px; justify-content: center; }
 .study .btn.icon[aria-pressed='true'] { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 22%, var(--surface-2)); }
-.saved-loops-actions .study-sep { margin: 2px 2px; }
+.study .saved-loops-actions .btn.icon { flex: 0 1 32px; min-width: 25px; padding: 4px 2px; }
+.saved-loops-actions .study-sep { margin: 2px 1px; }
 .saved-loops-head h3 .muted { font-weight: 400; }
 .loops { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
 .loop-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 2px; border-radius: 8px; }
@@ -1015,7 +1020,8 @@ body.loop-helper { padding: 16px; max-width: 760px; margin: 0 auto; }
 .subs-row label { display: flex; gap: 0.5rem; align-items: center; flex: 1 1 16rem; min-width: 0; }
 .subs-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ocr-log li { margin-bottom: 0.3rem; }
-.text-mark { white-space: nowrap; align-self: center; }
+.text-mark { position: relative; align-self: center; padding: 0 5px 0 1px; font-size: 0.8rem; line-height: 1; cursor: default; }
+.text-mark::after { content: '✓'; position: absolute; right: 0; bottom: -4px; font-size: 0.7rem; font-weight: 700; color: var(--accent-2); }
 .video-reading { max-width: 900px; }
 .video-reading-top .test-frame { max-height: 34vh; }
 .video-lines { padding: 0; list-style: none; }
