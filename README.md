@@ -789,6 +789,14 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-25: Owntube Phone: Facebook pause, Home button, always the newest version
+
+- **Fix: a Facebook video stayed paused for good.** Taps on the picture now go to Facebook's own player, which the iPhone always obeys. If the iPhone ignores the app's Play button, the app says "Tap the video to go on"; a second press on Play starts the player again at the same second. A small button at the top brings the controls back. Loops of Facebook videos repeat without a pause in between.
+- **Fix: the app kept showing an old version** after an update. It now notices a new version when you come back to it and loads it, but never in the middle of a video or a test. New **Clear cache and reload** button and the version number under your account (top right). You stay logged in.
+- **Home button** on the player, to choose another video.
+- Subtitles also show for loops that only have a name, and a message says so when a loop has no text yet.
+- Only the phone app changed.
+
 ### 2026-12-25: Owntube Phone: big subtitles, full-screen videos
 
 - The phone app shows the loop's French and English in big letters under a smaller picture. Tap the English to hide it, change the text size, or show only the text. The dark screen shows both lines too.

@@ -7,8 +7,10 @@ It has its own server and its own address. It keeps no data: it logs in to the O
 ## What it does
 
 - **Play**: go on where you stopped, videos with loops, all videos, playlists. Loops repeat 1 to 10 times or forever, with a pause in between, a speed, and what comes next (next loop, start over, stop). Or play the whole video.
-- **Subtitles** under a small picture: the loop's French and English in big letters. Tap the English to hide or show it, **A−** and **A+** change the size, **Only text** shrinks the picture to a strip. The texts are the ones saved with the loops.
-- **Videos without loops** (Facebook reels, for example) fill the screen. The controls go away while they play; tap the picture to bring them back.
+- **Subtitles** under a small picture: the loop's French and English in big letters. Tap the English to hide or show it, **A−** and **A+** change the size, **Only text** shrinks the picture to a strip. The texts are the ones saved with the loops, or the loop's name; a message says so when there is no text yet.
+- **Videos without loops** (Facebook reels, for example) fill the screen. The controls go away while they play; tap the picture (or, for Facebook, the small button at the top) to bring them back.
+- **Home** (the house) on the player goes back to the list of videos.
+- **Updates load by themselves** when you come back to the app, never in the middle of a video or a test. Your account (top right on Play) shows the version and has **Clear cache and reload**, which keeps you logged in.
 - **Dark screen** (the moon): a black page with the subtitles in dim letters, for listening at night. Tap to pause or play, tap twice to leave.
 - **Test**: the loop tests of the website. The first choice is the meaning check, which needs no typing.
 - **Dashboard** (parent only): per child the minutes watched, practice sites, tasks, fun minutes and test scores. Mark a task done, give or remove a task, add or take away fun minutes.
@@ -58,6 +60,7 @@ Open http://localhost:3020. It answers on this computer only. Close that window 
 
 - YouTube needs a connection, and stops when the iPhone locks or you switch apps. The app keeps the screen on while a video plays (iOS 18.4 or newer for a Home Screen app); on older versions set **Settings › Display & Brightness › Auto-Lock** to a longer time.
 - An iPhone may ask you to tap the video once before it plays with sound, also when a playlist moves on to the next video. After that the loops run by themselves.
+- Facebook videos: after a pause the iPhone may ignore the Play button. Tap the video itself, or press Play again to start its player anew. There is no speed and no pause between repeats.
 - Google Drive videos play in Drive's own player: no loops, repeat or speed.
 
 ## Files and tests

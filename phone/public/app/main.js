@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { renderLists, renderPlaylist } from './lists.js';
 import { renderPlayer } from './player-screen.js';
 import { renderDashboard } from './dashboard.js';
+import { clearAndReload, isOutdated, runningVersion, watchVersion } from './version.js';
 
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
@@ -110,6 +111,7 @@ function drawTabs(current) {
 function show() {
   leave?.();
   leave = null;
+  if (isOutdated()) return location.reload(); // moving to another screen: a good moment
   leaveTest();
   const [route, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   let [name, id] = route.split('/').map(decodeURIComponent);
@@ -136,6 +138,8 @@ function show() {
 }
 
 function account() {
+  const version = h('p', { class: 'muted version' });
+  runningVersion().then((v) => (version.textContent = v ? `Version ${v}` : ''));
   const installed = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   openModal((close) =>
     h(
@@ -145,13 +149,24 @@ function account() {
       h('p', { class: 'muted' }, state.me.email),
       installed ? null : h('p', { class: 'card note' }, h('b', {}, 'Put it on your Home Screen: '), 'in Safari tap Share, then “Add to Home Screen”. It then opens full screen like an app.'),
       h('p', { class: 'muted' }, 'To add videos, make loops or change family settings, use the Owntube website.'),
+      h('button', { class: 'btn wide', type: 'button', onclick: (e) => {
+        e.currentTarget.disabled = true;
+        e.currentTarget.textContent = 'Loading the newest version…';
+        clearAndReload();
+      } }, 'Clear cache and reload'),
       h('button', { class: 'btn wide danger', type: 'button', onclick: async () => {
         await fetch('/logout', { method: 'POST' }).catch(() => {});
         location.replace('/');
       } }, 'Log out'),
       h('button', { class: 'btn wide', type: 'button', onclick: () => close() }, 'Close'),
+      version,
     ),
   );
 }
 
+// A video or a test is never interrupted: there the new version comes when you
+// go to another screen.
+watchVersion(() => {
+  if (['lists', 'dash'].includes(document.body.dataset.screen) && !document.querySelector('dialog[open]')) location.reload();
+});
 start();

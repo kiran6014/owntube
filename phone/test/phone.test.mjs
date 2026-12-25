@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createApp } from '../../server.js';
 import { createPhoneServer } from '../server.mjs';
 import { LoopRunner } from '../public/app/loop-runner.js';
+import { steady } from '../public/app/steady.js';
 
 const quiet = { log() {}, error() {}, warn() {} };
 const listen = (s) => new Promise((res) => { const x = s.listen(0, '127.0.0.1', () => res(x)); });
@@ -39,6 +40,12 @@ test('serves its own pages, the shared modules and nothing else', async () => {
   for (const url of ['/js/app.js', '/js/..%2f..%2fserver.js', '/..%2fserver.mjs', '/%2e%2e/server.mjs', '/setup', '/ext/practice', '/app', '/nothing.js']) assert.equal((await fetch(base + url)).status, 404, url);
   const etag = (await fetch(`${base}/phone.css`)).headers.get('etag');
   assert.equal((await fetch(`${base}/phone.css`, { headers: { 'If-None-Match': etag } })).status, 304);
+});
+
+test('tells an open app which version is the newest', async () => {
+  const res = await fetch(`${base}/version`);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.match(await res.text(), /^[0-9a-f]{8}$/);
 });
 
 test('every module the pages import is served', async () => {
@@ -80,6 +87,36 @@ test('says so when Owntube is down', async () => {
   assert.equal(res.status, 502);
   assert.match((await res.json()).error, /not answering/);
   alone.close();
+});
+
+// ---------- Facebook ----------
+
+test('Facebook: an ignored "play" is noticed, and only moving time counts as playing', () => {
+  let now = 0;
+  const seen = [];
+  const calls = [];
+  const fb = { t: 0, said: true, moving: false, getTime: () => fb.t, isPaused: () => fb.said, seek() {}, play: () => calls.push('play'), pause: () => { calls.push('pause'); fb.moving = false; fb.said = true; } };
+  const p = steady(fb, { clock: () => now, onStuck: (v) => seen.push(v) });
+  const run = (ms) => { for (let i = 0; i < ms / 100; i += 1) { now += 100; if (fb.moving) fb.t += 0.1; p.watch(); } };
+  Object.assign(fb, { moving: true, said: false });
+  run(500);
+  assert.equal(p.isPaused(), false);
+  p.toggle();
+  run(500);
+  assert.equal(p.isPaused(), true);
+  p.toggle(); // ignored by the iPhone
+  fb.said = false; // even when Facebook says that it plays
+  run(2000);
+  assert.deepEqual(seen, []);
+  run(1000);
+  assert.deepEqual(seen, [true]);
+  assert.equal(p.isPaused(), true);
+  p.toggle();
+  assert.deepEqual(calls, ['pause', 'play', 'play'], 'the button never pauses a video that stands still');
+  fb.moving = true; // a tap on the video itself
+  run(300);
+  assert.deepEqual(seen, [true, false]);
+  assert.equal(p.isPaused(), false);
 });
 
 // ---------- loops ----------
