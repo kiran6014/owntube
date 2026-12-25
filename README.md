@@ -789,6 +789,12 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-25: Owntube Phone: big subtitles, full-screen videos
+
+- The phone app shows the loop's French and English in big letters under a smaller picture. Tap the English to hide it, change the text size, or show only the text. The dark screen shows both lines too.
+- Videos without saved loops (Facebook reels, for example) fill the screen on the phone.
+- Only the phone app changed.
+
 ### 2026-12-25: Owntube Phone, a separate small app for the iPhone
 
 - New, in its own folder [phone/](phone/README.md): a Home Screen app with **Play** (saved loops with repeat, pause and speed), **Test** (the loop tests) and **Dashboard** (the children's practice, tasks and fun minutes), with a dark screen for the night. It has its own server and address and uses your Owntube's data. Setup: [phone/README.md](phone/README.md).
