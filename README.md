@@ -437,6 +437,7 @@ Under **Study tools › Saved loops**, press **＋** (Save A-B, or `L`) to keep 
 - **Selecting loops**: **Shift+click** a second loop (in the list or on the loop bar) to select it and everything between it and the one you were on; **Ctrl+click** (⌘ on a Mac) adds or removes a single loop; **Esc** clears the selection. **⇆ Shift time** then moves only the selected loops. When exactly two loops that follow one another are selected, **⨝ Merge** joins them into one.
 - **⇆ Shift loops** moves every loop start and end by some seconds (for example +0.5 when loops cut the end of sentences; a minus number moves them earlier). It asks first whether your own loops move too, and the last number is remembered in this browser.
 - Videos with saved loops carry a **🔁 number** badge on their thumbnail in the Library and playlists. Clicking a loop on the bar under the video scrolls the list to it.
+- Under *Repeats*, **◐ French** plays only the first half of each saved loop, so you can guess the English (**◑ English** is the other way round). **Show the English** gives the answer, **▶ Play the full loop** plays both halves once.
 - Under *Repeats*, **⏭ › Then next saved loop** lets you work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **⏹ Then stop** pauses the video when the repeats are done.
 
 **⚡ Auto loops: one loop per sentence.** Instead of setting A and B for every sentence, press **⚡ Auto loops** and give Owntube the words with their times:
@@ -788,6 +789,12 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-25: play half of a loop and guess the rest
+
+- **Hear the French, guess the English** (or the other way round), on the website and in the phone app. Website: the last button under *Repeats* (**◯ Whole**, **◐ French**, **◑ English**). Phone: **Whole loop / French half / English half** above the settings. Each saved loop is cut exactly in the middle, where the silence is.
+- The other line stays hidden until you press **Show the English**, and so does the picture, because its subtitles would give the answer away. **Play the full loop** then plays both halves once and goes on with what you chose for after the repeats.
+- The choice is remembered on each device. An A-B you have not saved always plays whole.
 
 ### 2026-12-25: Owntube Phone: Facebook pause, Home button, always the newest version
 

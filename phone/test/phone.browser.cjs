@@ -158,6 +158,33 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(await page.isVisible('.loop >> nth=3'), true);
   await page.click('button[aria-label="Play"]');
   await page.waitForSelector('button.big[aria-label="Pause"]');
+  // The list scrolls to the loop that plays, so tap by script here.
+  const tapPart = (sel) => page.locator(sel).evaluate((b) => b.click());
+  // Half a loop: the English is hidden until you ask, then the whole loop once.
+  await tapPart('.halves button:has-text("French half")');
+  await page.selectOption('select[aria-label="Repeat"]', '10');
+  await tapPart('.loop >> nth=1'); // 7 to 8 s
+  await page.waitForSelector('.now:has-text("Loop 2 of 6 · 2/10")');
+  assert.ok((await page.evaluate(() => window.__p.getCurrentTime())) < 7.8, 'only the first half');
+  assert.equal(await page.textContent('.cap-fr'), LINES[1][0]);
+  assert.equal(await page.isVisible('.cap-en'), false);
+  assert.equal(await page.isVisible('.cover'), true);
+  assert.ok(!(await page.textContent('#view')).includes(LINES[1][1]), 'the answer is nowhere on the screen');
+  await page.waitForTimeout(400);
+  await shot('half');
+  await page.click('button:has-text("Show the English")');
+  assert.equal(await page.textContent('.cap-en'), LINES[1][1]);
+  assert.equal(await page.isVisible('.cover'), false);
+  await page.click('button:has-text("Play the full loop")');
+  await page.waitForSelector('.now:has-text("full loop")');
+  await shot('half-answer');
+  await page.waitForSelector('.now:has-text("Loop 3 of 6 · 1/10")');
+  assert.equal(await page.isVisible('.cap-en'), false, 'the next loop is a new guess');
+  await tapPart('.halves button:has-text("English half")');
+  await page.waitForSelector('button:has-text("Show the French")');
+  assert.equal(await page.isVisible('.cap-fr'), false);
+  await tapPart('.halves button:has-text("Whole loop")');
+  assert.equal(await page.isVisible('.cap-fr'), true);
   // Dark screen: a tap pauses, two taps leave.
   await page.click('button[aria-label="Dark screen"]');
   await page.click('.dark', { position: { x: 100, y: 100 } });

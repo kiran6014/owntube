@@ -5,10 +5,10 @@ import { videoById, playlistById } from '/js/state.js';
 import { h, toast, prefs, formatTime } from '/js/ui.js';
 import { createPlayer } from '/js/player.js';
 import { trackWatching } from '/js/tracking.js';
+import { captionOf, guessOf, halfFrom, spanOf } from '/js/loop-half.js';
 import { icon } from './icons.js';
 import { LoopRunner } from './loop-runner.js';
 import { keepAwake } from './awake.js';
-import { captionOf } from './caption.js';
 import { steady } from './steady.js';
 
 const FOREVER = 'forever';
@@ -22,9 +22,10 @@ function pick(label, options, value, onPick) {
 
 const SIZES = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75]; // of the subtitle text
 
-/** The lines to show for a loop in the list. */
-export function linesOf(loop, i) {
+/** The lines to show for a loop in the list; with a guess, only what you hear. */
+export function linesOf(loop, i, guess) {
   const { fr, en } = captionOf(loop);
+  if (guess) return { main: { fr, en }[guess.heard] || `Loop ${i + 1}`, sub: '' };
   const main = fr || en || loop.label || `Loop ${i + 1}`;
   return { main, sub: fr && en ? en : '' };
 }
@@ -53,6 +54,7 @@ export function renderPlayer(view, id, listId) {
   let started = false; // it has played at least once
   let scrubbing = false;
   let closed = false;
+  let shownLoop; // the loop marked in the list
   const awake = keepAwake();
   const savedLoop = loops.find((l) => l.id === prefs.get(`phoneLoop:${id}`, null)) || loops[0];
 
@@ -60,10 +62,12 @@ export function renderPlayer(view, id, listId) {
   const stage = h('div', { class: 'stage' });
   const shield = h('button', { class: 'shield', type: 'button', 'aria-label': full ? 'Show or hide the controls' : 'Play or pause', onclick: () => (full ? showChrome(screen.classList.contains('idle')) : toggle()) });
   const hint = h('p', { class: 'start-hint', hidden: true }, 'Tap the video once to start');
-  const frame = h('div', { class: 'frame' }, stage, canControl && !facebook ? shield : null);
+  const cover = h('div', { class: 'cover', hidden: true }, 'Picture hidden while you guess');
+  const frame = h('div', { class: 'frame' }, stage, cover, canControl && !facebook ? shield : null);
   const peek = full && facebook ? h('button', { class: 'round peek', type: 'button', 'aria-label': 'Show the controls', onclick: () => showChrome(true) }, icon('sliders', 22)) : null;
   const settings = h('div', { class: 'picks' });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'What to play' });
+  const halves = h('div', { class: 'seg halves', role: 'group', 'aria-label': 'Part of each loop' });
   const loopList = h('ol', { class: 'card rows loop-rows' });
   const now = h('span', { class: 'now', role: 'status' });
   const clock = h('span', { class: 'clock' });
@@ -80,8 +84,14 @@ export function renderPlayer(view, id, listId) {
 
   // ---------- subtitles: the loop's own text, French over English ----------
   const frLine = h('p', { class: 'cap-fr', lang: 'fr' });
-  const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
+  const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { if (guessing()) return; prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
   const noText = h('p', { class: 'cap-none' });
+  // Playing half a loop: the other line stays hidden until you ask for it.
+  let revealed = false;
+  const guessing = () => (mode === 'loops' ? guessOf(runner.half) : null);
+  const revealBtn = h('button', { class: 'tool', type: 'button', onclick: () => { revealed = true; drawText(); } });
+  const fullBtn = h('button', { class: 'tool', type: 'button', onclick: () => { revealed = true; runner.playFull(); drawText(); } }, 'Play the full loop');
+  const guessRow = h('div', { class: 'cap-tools guess', hidden: true }, revealBtn, fullBtn);
   const sizeBtn = (label, name, dir) => h('button', { class: 'tool', type: 'button', 'aria-label': name, onclick: () => resize(dir) }, label);
   const focusBtn = h('button', { class: 'tool', type: 'button', 'aria-pressed': 'false', onclick: () => {
     const on = screen.classList.toggle('focus');
@@ -90,7 +100,7 @@ export function renderPlayer(view, id, listId) {
     window.scrollTo(0, 0);
     if (!on) reveal(shownLoop);
   } }, 'Only text');
-  const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine, noText), h('div', { class: 'cap-tools', hidden: !hasText }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn));
+  const captions = h('section', { class: 'captions', 'aria-label': 'Subtitles' }, h('div', { class: 'cap-text' }, frLine, enLine, noText), guessRow, h('div', { class: 'cap-tools', hidden: !hasText }, sizeBtn('A−', 'Smaller text', -1), sizeBtn('A+', 'Larger text', 1), focusBtn));
   let textOf = null; // the loop whose text is shown
 
   function resize(dir) {
@@ -99,18 +109,27 @@ export function renderPlayer(view, id, listId) {
     drawText();
   }
   function drawText() {
-    const { fr, en, sure } = textOf ? captionOf(textOf) : { fr: '', en: '' };
-    const show = prefs.get('phoneEnglish', true);
+    const { sure, ...text } = textOf ? captionOf(textOf) : { fr: '', en: '' };
+    const guess = textOf && guessing();
+    const hide = Boolean(guess) && !revealed;
+    if (hide) text[guess.hidden] = '';
+    const { fr, en } = text;
+    const show = Boolean(guess) || prefs.get('phoneEnglish', true);
+    guessRow.hidden = !guess;
+    revealBtn.hidden = !hide;
+    if (guess) revealBtn.textContent = `Show the ${guess.name}`;
+    // The subtitles on the picture would give it away.
+    cover.hidden = !hide || !started;
     screen.style.setProperty('--size', prefs.get('phoneText', 1));
     frLine.textContent = darkFr.textContent = fr;
     frLine.lang = sure ? 'fr' : '';
     frLine.hidden = !fr;
     noText.hidden = Boolean(fr || en) || (hasText && !textOf);
-    noText.textContent = hasText ? 'No text is saved for this loop.' : 'The loops of this video have no subtitle text yet. Read or type it on the Owntube website under 💬 Subtitles, and it shows here.';
+    noText.textContent = hide && hasText ? 'Listen, then guess.' : hasText ? 'No text is saved for this loop.' : 'The loops of this video have no subtitle text yet. Read or type it on the Owntube website under 💬 Subtitles, and it shows here.';
     enLine.textContent = show ? en : 'Show English';
     enLine.hidden = !en;
     enLine.classList.toggle('off', !show);
-    enLine.setAttribute('aria-label', show ? `${en} (tap to hide the English)` : 'Show English');
+    enLine.setAttribute('aria-label', guess ? en : show ? `${en} (tap to hide the English)` : 'Show English');
     darkEn.textContent = show ? en : '';
   }
 
@@ -121,6 +140,8 @@ export function renderPlayer(view, id, listId) {
     // Facebook can't be started again by itself after a pause, so it never stops between repeats.
     gap: facebook ? 0 : Number(prefs.get('phoneGap', 1)),
     then: prefs.get('phoneThen', 'next'),
+    half: halfFrom(prefs.get('phoneHalf', 'all')),
+    spanOf,
     onLap: () => tracking?.loop(),
     onChange: () => {
       if (runner.current) prefs.set(`phoneLoop:${id}`, runner.current.id);
@@ -128,11 +149,26 @@ export function renderPlayer(view, id, listId) {
     },
   });
 
+  function drawHalves() {
+    halves.hidden = mode !== 'loops';
+    halves.replaceChildren(...[['all', 'Whole loop'], ['first', 'French half'], ['second', 'English half']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === runner.half), onclick: () => {
+      if (v === runner.half) return;
+      prefs.set('phoneHalf', v);
+      runner.half = v;
+      revealed = false;
+      runner.play(runner.current || savedLoop);
+      drawHalves();
+      drawLoops();
+      drawText();
+    } }, t)));
+  }
+
   function drawLoops() {
+    shownLoop = undefined; // paint() marks the current loop again
     loopList.replaceChildren(
       ...loops.map((l, i) => {
-        const { main, sub } = linesOf(l, i);
-        return h('li', {}, h('button', { class: 'loop', type: 'button', dataset: { id: l.id }, onclick: () => runner.play(l) }, h('span', { class: 'num' }, String(i + 1)), h('span', { class: 'row-text' }, h('b', {}, main), sub ? h('span', { class: 'muted' }, sub) : null), h('span', { class: 'muted time' }, formatTime(l.a))));
+        const { main, sub } = linesOf(l, i, guessOf(runner.half));
+        return h('li', {}, h('button', { class: 'loop', type: 'button', dataset: { id: l.id }, onclick: () => { revealed = false; runner.play(l); drawText(); } }, h('span', { class: 'num' }, String(i + 1)), h('span', { class: 'row-text' }, h('b', {}, main), sub ? h('span', { class: 'muted' }, sub) : null), h('span', { class: 'muted time' }, formatTime(l.a))));
       }),
     );
   }
@@ -168,8 +204,10 @@ export function renderPlayer(view, id, listId) {
     seg.hidden = full;
     seg.replaceChildren(...[['loops', `Loops (${loops.length})`], ['whole', 'Whole video']].map(([m, t]) => h('button', { type: 'button', 'aria-pressed': String(m === mode), onclick: () => setMode(m) }, t)));
     loopList.hidden = mode !== 'loops';
+    drawHalves();
     drawSettings();
     paint();
+    drawText();
   }
 
   // ---------- controls ----------
@@ -250,7 +288,6 @@ export function renderPlayer(view, id, listId) {
   }
 
   // ---------- what is shown now ----------
-  let shownLoop;
   let shownPaused;
   function paint() {
     const paused = !player || (mode === 'loops' ? runner.isPaused() : player.isPaused());
@@ -263,7 +300,7 @@ export function renderPlayer(view, id, listId) {
     }
     const l = mode === 'loops' ? runner.current : null;
     const i = loops.indexOf(l);
-    const lap = l ? (runner.repeat === Infinity ? `${runner.done + 1}×` : `${Math.min(runner.done + 1, runner.repeat)}/${runner.repeat}`) : '';
+    const lap = l ? (runner.full ? 'full loop' : runner.repeat === Infinity ? `${runner.done + 1}×` : `${Math.min(runner.done + 1, runner.repeat)}/${runner.repeat}`) : '';
     const text = l ? `Loop ${i + 1} of ${loops.length} · ${lap}` : video.title;
     if (now.textContent !== text) now.textContent = text;
     // The whole video has subtitles too, wherever there is a loop.
@@ -271,6 +308,7 @@ export function renderPlayer(view, id, listId) {
     const spoken = l || loops.find((x) => t >= x.a && t < x.b) || null;
     if (spoken !== textOf) {
       textOf = spoken;
+      revealed = false;
       drawText();
     }
     darkInfo.textContent = `${paused ? 'Paused' : 'Playing'}${l ? ` · ${text}` : ''}`;
@@ -288,7 +326,7 @@ export function renderPlayer(view, id, listId) {
 
   // ---------- the screen ----------
   const head = h('div', { class: 'head' }, h('header', { class: 'top sub' }, back, h('h1', {}, video.title), canControl ? darkBtn : null, home), frame, peek, hint, full ? null : captions);
-  const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}${facebook ? ' fb' : ''}` }, head, full ? null : [seg, settings, loopList], canControl ? controls : null, dark);
+  const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}${facebook ? ' fb' : ''}` }, head, full ? null : [seg, halves, settings, loopList], canControl ? controls : null, dark);
   if (full && canControl) controls.prepend(settings);
   drawLoops();
   view.replaceChildren(screen);
@@ -347,6 +385,7 @@ export function renderPlayer(view, id, listId) {
       // The first tap must reach YouTube's own player (iPhone rule); after
       // that a tap on the picture pauses, without YouTube's overlay.
       frame.classList.add('started');
+      drawText();
     }
     if (mode === 'loops') runner.tick();
     ticks += 1;

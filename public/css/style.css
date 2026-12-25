@@ -851,6 +851,15 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .loop-shield { position: absolute; inset: 0; z-index: 1; border-radius: inherit; cursor: pointer; display: grid; place-items: center; }
 .loop-shield[hidden] { display: none; }
 
+/* Half a loop: the picture is covered (clicks still reach the player). */
+.half-cover { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; border-radius: inherit; background: #15171c; color: #aab; text-align: center; pointer-events: none; }
+.half-cover[hidden] { display: none; }
+.half-panel { margin: 10px 0 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); text-align: center; }
+.half-text p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.half-text .half-fr { font-size: 1.5rem; font-weight: 600; line-height: 1.3; }
+.half-text .half-en { font-size: 1.25rem; line-height: 1.35; }
+.half-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
 /* YouTube with Owntube's own control bar (no YouTube overlay at all) */
 .yt-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
 .yt-bar[hidden] { display: none; }

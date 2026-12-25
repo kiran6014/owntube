@@ -3,6 +3,7 @@
 import { api, uploadForm } from './api.js';
 import { canTest, hasTest } from './test.js';
 import { answerOf, splitText } from './test-core.js';
+import { captionOf, guessOf, halfFrom, spanOf } from './loop-half.js';
 import { state, videoById, playlistById, refresh } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
@@ -312,7 +313,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       : null;
 
   // ---------- study tools ----------
-  const loop = { a: null, b: null, on: false, repeat: prefs.get('loopRepeat', Infinity), gap: prefs.get('loopGap', 0), done: 0, waiting: null };
+  const loop = { a: null, b: null, on: false, repeat: prefs.get('loopRepeat', Infinity), gap: prefs.get('loopGap', 0), done: 0, waiting: null, half: halfFrom(prefs.get('loopHalf', 'all')), full: false };
   const loopStatus = h('span', { class: 'loop-status' });
   const loopBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', title: 'Loop between A and B (R)', onclick: () => setLoop(!loop.on) }, '🔁 Loop');
   const speedSelect = h(
@@ -345,6 +346,69 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       prefs.set('loopGap', g);
     },
   });
+
+  // ---------- half of a loop: hear the French, guess the English (or the other way round) ----------
+  // For saved loops only. The other line, and the picture with its subtitles,
+  // stay hidden until you ask; then the whole loop can be played once.
+  let guessing = false; // a half loop was started and is still the one in use
+  let revealed = false;
+  const halfMenu = pickMenu({
+    label: 'Part of the loop',
+    options: [
+      ['all', 'Whole loop'],
+      ['first', 'First half: hear the French, guess the English'],
+      ['second', 'Second half: hear the English, guess the French'],
+    ],
+    value: loop.half,
+    show: (v) => ({ all: '◯ Whole', first: '◐ French', second: '◑ English' })[v],
+    onPick: (v) => {
+      loop.half = v;
+      prefs.set('loopHalf', v);
+      const l = video.loops.find((x) => x.id === activeLoopId);
+      if (l && (loop.on || guessing)) playSavedLoop(l);
+      else renderLoops();
+      updateHalfUi();
+    },
+  });
+  /** The stretch that is played now: all of A-B, or half of a saved loop. */
+  const span = () => spanOf(loop, activeLoopId && !loop.full ? loop.half : 'all');
+  /** A loop's name for the list; while guessing only the line you hear. */
+  function nameOf(l) {
+    const guess = guessOf(loop.half);
+    return guess ? captionOf(l)[guess.heard] : l.label;
+  }
+  const halfCover = h('div', { class: 'half-cover', hidden: true }, '🙈 Picture hidden while you guess');
+  frame.append(halfCover);
+  const halfText = h('div', { class: 'half-text', 'aria-live': 'polite' });
+  let halfShown = null; // what halfText shows, so a repeat doesn't announce it again
+  const revealBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => { revealed = true; updateHalfUi(); fullBtn.focus(); } });
+  const fullBtn = h('button', { class: 'btn', type: 'button', onclick: () => playFullLoop() }, '▶ Play the full loop');
+  const halfPanel = h('section', { class: 'half-panel', hidden: true, 'aria-label': 'Guess the other half' }, halfText, h('div', { class: 'half-actions' }, revealBtn, fullBtn));
+  function updateHalfUi() {
+    const l = guessing ? video.loops.find((x) => x.id === activeLoopId) : null;
+    const guess = l ? guessOf(loop.half) : null;
+    halfPanel.hidden = !guess;
+    halfCover.hidden = !guess || revealed;
+    if (!guess) return;
+    revealBtn.hidden = revealed;
+    revealBtn.textContent = `Show the ${guess.name}`;
+    const text = captionOf(l);
+    const shown = JSON.stringify([l.id, text, loop.half, revealed]);
+    if (shown === halfShown) return;
+    halfShown = shown;
+    const line = (key) => h('p', { class: `half-${key}`, lang: text.sure ? key : null }, text[key]);
+    halfText.replaceChildren(
+      text[guess.heard] ? line(guess.heard) : h('p', { class: 'muted' }, 'Listen, then guess.'),
+      ...(!revealed ? [] : [text[guess.hidden] ? line(guess.hidden) : h('p', { class: 'muted' }, `No ${guess.name} text is saved for this loop. Look at the picture.`)]),
+    );
+  }
+  /** The answer: the whole loop once, then what comes after the repeats. */
+  function playFullLoop() {
+    if (!player?.controllable || loop.a === null) return;
+    revealed = true;
+    player.seek(loop.a);
+    setLoop(true, { full: true });
+  }
 
   // ---------- saved loops (markers) ----------
   // Several A-B loops per video, saved in data/library.json with the video.
@@ -886,7 +950,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           class: `loop-seg c${colour.get(i)}${l.id === activeLoopId ? ' active' : ''}${selected.has(l.id) ? ' selected' : ''}`,
           type: 'button',
           style: place(l.a, l.b),
-          title: `Loop ${i + 1} · ${formatPrecise(l.a)} – ${formatPrecise(l.b)}${l.label ? ` · ${l.label}` : ''}`,
+          title: `Loop ${i + 1} · ${formatPrecise(l.a)} – ${formatPrecise(l.b)}${nameOf(l) ? ` · ${nameOf(l)}` : ''}`,
           'aria-label': `Play loop ${i + 1}, ${formatPrecise(l.a)} to ${formatPrecise(l.b)}`,
           onclick: (e) => clickLoop(e, l, { flash: true }),
         }),
@@ -948,7 +1012,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     activeLoopId = l.id;
     if (!loop.on) setLoop(true);
     loop.done = 0;
-    player.seek(which === 'a' ? a : Math.max(a, b - 1.5));
+    const played = span();
+    player.seek(which === 'a' ? played.a : Math.max(played.a, played.b - 1.5));
     player.play();
     updateLoopUi();
     renderLoops();
@@ -1048,6 +1113,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     return sortMode === 'top' ? items.reverse() : items;
   }
   function renderLoops() {
+    updateHalfUi();
     renderSelection();
     renderLoopBar();
     loopCount.textContent = video.loops.length ? ` · ${video.loops.length}` : '';
@@ -1058,7 +1124,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           { class: `loop-item${l.id === activeLoopId ? ' active' : ''}${selected.has(l.id) ? ' selected' : ''}`, dataset: { loopId: l.id } },
           h(
             'button',
-            { class: 'loop-play', type: 'button', title: `${l.label ? `Play this loop: ${l.label}` : 'Play this loop'} (Shift+click to select)`, 'aria-label': `Play loop ${i + 1}${l.label ? `: ${l.label}` : ''}`, 'aria-pressed': selected.size ? String(selected.has(l.id)) : null, onclick: (e) => clickLoop(e, l) },
+            { class: 'loop-play', type: 'button', title: `${nameOf(l) ? `Play this loop: ${nameOf(l)}` : 'Play this loop'} (Shift+click to select)`, 'aria-label': `Play loop ${i + 1}${nameOf(l) ? `: ${nameOf(l)}` : ''}`, 'aria-pressed': selected.size ? String(selected.has(l.id)) : null, onclick: (e) => clickLoop(e, l) },
             h('span', { class: 'loop-num' }, String(i + 1)),
             h('span', { class: 'loop-time' }, `${formatPrecise(l.a)} – ${formatPrecise(l.b)}`),
           ),
@@ -1100,9 +1166,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     loop.a = l.a;
     loop.b = l.b;
     activeLoopId = l.id;
+    loop.full = false;
+    revealed = false;
     renderLoops();
     revealLoop(l.id, flash);
-    player.seek(l.a);
+    player.seek(span().a);
     setLoop(true);
   }
   /** Scrolls the saved loops list (only the list, not the page) to this loop's line. */
@@ -1407,7 +1475,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
               h('button', { class: 'btn small', type: 'button', title: 'Clear A-B (X)', onclick: clearLoop }, 'Clear'),
               loopStatus,
             ),
-            studyRow('Repeats', repeatMenu, gapMenu, thenMenu),
+            studyRow('Repeats', repeatMenu, gapMenu, thenMenu, halfMenu),
           ),
           savedLoopsSection,
         )
@@ -1449,20 +1517,23 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     renderLoops();
     setLoop(true);
   }
-  function setLoop(on) {
+  function setLoop(on, { full = false } = {}) {
     if (on && (loop.a === null || loop.b === null)) {
       toast('Set A and B first: press A at the start of the sentence and B at its end.', 'warn', 3500);
       on = false;
     }
     loop.on = on;
+    loop.full = on && full;
     loop.done = 0;
+    guessing = on && loop.half !== 'all' && Boolean(activeLoopId);
     userPausedLoop = false;
     if (loop.waiting) player?.hold?.(false);
     clearTimeout(loop.waiting);
     loop.waiting = null;
     if (on) {
       const t = player.getTime();
-      if (t < loop.a || t > loop.b) player.seek(loop.a);
+      const { a, b } = span();
+      if (t < a || t > b) player.seek(a);
       player.play();
     }
     updateLoopUi();
@@ -1477,11 +1548,12 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     loopBtn.setAttribute('aria-pressed', String(loop.on));
     const a = loop.a === null ? '–' : formatTime(loop.a);
     const b = loop.b === null ? '–' : formatTime(loop.b);
-    const count = loop.on && loop.repeat !== Infinity ? ` · ${Math.min(loop.done + 1, loop.repeat)}/${loop.repeat}` : '';
+    const count = loop.on && loop.full ? ' · full loop' : loop.on && loop.repeat !== Infinity ? ` · ${Math.min(loop.done + 1, loop.repeat)}/${loop.repeat}` : '';
     const n = video.loops.findIndex((l) => l.id === activeLoopId);
     loopStatus.textContent = loop.a === null && loop.b === null ? '' : `${n >= 0 ? `#${n + 1} ` : ''}A ${a} → B ${b}${count}`;
     renderLoopBar();
     updateShield();
+    updateHalfUi();
   }
   updateLoopUi();
 
@@ -1491,7 +1563,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   // play if the person didn't pause it.
   function restartLoop() {
     const wasPlaying = !player.isPaused() || Boolean(player.isEnded?.());
-    player.seek(loop.a);
+    player.seek(span().a);
     if (wasPlaying) {
       player.play();
       keepLoopPlaying();
@@ -1509,13 +1581,21 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   cleanups.push(() => loopWatchdogs.forEach(clearTimeout));
 
   const loopTimer = setInterval(() => {
+    if (guessing && !loop.on && !loop.waiting && !player.isPaused()) {
+      // The repeats are over and you let the video play on: no more guessing.
+      if (Math.abs(player.getTime() - span().b) > 1) {
+        guessing = false;
+        updateHalfUi();
+      }
+    }
     if (!loop.on || loop.waiting || !player?.controllable) return;
     const t = player.getTime();
-    if (t >= loop.b || t < loop.a - 1) {
-      if (t < loop.a - 1) return player.seek(loop.a); // person scrubbed backwards: restart the segment
+    const { a, b } = span();
+    if (t >= b || t < a - 1) {
+      if (t < a - 1) return player.seek(a); // person scrubbed backwards: restart the segment
       loop.done += 1;
       tracking?.loop();
-      if (loop.repeat !== Infinity && loop.done >= loop.repeat) {
+      if (loop.full || (loop.repeat !== Infinity && loop.done >= loop.repeat)) {
         const i = video.loops.findIndex((l) => l.id === activeLoopId);
         const following = loopThen === 'next' ? (i >= 0 ? video.loops[i + 1] : video.loops.find((l) => l.a >= loop.b - 0.5)) : null;
         loop.on = false;
@@ -1542,7 +1622,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
           loop.waiting = null;
           if (!loop.on) return player.hold?.(false);
           player.hold?.(false);
-          player.seek(loop.a);
+          player.seek(span().a);
           player.play();
           keepLoopPlaying();
         }, loop.gap * 1000);
@@ -1823,7 +1903,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, ytBar, loopBar, markBar, title, meta, controls, driveNotice, heatPanel),
+      h('div', { class: 'watch-main' }, slot, halfPanel, ytBar, loopBar, markBar, title, meta, controls, driveNotice, heatPanel),
       h('div', { class: 'watch-side', id: 'watch-side' }, pinRightBtn, navPanel, study, notesPanel, subsPanel),
       queuePanel,
     );

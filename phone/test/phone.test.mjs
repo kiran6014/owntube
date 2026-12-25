@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createApp } from '../../server.js';
 import { createPhoneServer } from '../server.mjs';
 import { LoopRunner } from '../public/app/loop-runner.js';
+import { captionOf, spanOf } from '../../public/js/loop-half.js';
 import { steady } from '../public/app/steady.js';
 
 const quiet = { log() {}, error() {}, warn() {} };
@@ -181,4 +182,35 @@ test('pausing between two repeats, jumping inside the loop', async () => {
   assert.equal(r.player.t, 1);
   r.jump(10);
   assert.ok(r.player.t < 3);
+});
+
+test('half a loop: the first or second half, then the whole loop once', () => {
+  assert.deepEqual(spanOf({ a: 2, b: 6 }, 'all'), { a: 2, b: 6 });
+  assert.deepEqual(spanOf({ a: 2, b: 6 }, 'first'), { a: 2, b: 4 });
+  assert.deepEqual(spanOf({ a: 2, b: 6 }, 'second'), { a: 4, b: 6 });
+  const r = new LoopRunner({ loops: LOOPS, repeat: 2, half: 'first', spanOf });
+  r.player = fakePlayer();
+  const reach = (t) => { r.tick(); r.player.t = t; r.tick(); };
+  r.play(LOOPS[0]); // 1 to 3
+  reach(1.9);
+  assert.equal(r.done, 0);
+  reach(2);
+  assert.equal(r.done, 1);
+  r.playFull();
+  reach(2.5);
+  assert.equal(r.current.id, 'x', 'goes past the middle');
+  reach(3); // once is enough, whatever the repeats
+  assert.equal(r.current.id, 'y');
+  assert.equal(r.full, false);
+  reach(5.5);
+  assert.equal(r.done, 1, 'and the next loop is a half again');
+  r.half = 'second';
+  r.play(LOOPS[0]);
+  assert.equal(r.player.t, 2);
+});
+
+test('the text of a loop for reading along', () => {
+  assert.deepEqual(captionOf({ fr: 'Oui', en: 'Yes', label: 'x' }), { fr: 'Oui', en: 'Yes', sure: true });
+  assert.deepEqual(captionOf({ label: 'Une phrase…' }), { fr: 'Une phrase…', en: '', sure: false });
+  assert.deepEqual(captionOf({ label: 'Sentence 4' }), { fr: '', en: '', sure: false });
 });
