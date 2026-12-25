@@ -1,0 +1,22 @@
+// Line icons (24 × 24), drawn like the ones in Sprout Chores.
+const PATHS = {
+  play: '<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10.5 9.3v5.4l4.4-2.7z" fill="currentColor"/>',
+  test: '<path d="M9 4h6M10 4v5.5L5 18a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-8.5V4"/><path d="M8 15h8"/>',
+  dash: '<path d="M5 20v-6M12 20V5M19 20v-9"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  more: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.5-5.4 7-5.4s6.2 1.8 7 5.4"/>',
+  prev: '<path d="M18 6v12l-9-6z" fill="currentColor"/><path d="M6 6v12"/>',
+  next: '<path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18 6v12"/>',
+  start: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+  pause: '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>',
+  moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  list: '<path d="M4 7h10M4 12h10M4 17h6"/><path d="M17 12.5v6l4-3z" fill="currentColor"/>',
+};
+
+export function icon(name, size = 26) {
+  const el = document.createElement('span');
+  el.className = 'ico';
+  // Only the fixed drawings above, never text from the library.
+  el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+  return el;
+}

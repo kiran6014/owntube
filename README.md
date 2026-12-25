@@ -789,6 +789,11 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-25: Owntube Phone, a separate small app for the iPhone
+
+- New, in its own folder [phone/](phone/README.md): a Home Screen app with **Play** (saved loops with repeat, pause and speed), **Test** (the loop tests) and **Dashboard** (the children's practice, tasks and fun minutes), with a dark screen for the night. It has its own server and address and uses your Owntube's data. Setup: [phone/README.md](phone/README.md).
+- Nothing in this web app changed.
+
 ### 2026-12-24: split a loop, test eligible videos, new test modes
 
 - **Split a loop into two**: ✎ on a saved loop › **✂ Split into two…**. It cuts where the video is (or in the middle, when the video is elsewhere) and divides the French and English, which you can correct first. `POST /api/videos/<id>/loops/<loopId>/split`.

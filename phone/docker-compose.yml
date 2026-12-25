@@ -1,0 +1,15 @@
+# Owntube Phone behind the shared Caddy, next to Owntube (phone/README.md).
+# Turned on by adding this file to the COMPOSE_FILE line in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.vps.yml:phone/docker-compose.yml
+services:
+  owntube-phone:
+    build:
+      context: .
+      dockerfile: phone/Dockerfile
+    image: owntube-phone:local
+    container_name: owntube-phone
+    restart: unless-stopped
+    environment:
+      OWNTUBE_URL: http://owntube:3000
+    networks:
+      - web
