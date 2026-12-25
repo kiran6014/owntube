@@ -726,6 +726,10 @@ table.stats thead th { color: var(--muted); font-weight: 600; font-size: 0.82rem
   padding: 8px 12px; border-radius: 999px; background: var(--surface); border: 2px solid var(--ok);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 }
+.steps { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; }
+.presence-box { max-width: 420px; }
+.presence-word { font-size: 1.25rem; letter-spacing: 0.04em; user-select: none; }
+.presence-left { font-variant-numeric: tabular-nums; }
 .practice-bar.paused { border-color: var(--accent-2); }
 .practice-name { font-weight: 600; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .practice-time { font-variant-numeric: tabular-nums; font-size: 1.1rem; }

@@ -118,6 +118,7 @@ export const api = {
   /** One child's own library (the Admin only). */
   libraryOf: (userId) => request('GET', '/api/library', null, { as: userId }),
   progress: (body, { keepalive = false } = {}) => request('POST', '/api/progress', body, { self: true, keepalive }),
+  presenceAway: (title) => request('POST', '/api/presence/away', { title }, { self: true, keepalive: true }),
   heatmap: (videoId) => request('GET', `/api/progress/${encodeURIComponent(videoId)}`),
   home: (day) => request('GET', `/api/home?day=${day}`),
   assignments: (day) => request('GET', `/api/admin/assignments?day=${day}`, null, { self: true }),
@@ -141,6 +142,7 @@ export const api = {
   funAdjust: (userId, minutes, day) => request('POST', `/api/admin/fun/${userId}/adjust`, { minutes, day }, { self: true }),
   // Chrome extension (parent)
   extAdmin: () => request('GET', '/api/admin/extension', null, { self: true }),
+  extVersion: () => request('GET', '/api/admin/extension/version', null, { self: true }),
   extToken: (userId) => request('POST', `/api/admin/extension/${userId}/token`, {}, { self: true }),
   extRemove: (userId) => request('DELETE', `/api/admin/extension/${userId}`, null, { self: true }),
   /** Runs a request in one child's library (used by the Admin page). */

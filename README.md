@@ -218,7 +218,24 @@ The page reports to the server every 20 seconds, and the server never credits mo
 
 **What the clock can't see.** The Owntube tab can't look inside the other tab, so "counting" means "not on Owntube". If a child leaves Owntube for something else, the clock keeps running until the activity check, the time limit or **Done** stops it. Without the activity check (Firefox, Safari, iPad), only the time limit and **Done** stop it. For exact time per website on a Chrome computer, see *Chrome extension: time per website* below.
 
+**When the time is up.** Each site has its own choice in its dialog:
+
+- **Force close** (default): the session ends and the extension closes the site's tabs. For games and fun sites such as Duolingo.
+- **Let them finish what they're doing**: the child is told that today's time is done, but the site stays open and the clock keeps counting until **✓ Done**. For learning sites such as Khan Academy. Extra time counts as practice (so it also earns fun minutes), up to 4 hours a day on one site.
+
+### "Still there?" checks
+
+So a child can't leave a video or practice site running to earn minutes. On **👪 Family**, each child's card has **👋 "Still there?" checks** (on by default):
+
+- **No activity**: after 2 minutes (1 to 30) without mouse, keys or touch while time counts, the video and the clock stop and a box asks *Still there?*
+- **Random check**: about every 10 minutes (8 to 12), the child types a word or taps the right button, because a mouse can be jiggled.
+- **No answer in 30 seconds**: the video or practice session ends and its tab closes. Time earned before the question is kept, and your feed gets a line. The unanswered session doesn't use up the day's session, so the child can come back for the rest of today's minutes, and a site that waits for this one stays locked.
+
+For practice sites, the Chrome extension (1.4.0 or newer) asks in a small window over the site. **Without it**, Owntube asks in its own tab with a sound, gives 60 seconds, and ends the session, but it can't see activity on the site (unless the *activity check* is allowed) and can't close tabs. Not checked: fun-time videos (they spend minutes), Google Drive videos (they aren't timed) and the phone app. Owntube can't see the mouse moving over YouTube's own player, so a child who only does that is asked too.
+
 ### Chrome extension: time per website
+
+**Getting it.** **⚙ Settings › Chrome extension › Download extension** (parent only) gives the version that belongs to your Owntube as a zip, with the steps to install or update it.
 
 The `extension/` folder holds **Owntube Activity**, a small Chrome extension (Manifest V3) for a child's Chrome. It records **which websites** the child uses and **for how long**, and sends that to the Dashboard.
 
@@ -231,7 +248,7 @@ The `extension/` folder holds **Owntube Activity**, a small Chrome extension (Ma
 **Setting it up (on the child's computer).**
 
 1. In Owntube, open **👪 Family**, and on the child's card press **🌐 Chrome extension › Make a token**. Copy the token: it is shown only once (Owntube keeps just a hash). **New token** replaces it; **Disconnect** stops it.
-2. In the child's Chrome, open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose the `extension` folder (copy it to that computer first).
+2. In the child's Chrome, open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose the `owntube-extension` folder from the download above (or the project's `extension` folder).
 3. The extension's **Settings** page opens from the popup: paste the Owntube address (the one you open Owntube with, e.g. `https://owntube.example.com` or `http://192.168.1.20:3010`) and the token, then **Save and test**. It says *Connected for <name>*.
 4. Let the child read the notice and press **I have read this**.
 
@@ -759,6 +776,8 @@ lib/telegram.js      Telegram import: reads your bot's messages, adds links, rep
 lib/bots.js          One Telegram bot per account, set up on the Telegram page
 lib/transcript.js    Subtitles / pasted transcripts → one A-B loop per sentence
 lib/backup.js        Export file checks and merging for import
+lib/presence.js      "Still there?" checks: settings per child
+lib/zip.js           A folder as a .zip (extension download)
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
 lib/accounts.js      Accounts, scrypt password hashes, sessions, login throttling
 lib/auth.js          Setup and login pages, session cookie, who may do what
@@ -789,6 +808,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-25: "Still there?" checks, let them finish, download the extension
+
+- **"Still there?" checks** stop a child from leaving videos or practice sites running to earn minutes. On for every child after this update; change it under **Family**.
+- **Practice sites: when the time is up**, choose *Force close* or *Let them finish what they're doing* per site. Existing sites stay on *Force close*.
+- **Settings › Download extension**: the Chrome extension as a zip, with install steps. The Docker image now contains it.
+- **Extension 1.4.0** is needed for the checks on practice sites and for closing a video's tab. It asks for no new permissions. Its notice to the child now describes the checks.
+- Tests: `test/presence.test.js`, `test/extension-download.test.js`. Browser check with the real extension: `node test/browser/presence.cjs`.
 
 ### 2026-12-25: play half of a loop and guess the rest
 

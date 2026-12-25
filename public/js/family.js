@@ -186,6 +186,7 @@ function childPanel(u, pageNames, rerender, assignments, fun, ext) {
         : h('p', { class: 'muted' }, 'Nothing assigned. Assign a video or playlist to watch every day, week or month.'),
     ], assignments.length > 0),
     funPanel(u, fun, rerender, funOn),
+    presencePanel(u, save),
     extPanel(u, ext, rerender),
     section(u, 'testing', 'Testing (on saved loops)', u.testModes.length ? `${u.testModes.length} mode${u.testModes.length > 1 ? 's' : ''}` : 'off', [
       h('p', { class: 'hint' }, 'Tick the modes this child may use. With none ticked, the Test page is hidden.'),
@@ -520,6 +521,35 @@ function funPanel(u, fun, rerender, on) {
       ? h('details', { class: 'help' }, h('summary', {}, 'Latest changes'), h('ul', { class: 'assign-list' }, last.map((l) => h('li', {}, h('span', { class: 'muted' }, when(l.at)), h('span', {}, `${LOG[l.kind] || l.kind} ${funMinutes(Math.abs(l.seconds))}`), l.note ? h('span', { class: 'muted' }, l.note) : null))))
       : null,
   ], on);
+}
+
+/** "Still there?" checks: on or off, the idle limit, and how often to ask at random. */
+function presencePanel(u, save) {
+  const p = u.presence;
+  const on = h('input', { type: 'checkbox', checked: p.on });
+  const idle = h('input', { type: 'number', min: 1, max: 30, required: true, value: p.idleMinutes, style: 'width:4.5em' });
+  const every = [0, 5, 10, 15, 20, 30];
+  if (!every.includes(p.checkMinutes)) every.push(p.checkMinutes);
+  const check = h('select', {}, every.sort((a, b) => a - b).map((m) => h('option', { value: String(m), selected: m === p.checkMinutes }, m ? `about every ${m} min` : 'never')));
+  const sum = p.on ? `after ${p.idleMinutes} min without activity${p.checkMinutes ? ` · at random about every ${p.checkMinutes} min` : ''}` : 'off';
+  return section(u, 'presence', '👋 “Still there?” checks', sum, [
+    h('p', { class: 'hint' }, `While a video or practice site earns time, ${u.name} is asked to answer. The clock and the video stop while asking. With no answer in 30 seconds, the session ends and the tab closes; time already earned is kept and you get a line on the Dashboard.`),
+    h(
+      'form',
+      {
+        class: 'sec-bar',
+        onsubmit: (e) => {
+          e.preventDefault();
+          save({ presence: { on: on.checked, idleMinutes: Number(idle.value), checkMinutes: Number(check.value) } }, `“Still there?” checks are ${on.checked ? 'on' : 'off'} for ${u.name}.`);
+        },
+      },
+      h('label', { class: 'switch' }, on, 'On'),
+      h('label', {}, 'No mouse, keys or touch for ', idle, ' min'),
+      h('label', {}, 'Random check ', check),
+      h('button', { class: 'btn small', type: 'submit' }, 'Save'),
+    ),
+    h('p', { class: 'hint' }, 'Closing tabs, and asking on top of a practice site, need the Owntube Chrome extension 1.4.0 or newer. Fun-time videos aren’t checked: they spend minutes.'),
+  ], false);
 }
 
 export const EXT_STATE = {

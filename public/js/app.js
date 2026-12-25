@@ -13,6 +13,7 @@ import { renderHome } from './home.js';
 import { renderDashboard } from './dashboard.js';
 import { renderTelegram } from './telegram-page.js';
 import { renderPractice, resumePractice } from './practice.js';
+import { renderAway } from './presence.js';
 import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
 import { focusPanel, studyPanels, settingsGroup } from './settings-page.js';
 import { captionLoopsPanel } from './auto-loops-panel.js';
@@ -44,6 +45,7 @@ function parseRoute() {
   if (parts[0] === 'dashboard') return { name: 'dashboard' };
   if (parts[0] === 'telegram') return { name: 'telegram' };
   if (parts[0] === 'practice') return { name: 'practice' };
+  if (parts[0] === 'away') return { name: 'away' };
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'subtitles') return { name: 'subtitles' };
   if (parts[0] === 'reading') return readingRouteOf(parts);
@@ -120,7 +122,7 @@ function render({ keepScroll = false } = {}) {
   // picture-in-picture window where it can), unless you turned that off.
   // Not on the Test page, also when it was in the mini player already: its sound
   // would mix with the loop being asked, and its picture shows the subtitles.
-  const ownPlayer = ['test', 'subtitles'].includes(route.name) || route.page === 'video';
+  const ownPlayer = ['test', 'subtitles', 'away'].includes(route.name) || route.page === 'video';
   if (watching && (ownPlayer || !watching.isBackground())) {
     if (watching.keepsPlaying() && !ownPlayer) watching.background();
     else closeWatch();
@@ -134,6 +136,7 @@ function render({ keepScroll = false } = {}) {
   else if (route.name === 'telegram') renderTelegram(view);
   else if (route.name === 'subtitles') renderSubtitles(view);
   else if (route.name === 'practice') renderPractice(view);
+  else if (route.name === 'away') renderAway(view);
   else if (route.name === 'test') {
     if (!canTest()) renderOff('Testing is turned off for your account.');
     else if (state.loaded) {
@@ -865,6 +868,7 @@ function renderSettings() {
       ),
   ];
   const devicePanels = [
+      extensionPanel(),
       h(
         'section',
         { class: 'panel' },
@@ -905,6 +909,29 @@ function renderSettings() {
       settingsGroup('Phone and devices', ...devicePanels),
       settingsGroup('Account and backup', passwordPanel(), ...backupPanels),
     ),
+  );
+}
+
+/** Download the Chrome extension, with its version and how to install it. */
+function extensionPanel() {
+  const version = h('b', {}, '…');
+  api.extVersion().then((r) => (version.textContent = r.version)).catch((err) => (version.textContent = err.message));
+  return h(
+    'section',
+    { class: 'panel' },
+    h('h3', {}, 'Chrome extension'),
+    h('p', {}, 'For a child’s Chrome: time per website, closing practice sites, and “Still there?” checks. Version ', version, '.'),
+    h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/admin/extension/download', download: '' }, '⬇ Download extension')),
+    h(
+      'ol',
+      { class: 'steps' },
+      h('li', {}, 'On the child’s computer, log in to Owntube as yourself, open this page and download it.'),
+      h('li', {}, 'Right-click the file › Extract All, to a folder that stays there (not Downloads if you clean it up).'),
+      h('li', {}, 'In Chrome open ', h('code', {}, 'chrome://extensions'), ' and switch on Developer mode (top right).'),
+      h('li', {}, 'Press Load unpacked and choose the ', h('code', {}, 'owntube-extension'), ' folder inside.'),
+      h('li', {}, 'First time only: make a token on the ', h('a', { href: '#/admin' }, 'Family page'), ' and paste it in the extension’s settings. Then log out of Owntube there.'),
+    ),
+    h('p', { class: 'muted' }, 'To update: extract the new file over the same folder (replace the files), then press ↻ on the extension in chrome://extensions. The token stays.'),
   );
 }
 

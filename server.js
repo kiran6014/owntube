@@ -36,9 +36,11 @@ import { BotManager, BotError } from './lib/bots.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, MIN_MINUTES_PER_DAY, MAX_MINUTES_PER_DAY, cleanMinutesPerDay, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
-import { PracticeError, cleanSite, startSession, reportSession, closeStale, openSession, practiceSummary, siteStatus, sessionForExtension, noteTabsClosed, upgradeSite, MAX_SITES } from './lib/practice.js';
+import { PracticeError, cleanSite, startSession, reportSession, notePresence, closeStale, openSession, practiceSummary, siteStatus, sessionForExtension, noteTabsClosed, upgradeSite, MAX_SITES } from './lib/practice.js';
 import { FunTime, FunError, settle, settleStudy, studyToday, charge, sourceKey, lockedCopy, addLog, DEFAULT_MINUTES_PER_TASK, DEFAULT_STUDY_MINUTES, DEFAULT_STUDY_EVERY, STUDY_DAYS } from './lib/fun.js';
 import { ExtensionLinks, ExtensionError, readReport, addSiteTime, addVisits, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
+import { presenceRules, versionAtLeast, PRESENCE_EXTENSION } from './lib/presence.js';
+import { zipFolder } from './lib/zip.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed, testAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -199,13 +201,15 @@ export async function createApp(options = {}) {
     }
     return child;
   };
+  const notifyAway = (child, session) =>
+    family.notify(child, 'away', `didn’t answer “Still there?” on ${session.name}, so it was closed (${Math.round(session.seconds / 60)} min kept)`, { siteId: session.siteId });
   app.get('/ext/practice', async (req, res, next) => {
     try {
       const child = extChild(req, res);
       if (!child) return;
       const s = await tracker.storeFor(child.id);
       if (closeStale(s.data)) await s.update(() => {});
-      res.json({ session: sessionForExtension(s.data) });
+      res.json({ session: sessionForExtension(s.data, Date.now(), presenceRules(child.presence)) });
     } catch (e) {
       next(e);
     }
@@ -221,6 +225,21 @@ export async function createApp(options = {}) {
         await family.notify(child, 'practice', `reached today’s time on ${session.name}; the Chrome extension closed ${n === 1 ? 'its tab' : `${n} tabs`}`, { siteId: session.siteId });
       }
       res.json({ ok: true });
+    } catch (e) {
+      if (e instanceof PracticeError) return res.status(e.status).json({ error: e.message });
+      next(e);
+    }
+  });
+  // "Still there?" checks: the extension says it is asking, was answered, or
+  // wasn't (then it closed the site's tabs and the session ends here).
+  app.post('/ext/practice/:id/presence', express.json({ limit: '10kb' }), async (req, res, next) => {
+    try {
+      const child = extChild(req, res);
+      if (!child) return;
+      const s = await tracker.storeFor(child.id);
+      const { session, ended } = await s.update((d) => notePresence(d, String(req.params.id), req.body?.state, { tabs: req.body?.tabs }));
+      if (ended) await notifyAway(child, session);
+      res.json({ ok: true, open: session.open, ended });
     } catch (e) {
       if (e instanceof PracticeError) return res.status(e.status).json({ error: e.message });
       next(e);
@@ -1125,6 +1144,7 @@ export async function createApp(options = {}) {
         email: u.email,
         pages: u.pages,
         testModes: u.testModes || [],
+        presence: publicUser(u).presence,
         disabled: Boolean(u.disabled),
         ...lib(family.libraries.get(u.id)?.data || { videos: [], playlists: [], texts: [], results: [] }),
         // What the parent assigned, and what the child watched.
@@ -1143,13 +1163,14 @@ export async function createApp(options = {}) {
           activity: (await tracker.storeFor(accounts.admin.id)).data,
           family: children,
           // Practice web pages, with the children who see them (by email).
-          practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes, sessionsPerDay, after }) => ({
+          practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes, sessionsPerDay, after, atEnd }) => ({
             name,
             url,
             childEmails: ids.map((id) => accounts.byId(id)?.email).filter(Boolean),
             idleMinutes,
             maxMinutes,
             sessionsPerDay,
+            atEnd: atEnd || 'close',
             after: Object.entries(after || {})
               .map(([kid, siteId]) => ({ childEmail: accounts.byId(kid)?.email, url: family.store.data.practice.find((x) => x.id === siteId)?.url }))
               .filter((a) => a.childEmail && a.url),
@@ -1213,7 +1234,7 @@ export async function createApp(options = {}) {
         let u = accounts.byEmail(c.email);
         if (u?.role === 'admin') continue;
         if (!u) {
-          u = await accounts.createChild({ name: c.name, email: c.email, password: crypto.randomBytes(24).toString('base64url'), pages: c.pages, testModes: c.testModes });
+          u = await accounts.createChild({ name: c.name, email: c.email, password: crypto.randomBytes(24).toString('base64url'), pages: c.pages, testModes: c.testModes, presence: c.presence });
           await accounts.updateUser(u.id, { disabled: true });
           children.created += 1;
         } else children.matched += 1;
@@ -1315,6 +1336,16 @@ export async function createApp(options = {}) {
     const activity = (await tracker.storeFor(userId)).data;
     return family.assignmentsFor(userId).map((a) => assignmentStatus({ ...a, title: assignmentTitle(a) || a.title }, assignmentItems(a), activity, day));
   }
+
+  // A video was closed because nobody answered "Still there?" (public/js/presence.js).
+  app.post(
+    '/api/presence/away',
+    wrap(async (req, res) => {
+      const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 200) : '';
+      await family.notify(req.user, 'away', `didn’t answer “Still there?” while “${title || 'a video'}” was playing, so it was closed`);
+      res.json({ ok: true });
+    }),
+  );
 
   // The player reports what was watched every few seconds. Tracked for the
   // person watching (also when the Admin is looking at a child's library).
@@ -1543,11 +1574,11 @@ export async function createApp(options = {}) {
         day,
         // Children see their own status only, never who else has the site.
         sites: sitesFor(req.user).map((p) =>
-          req.user.role === 'admin' ? { ...p, status: status(p) } : { id: p.id, name: p.name, url: p.url, idleMinutes: p.idleMinutes, maxMinutes: p.maxMinutes, sessionsPerDay: p.sessionsPerDay, status: status(p) },
+          req.user.role === 'admin' ? { ...p, status: status(p) } : { id: p.id, name: p.name, url: p.url, idleMinutes: p.idleMinutes, maxMinutes: p.maxMinutes, sessionsPerDay: p.sessionsPerDay, atEnd: p.atEnd || 'close', status: status(p) },
         ),
         open: openSession(s.data),
         // Whether the Chrome extension reports for this child (it closes the tab when time is up).
-        extension: req.user.role === 'child' ? (({ linked, state }) => ({ linked, state: state || null }))(extension.status(req.user.id, { lastSeenAt: lastSeen.get(req.user.id) || null })) : null,
+        extension: req.user.role === 'child' ? (({ linked, state, version }) => ({ linked, state: state || null, asks: state === 'ok' && versionAtLeast(version, PRESENCE_EXTENSION) }))(extension.status(req.user.id, { lastSeenAt: lastSeen.get(req.user.id) || null })) : null,
         recent: mine.filter((x) => !x.open && x.seconds > 0).slice(-8).reverse(),
         children: req.user.role === 'admin' ? accounts.children.map((u) => ({ id: u.id, name: u.name, practicePage: (u.pages || []).includes('practice') })) : [],
       });
@@ -1581,7 +1612,8 @@ export async function createApp(options = {}) {
       const wasOpen = Boolean(before?.open);
       const counting = typeof req.body?.counting === 'boolean' ? req.body.counting : null;
       const session = await s.update((d) => reportSession(d, req.params.id, { seconds: req.body?.seconds, end: req.body?.end || null, counting }));
-      if (wasOpen && !session.open && req.user.role === 'child' && session.seconds >= 60) {
+      if (wasOpen && !session.open && req.user.role === 'child' && session.endedBy === 'away') await notifyAway(req.user, session);
+      else if (wasOpen && !session.open && req.user.role === 'child' && session.seconds >= 60) {
         await family.notify(req.user, 'practice', `practised ${session.name} for ${Math.round(session.seconds / 60)} min`, { siteId: session.siteId });
       }
       res.json({ session });
@@ -1872,6 +1904,19 @@ export async function createApp(options = {}) {
       reportEveryMin: REPORT_EVERY_MIN,
     });
   });
+  // Settings › Download the extension: the extension/ folder as a .zip, always
+  // the version that belongs to this server.
+  const extensionDir = path.join(ROOT, 'extension');
+  const extensionVersion = async () => JSON.parse(await fsp.readFile(path.join(extensionDir, 'manifest.json'), 'utf8')).version;
+  app.get('/api/admin/extension/version', wrap(async (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ version: await extensionVersion() });
+  }));
+  app.get('/api/admin/extension/download', wrap(async (req, res) => {
+    const file = await zipFolder(extensionDir, 'owntube-extension');
+    res.set('Cache-Control', 'no-store');
+    res.set('Content-Disposition', `attachment; filename="owntube-extension-${await extensionVersion()}.zip"`);
+    res.type('application/zip').send(file);
+  }));
   app.post(
     '/api/admin/extension/:userId/token',
     wrap(async (req, res) => {
@@ -1994,7 +2039,7 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const b = req.body || {};
       const changes = {};
-      for (const k of ['name', 'email', 'pages', 'testModes', 'disabled', 'password']) if (b[k] !== undefined) changes[k] = b[k];
+      for (const k of ['name', 'email', 'pages', 'testModes', 'presence', 'disabled', 'password']) if (b[k] !== undefined) changes[k] = b[k];
       const u = await accounts.updateUser(req.params.id, changes);
       res.json({ user: summaryOf(u) });
     }),
