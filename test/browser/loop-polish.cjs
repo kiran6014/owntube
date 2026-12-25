@@ -102,7 +102,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
   // ---- 6. Repeats: three small buttons side by side, choices on click ----
   const pickTops = await page.$$eval('.pick-btn', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  assert.equal(pickTops.length, 3);
+  assert.equal(pickTops.length, 4);
   assert.equal(new Set(pickTops).size, 1, 'repeats buttons side by side');
   await page.click('button.pick-btn[aria-label^="Loop repeats"]');
   assert.equal(await page.isVisible('.pick-list[aria-label="Loop repeats"]'), true);

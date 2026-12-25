@@ -1,9 +1,14 @@
 // Plays saved loops: each one `repeat` times with a pause of `gap` seconds in
 // between, then the next one. No screen in here, so the tests can run it.
 export class LoopRunner {
-  /** then: 'next' (stop after the last loop), 'around' (start over) or 'stop'. */
-  constructor({ loops, repeat = 3, gap = 0, then = 'next', onLap, onChange }) {
-    Object.assign(this, { loops, repeat, gap, then, onLap, onChange });
+  /**
+   * then: 'next' (stop after the last loop), 'around' (start over) or 'stop'.
+   * half: 'all', or only the 'first' or 'second' half of each loop, cut by
+   * spanOf (loop-half.js of the web app).
+   */
+  constructor({ loops, repeat = 3, gap = 0, then = 'next', half = 'all', spanOf = (l) => l, onLap, onChange }) {
+    Object.assign(this, { loops, repeat, gap, then, half, spanOf, onLap, onChange });
+    this.full = false; // this loop is played whole once, after its half
     this.player = null;
     this.current = null;
     this.done = 0; // times the current loop was played to its end
@@ -21,13 +26,31 @@ export class LoopRunner {
     this.onChange?.();
   }
 
-  play(loop, from = loop?.a) {
+  play(loop, from) {
     if (!loop) return;
+    this.#begin(loop, false);
+    const { a, b } = this.span();
+    this.#go(from >= a && from < b ? from : a);
+  }
+
+  /** The answer: the whole loop once, then on to what comes after the repeats. */
+  playFull() {
+    if (!this.current) return;
+    this.#begin(this.current, true);
+    this.#go(this.current.a);
+  }
+
+  /** The stretch of the current loop that is played. */
+  span() {
+    return this.spanOf(this.current, this.full ? 'all' : this.half);
+  }
+
+  #begin(loop, full) {
     this.#cancel();
     this.current = loop;
+    this.full = full;
     this.done = 0;
     this.active = true;
-    this.#go(from);
   }
 
   stop() {
@@ -47,7 +70,7 @@ export class LoopRunner {
   /** Back or forward, but never out of the loop. */
   jump(seconds) {
     if (!this.player || !this.current || this.pending) return;
-    const { a, b } = this.current;
+    const { a, b } = this.span();
     this.player.seek(Math.min(Math.max(a, this.player.getTime() + seconds), Math.max(a, b - 0.3)));
   }
 
@@ -93,7 +116,7 @@ export class LoopRunner {
       return;
     }
     const t = p.getTime();
-    const { a, b } = this.current;
+    const { a, b } = this.span();
     if (!this.arrived) {
       if (t >= a - 1.1 && t < b) this.arrived = true;
       else if (now - this.soughtAt > 2500) {
@@ -120,15 +143,16 @@ export class LoopRunner {
   #lap() {
     this.done += 1;
     this.onLap?.();
-    const go = () => this.#go(this.current.a);
-    if (this.done < this.repeat) return this.#after(go);
+    const go = () => this.#go(this.span().a);
+    if (!this.full && this.done < this.repeat) return this.#after(go);
     const i = this.loops.indexOf(this.current);
     const next = this.then === 'stop' ? null : this.loops[i + 1] || (this.then === 'around' ? this.loops[0] : null);
     if (next) {
       return this.#after(() => {
         this.current = next;
+        this.full = false;
         this.done = 0;
-        this.#go(next.a);
+        this.#go(this.span().a);
       });
     }
     this.finished = true;
