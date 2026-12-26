@@ -91,22 +91,44 @@ export function renderPlayer(view, id, listId) {
   const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { if (guessing()) return; prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
   const noText = h('p', { class: 'cap-none' });
   const noEnglish = h('p', { class: 'cap-none no-en' }, 'No English text yet');
-  // The saved explanation of the line, else Google AI Mode. A plain link: the iPhone always opens those.
+  // The saved explanation of the line. Without one Owntube asks Gemini when it has a key, else the
+  // button is a plain link to Google AI Mode: the iPhone always opens those.
   let explained = {};
+  let gemini = false;
   const explain = h('a', { class: 'tool', target: '_blank', rel: 'noopener', onclick: (e) => {
     if (!facebook && !shownPaused) toggle();
     const saved = textOf && explained[textOf.id];
-    if (!saved) return;
+    if (!saved && !gemini) return;
     e.preventDefault();
     const url = explain.href;
+    if (!saved) return askGemini(textOf, url);
+    openExplanation(textOf, saved, url);
+  } }, 'Explain');
+  const googleLink = (url) => h('a', { class: 'explain-again', href: url, target: '_blank', rel: 'noopener' }, 'Ask Google instead');
+  function askGemini(about, url) {
+    const status = h('p', { role: 'status' }, 'Asking Gemini. This usually takes a few seconds.');
+    let shut;
+    openModal((close) => {
+      shut = close;
+      return h('div', { class: 'sheet-body' }, h('h2', { lang: 'fr' }, captionOf(about).fr), status, h('button', { class: 'btn wide', type: 'button', autofocus: true, onclick: () => close() }, 'Close'), googleLink(url));
+    });
+    api.explainAsk(id, about.id).then(({ explanation }) => {
+      explained[about.id] = explanation;
+      drawText();
+      if (!status.closest('dialog[open]')) return; // you closed it: it is saved, and Explain opens it
+      shut();
+      openExplanation(about, explanation, url);
+    }).catch((err) => { status.textContent = err.message; });
+  }
+  function openExplanation(about, saved, url) {
     openModal((close) => h('div', { class: 'sheet-body' },
-      h('h2', { lang: 'fr' }, captionOf(textOf).fr),
+      h('h2', { lang: 'fr' }, captionOf(about).fr),
       saved.changed ? h('p', { class: 'muted' }, 'The French of this loop was changed after this was saved.') : null,
       explanationView(saved.text),
       h('button', { class: 'btn wide', type: 'button', autofocus: true, onclick: () => close() }, 'Close'),
-      h('a', { class: 'explain-again', href: url, target: '_blank', rel: 'noopener' }, 'Ask Google instead')));
-  } }, 'Explain');
-  if (isAdmin() && hasText) api.explainOf(id).then((r) => { explained = r.texts; drawText(); }).catch(() => {}); // without it: Google
+      googleLink(url)));
+  }
+  if (isAdmin() && hasText) api.explainOf(id).then((r) => { explained = r.texts; gemini = Boolean(r.gemini?.on); drawText(); }).catch(() => {}); // without it: Google
   // Playing half a loop: the other line stays hidden until you ask for it.
   let revealed = false;
   const guessing = () => (mode === 'loops' ? guessOf(runner.half) : null);

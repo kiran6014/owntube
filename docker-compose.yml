@@ -26,6 +26,9 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_USER_ID: ${TELEGRAM_USER_ID:-}
       TELEGRAM_PLAYLIST: ${TELEGRAM_PLAYLIST:-Tinbox}
+      # Optional: explanations from Google's Gemini API; off while the key is empty.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
     ports:
       - "${OWNTUBE_PORT:-3010}:3000"
     volumes:
