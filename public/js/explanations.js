@@ -100,7 +100,7 @@ export function renderExplanations(host, picked) {
     const steps = h('ol', { class: 'steps' },
       h('li', {}, 'On your own computer, install the extension or update it to 1.5.0 or newer: ', h('a', { href: '#/settings' }, 'Settings › Chrome extension'), '.'),
       h('li', {}, 'Press Make a token here and copy it.'),
-      h('li', {}, 'In Chrome click the extension’s icon › Settings. Under “Save Google’s explanations” paste the address and the token, press Allow Google and connect, and allow google.com.'),
+      h('li', {}, 'In Chrome click the extension’s icon › Settings. Under “On your own computer” (the lower box) paste the address and the token, press Allow Google and connect, and allow google.com.'),
       h('li', {}, 'For a night run: leave Chrome open and the laptop lid open, on the charger. The screen may go dark; the extension keeps the computer awake.'));
     put(linkBox,
       h('h2', {}, 'Your Chrome'),
