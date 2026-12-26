@@ -28,7 +28,10 @@ import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
 import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { Explanations, ExplainError } from './lib/explanations.js';
-import { Gemini, GeminiRunner, geminiConfig } from './lib/gemini.js';
+import { Gemini, geminiConfig } from './lib/gemini.js';
+import { ReadyServer, READY_MODELS, DEFAULT_READY_MODEL } from './lib/readyserver.js';
+import { ExplainRunner } from './lib/explain-runner.js';
+import { ENGINES } from './public/js/explain-prompt.js';
 import { answerOf } from './public/js/test-core.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { parseCues, loopsFrom } from './lib/transcript.js';
@@ -111,8 +114,15 @@ export async function createApp(options = {}) {
   const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
   // Google's Gemini API for explanations (off unless GEMINI_API_KEY is set).
   const gemini = new Gemini(options.gemini ?? geminiConfig());
-  const geminiRunner = new GeminiRunner({ explanations, gemini, pace: options.geminiPace, log: options.log || console });
-  geminiRunner.kick(); // a run that was going on when Owntube stopped
+  // ReadyServer's free AI: only asked when the parent chose it.
+  const readyServer = new ReadyServer(options.readyServer);
+  const readyModel = () => (READY_MODELS[explanations.readyModel] ? explanations.readyModel : DEFAULT_READY_MODEL);
+  const askEngine = {
+    gemini: (line, patient) => gemini.explain(line, { patient }),
+    readyserver: (line, patient) => readyServer.explain(line, { patient, model: readyModel() }),
+  };
+  const explainRunner = new ExplainRunner({ explanations, ask: askEngine, pace: options.explainPace, log: options.log || console });
+  explainRunner.kick(); // a run that was going on when Owntube stopped
   const lastSeen = new Map(); // child id -> when they last used Owntube (this run only)
   // Telegram bots: the parent's (page or environment) and one per child if set up.
   const bots = await new BotManager({
@@ -168,6 +178,10 @@ export async function createApp(options = {}) {
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
   });
+  const badChildToken = (token) =>
+    token.startsWith('otp_')
+      ? 'This token is for your own computer. Paste it in the box about Google’s explanations, further down on the extension’s settings page.'
+      : 'This token is not valid. For a child’s computer, make a new one on the Owntube Family page. For your own computer, use the 💡 Explanations page and the box further down.';
   const extAttempts = new Map();
   app.post('/ext/report', express.json({ limit: '200kb' }), async (req, res, next) => {
     try {
@@ -181,7 +195,7 @@ export async function createApp(options = {}) {
         recent.push(now);
         extAttempts.set(ip, recent);
         if (recent.length > 20) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
-        return res.status(401).json({ error: 'This token is not valid. Make a new one on the Owntube Family page.' });
+        return res.status(401).json({ error: badChildToken(token) });
       }
       const report = readReport(req.body);
       if (await extension.noteReport(child.id, report)) {
@@ -210,7 +224,7 @@ export async function createApp(options = {}) {
     const id = extension.childForToken(token);
     const child = id ? accounts.byId(id) : null;
     if (!child || child.role !== 'child') {
-      res.status(401).json({ error: 'This token is not valid. Make a new one on the Owntube Family page.' });
+      res.status(401).json({ error: badChildToken(token) });
       return null;
     }
     return child;
@@ -278,15 +292,23 @@ export async function createApp(options = {}) {
   app.post('/ext/explain/hello', extJson, extParent(async () => ({ ok: true })));
   app.post('/ext/explain/next', extJson, extParent(async (b) => ({ item: b.allowed === false ? null : await explanations.next(String(b.client || '')) })));
   app.post('/ext/explain/result', extJson, extParent(async (b) => ({ more: await explanations.result(String(b.id), b) })));
-  // One line, asked with the 💡 Explain button.
-  app.post('/ext/explain/save', extJson, extParent(async (b) => {
+  // One line, asked with the 💡 Explain button: what to ask, then the answer.
+  const extLoop = (b) => {
     for (const lib of [store, ...family.libraries.values()]) {
       const loop = lib.data.videos.find((v) => v.id === b.videoId)?.loops?.find((l) => l.id === b.loopId);
-      if (!loop) continue;
-      await explanations.save(b.videoId, loop, b.text, 'google');
-      return { ok: true };
+      if (loop) return loop;
     }
     throw new ExplainError(404, 'That loop no longer exists.');
+  };
+  app.post('/ext/explain/line', extJson, extParent(async (b) => explanations.line(extLoop(b))));
+  app.post('/ext/explain/save', extJson, extParent(async (b) => {
+    await explanations.save(b.videoId, extLoop(b), b.text, 'google');
+    return { ok: true };
+  }));
+  app.post('/ext/explain/trouble', extJson, extParent(async (b) => {
+    extLoop(b);
+    explanations.noteTrouble(b);
+    return { ok: true };
   }));
   // Chrome opens this page when the extension is removed.
   app.get('/ext/bye/:id', async (req, res, next) => {
@@ -1320,10 +1342,11 @@ export async function createApp(options = {}) {
     if (!loop) throw new HttpError(404, 'That saved loop no longer exists.');
     return loop;
   };
-  const explainState = () => ({ gemini: gemini.status(), extension: explanations.extension(), run: explanations.run() });
+  const explainSetup = () => ({ engine: explanations.engine, readyserver: { model: readyModel(), models: Object.keys(READY_MODELS) }, gemini: gemini.status(), extension: explanations.extension() });
+  const explainState = () => ({ ...explainSetup(), run: explanations.run() });
   const viaFrom = (req) => {
     const via = req.body?.via;
-    if (via !== undefined && via !== 'gemini' && via !== 'chrome') throw new HttpError(400, 'Choose the Gemini API or the Chrome extension.');
+    if (via !== undefined && via !== 'chrome' && !Object.hasOwn(askEngine, via)) throw new HttpError(400, 'Choose the Chrome extension, the Gemini API or ReadyServer.');
     if (via === 'gemini' && !gemini.on) throw new HttpError(400, gemini.problem || 'No Gemini key is set yet. The steps are on the 💡 Explanations page.');
     return via;
   };
@@ -1331,38 +1354,53 @@ export async function createApp(options = {}) {
     ...explainState(),
     videos: req.store.data.videos.filter((v) => v.loops?.length).map((v) => ({ id: v.id, ...explanations.count(v) })),
   })));
-  app.get('/api/admin/explain/videos/:id', explainWrap((req) => ({ texts: explanations.forVideo(findVideo(req.store.data, req.params.id)), gemini: gemini.status(), extension: explanations.extension() })));
-  app.put('/api/admin/explain/videos/:id/loops/:loopId', explainWrap(async (req) => ({ explanation: await explanations.save(req.params.id, loopOf(req), req.body?.text, 'you') })));
+  app.get('/api/admin/explain/videos/:id', explainWrap((req) => ({ texts: explanations.forVideo(findVideo(req.store.data, req.params.id)), trouble: explanations.trouble, ...explainSetup() })));
+  app.put('/api/admin/explain/videos/:id/loops/:loopId', explainWrap(async (req) => ({ explanation: await explanations.save(req.params.id, loopOf(req), req.body?.text, req.body?.by === 'google' ? 'google' : 'you') })));
+  app.post('/api/admin/explain/videos/:id/loops/:loopId/pick', explainWrap(async (req) => ({ explanation: await explanations.pick(req.params.id, loopOf(req), { by: String(req.body?.by), only: req.body?.only === true }) })));
   app.delete('/api/admin/explain/videos/:id/loops/:loopId', explainWrap(async (req) => {
     await explanations.remove(req.params.id, loopOf(req));
     return { ok: true };
   }));
-  // One line, asked now with the Gemini API and saved on its loop.
+  app.put('/api/admin/explain/engine', explainWrap(async (req) => {
+    const { engine, readyModel: model } = req.body || {};
+    if (engine !== undefined && !Object.hasOwn(ENGINES, engine)) throw new HttpError(400, 'Choose the Google window, Gemini or ReadyServer.');
+    if (model !== undefined && !Object.hasOwn(READY_MODELS, model)) throw new HttpError(400, 'ReadyServer has no such model.');
+    await explanations.choose({ engine, readyModel: model });
+    return explainState();
+  }));
+  // One line, asked now by the server (Gemini or ReadyServer) and saved on its loop.
   app.post('/api/admin/explain/videos/:id/loops/:loopId/ask', explainWrap(async (req) => {
     const loop = loopOf(req);
     const { fr, en } = answerOf(loop);
     if (!fr) throw new HttpError(400, 'This loop has no French text yet. Type it under 💬 Subtitles first.');
-    const text = await gemini.explain({ fr, en });
-    return { explanation: await explanations.save(req.params.id, loop, text, 'gemini', fr) };
+    const engine = req.body?.engine ?? explanations.engine;
+    if (!Object.hasOwn(askEngine, engine)) throw new HttpError(400, 'The Google window is opened by your browser, not by the server.');
+    const from = Date.now();
+    const text = await askEngine[engine]({ fr, en }, true);
+    return { explanation: await explanations.save(req.params.id, loop, text, engine, { fr, secs: (Date.now() - from) / 1000 }) };
   }));
   app.post('/api/admin/explain/gemini/check', explainWrap(async () => {
     await gemini.check();
     return { ok: true };
   }));
+  app.post('/api/admin/explain/readyserver/check', explainWrap(async () => {
+    await readyServer.check(readyModel());
+    return { ok: true };
+  }));
   app.post('/api/admin/explain/run', explainWrap(async (req) => {
     const ids = new Set(Array.isArray(req.body?.videoIds) ? req.body.videoIds : []);
     const added = await explanations.start(req.store.data.videos.filter((v) => ids.has(v.id)), viaFrom(req));
-    geminiRunner.kick();
+    explainRunner.kick();
     return { added, ...explainState() };
   }));
   app.post('/api/admin/explain/run/stop', explainWrap(async () => {
     await explanations.stop();
-    geminiRunner.kick();
+    explainRunner.kick();
     return explainState();
   }));
   app.post('/api/admin/explain/run/resume', explainWrap(async (req) => {
     await explanations.resume({ retry: req.body?.retry === true, via: viaFrom(req) });
-    geminiRunner.kick();
+    explainRunner.kick();
     return explainState();
   }));
   app.post('/api/admin/explain/token', explainWrap(async () => ({ token: await explanations.newToken(), ...explainState() })));

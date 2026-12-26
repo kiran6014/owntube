@@ -7,7 +7,8 @@ import { api } from '/js/api.js';
 import { createPlayer } from '/js/player.js';
 import { trackWatching } from '/js/tracking.js';
 import { captionOf, guessOf, halfFrom, spanOf } from '/js/loop-half.js';
-import { explainUrl, explanationView } from '/js/explain.js';
+import { explanationView } from '/js/explain.js';
+import { ENGINES, byName, explainUrl } from '/js/explain-prompt.js';
 import { icon } from './icons.js';
 import { LoopRunner } from './loop-runner.js';
 import { keepAwake } from './awake.js';
@@ -91,28 +92,28 @@ export function renderPlayer(view, id, listId) {
   const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { if (guessing()) return; prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
   const noText = h('p', { class: 'cap-none' });
   const noEnglish = h('p', { class: 'cap-none no-en' }, 'No English text yet');
-  // The saved explanation of the line. Without one Owntube asks Gemini when it has a key, else the
+  // The saved explanation of the line. Without one Owntube asks Gemini or ReadyServer if you chose it, else the
   // button is a plain link to Google AI Mode: the iPhone always opens those.
   let explained = {};
-  let gemini = false;
+  let engine = 'google';
   const explain = h('a', { class: 'tool', target: '_blank', rel: 'noopener', onclick: (e) => {
     if (!facebook && !shownPaused) toggle();
     const saved = textOf && explained[textOf.id];
-    if (!saved && !gemini) return;
+    if (!saved && engine === 'google') return;
     e.preventDefault();
     const url = explain.href;
-    if (!saved) return askGemini(textOf, url);
+    if (!saved) return askServer(textOf, url);
     openExplanation(textOf, saved, url);
   } }, 'Explain');
   const googleLink = (url) => h('a', { class: 'explain-again', href: url, target: '_blank', rel: 'noopener' }, 'Ask Google instead');
-  function askGemini(about, url) {
-    const status = h('p', { role: 'status' }, 'Asking Gemini. This usually takes a few seconds.');
+  function askServer(about, url) {
+    const status = h('p', { role: 'status' }, `Asking ${ENGINES[engine]}. This can take half a minute, or longer when it is busy.`);
     let shut;
     openModal((close) => {
       shut = close;
       return h('div', { class: 'sheet-body' }, h('h2', { lang: 'fr' }, captionOf(about).fr), status, h('button', { class: 'btn wide', type: 'button', autofocus: true, onclick: () => close() }, 'Close'), googleLink(url));
     });
-    api.explainAsk(id, about.id).then(({ explanation }) => {
+    api.explainAsk(id, about.id, engine).then(({ explanation }) => {
       explained[about.id] = explanation;
       drawText();
       if (!status.closest('dialog[open]')) return; // you closed it: it is saved, and Explain opens it
@@ -125,10 +126,11 @@ export function renderPlayer(view, id, listId) {
       h('h2', { lang: 'fr' }, captionOf(about).fr),
       saved.changed ? h('p', { class: 'muted' }, 'The French of this loop was changed after this was saved.') : null,
       explanationView(saved.text),
+      h('p', { class: 'muted' }, `From: ${byName(saved.by)}`),
       h('button', { class: 'btn wide', type: 'button', autofocus: true, onclick: () => close() }, 'Close'),
       googleLink(url)));
   }
-  if (isAdmin() && hasText) api.explainOf(id).then((r) => { explained = r.texts; gemini = Boolean(r.gemini?.on); drawText(); }).catch(() => {}); // without it: Google
+  if (isAdmin() && hasText) api.explainOf(id).then((r) => { explained = r.texts; engine = r.engine; drawText(); }).catch(() => {}); // without it: Google
   // Playing half a loop: the other line stays hidden until you ask for it.
   let revealed = false;
   const guessing = () => (mode === 'loops' ? guessOf(runner.half) : null);

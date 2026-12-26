@@ -485,14 +485,26 @@ Under **Study tools › Saved loops**, press the red **＋** in the *A-B loop* r
 
 Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sentences join the next one, and a stretch without punctuation is cut after about 20 seconds. Each loop is named after its sentence. Auto loops sit next to your own loops; **Replace the auto loops made before** swaps only the automatic ones. Not available for Google Drive videos (their player can't be controlled).
 
-### Explain a subtitle (Gemini API or Google AI Mode)
+### Explain a subtitle (Google window, Gemini or ReadyServer)
 
-When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it asks Google with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`.
+When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it asks with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`.
 
-- **With a Gemini key** (see below), Owntube asks Google itself. The answer appears under the video after some seconds: no window, no extension, also on the phone.
-- **Without a key**, Google AI Mode opens in a small window. **With the Chrome extension connected** (see below), it reads Google's answer, saves it on that loop and closes the Google window.
-- **Without a key and the extension**, copy Google's answer, paste it in the box under the video and press **Save**. For the next line press **💡 Explain** again: the line is copied, so click in the Google window, press **Ctrl+V** and **Enter** to go on in the same conversation. If nothing opens the first time, allow pop-ups for Owntube.
-- **✎ Edit**, **🗑 Delete** and **↻ Ask again** are above a saved explanation. If you correct a loop's French later, the explanation is kept with a note. The same French line elsewhere in the video, and loops that are made again, use the same explanation.
+**Whom it asks** is your choice, on **💡 Explanations** or with **Ask with** in the panel under the video:
+
+| | How | Needs |
+|---|---|---|
+| **Google window** (default) | Google AI Mode opens beside the video and stays open. The next lines go on in the same conversation, and you can ask your own questions there. | Nothing. With the Chrome extension the answers are saved for you |
+| **Gemini** | The server asks Google's Gemini API. When it is busy, it tries again up to three times within a minute, then says what is wrong. | A free key in `.env` |
+| **ReadyServer** | The server asks the AI that ReadyServer offers free with its servers. When it is busy, it tries again up to three times. A slow answer is waited for, up to four minutes. | Owntube running on a server rented at [ReadyServer](https://readyserver.ai/) |
+
+**Comparing them.** Press **↻ Ask again** with another one: the last answer of each is kept. The buttons above the text switch between them and show how many seconds Gemini and ReadyServer took. **✓ Keep only this one** deletes the others.
+
+- **Google window with the extension** (see below, version 1.6.0): the first line opens the window and starts the conversation. For the next line the extension brings the window to the front and puts the line in its box: press **Enter** there. Each answer is saved on its own loop. Your own questions in that window are not saved.
+- **Google window without the extension**: copy Google's answer, paste it in the box under the video and press **Save**. For the next line press **💡 Explain** again: the line is copied, so click in the Google window, press **Ctrl+V** and **Enter** to go on in the same conversation. If nothing opens the first time, allow pop-ups for Owntube.
+- **✎ Edit**, **🗑 Delete** (all answers to that line) and **↻ Ask again** are above a saved explanation. If you correct a loop's French later, the explanation is kept with a note. The same French line elsewhere in the video, and loops that are made again, use the same explanation.
+- **Phone app**: with Gemini or ReadyServer the answer appears in the app. With the Google window, Google opens and nothing is saved.
+
+**ReadyServer.** Nothing to set up: choose it on **💡 Explanations** and press **Test the connection**. It has no key and no limit per day; requests wait in a queue when it is busy. `qwen3.6-27b` answers directly, `qwen3.8-27b` thinks first and is slower. It answers only on ReadyServer's private network, so not when Owntube runs at home. ReadyServer says that it logs the time, model and size of requests, but not what is asked or answered ([FAQ](https://readyserver.ai/faq/)).
 
 **Setting up the Gemini key (once).**
 
@@ -501,7 +513,7 @@ When a video's loops have French text, the line of the current loop shows under 
 3. Run `docker compose up -d` in that folder (without Docker: set the environment variable and start Owntube again).
 4. Open **💡 Explanations** and press **Check the key**.
 
-**Whole videos with the key.** Press **Explain all loops** in the explanation under a video, or tick videos on **💡 Explanations**. The server asks line by line with a pause of 6 to 9 seconds, and skips lines that are already saved. When Google says that the limit per minute is reached or its model is overloaded, it waits and tries again. When the free limit of the day is used up, it goes on by itself after midnight in California. It also goes on after Owntube was restarted. **Try now**, **Stop** and, with the extension linked, **Go on with Chrome** are on that page.
+**Whole videos with Gemini or ReadyServer.** Press **Explain all loops** in the explanation under a video, or tick videos on **💡 Explanations** and choose **Ask with**. The server asks line by line with a short pause (Gemini 6 to 9 seconds, ReadyServer 1 to 3), and skips lines that are already saved. When the service is busy or Google's limit per minute is reached, it waits and tries again. When Gemini's free limit of the day is used up, it goes on by itself after midnight in California. It also goes on after Owntube was restarted. **Try now**, **Stop** and **Go on with** another one are on that page.
 
 **The free limit** differs per model and account and Google changes it; [AI Studio shows yours](https://aistudio.google.com/rate-limit). For another model set `GEMINI_MODEL`, for example `gemini-3.5-flash-lite`.
 
@@ -509,11 +521,11 @@ When a video's loops have French text, the line of the current loop shows under 
 
 **Adults only.** Google's terms ask for users of 18 or older, and exclude apps that are aimed at or likely to be used by people under 18. In Owntube only the parent account can use the key or read the explanations, but whether a family app fits those terms is for you to judge.
 
-**Connecting your Chrome (once), instead of a key.** This is for your own computer, not a child's.
+**Connecting your Chrome (once), for the Google window.** This is for your own computer, not a child's.
 
-1. Install or update the extension (**⚙ Settings › Chrome extension**, version 1.5.0 or newer).
+1. Install or update the extension (**⚙ Settings › Chrome extension**, version 1.6.0 or newer).
 2. On Owntube open **💡 Explanations** and press **Make a token**.
-3. Click the extension's icon › **Settings**. Under *Save Google's explanations* paste the address and the token, press **Allow Google and connect**, and allow google.com when Chrome asks.
+3. Click the extension's icon › **Settings**. Under *On your own computer* (the lower box) paste the address and the token, press **Allow Google and connect**, and allow google.com when Chrome asks.
 
 Without a child's token the extension records nothing on your computer. A child's copy never gets access to google.com: Chrome only gives it when you allow it on that settings page.
 
@@ -815,7 +827,7 @@ Copying the whole `data/` folder is still the simplest complete backup. In Docke
 
 - There's one Admin. If you forget the Admin password, stop Owntube and delete `data/accounts.json`: the next start asks for a new Admin (libraries are kept; children's accounts must be added again with the same emails, then their libraries come back after an export/import, or by moving `data/users/<old id>` to the new id).
 - There's no "forgot password" email: Owntube doesn't send emails. The Admin sets new passwords for children.
-- The Gemini answers were tested with a stand-in server and without a real key. Like any AI answer, an explanation can be wrong.
+- The answers of Gemini and ReadyServer were tested with stand-in servers, not with a real key or on ReadyServer's network. Like any AI answer, an explanation can be wrong.
 - Telegram import goes through Telegram's servers: Telegram sees the links you send to your bot (as with any Telegram message). Nothing else from your library is sent to Telegram.
 - "Where you stopped" is remembered per browser. Notes, playlists and the library are stored on the server in `data/library.json`.
 
@@ -834,6 +846,9 @@ server.js            Express server: JSON API, uploads, media streaming
 lib/sources.js       YouTube/Drive link parsing and availability checks
 lib/explanations.js  Saved explanations of loops and the run over whole videos
 lib/gemini.js        Asks Google's Gemini API for explanations
+lib/readyserver.js   Asks ReadyServer's AI for explanations
+lib/ask.js           Their errors, and trying again when they are busy
+lib/explain-runner.js  The run over whole videos with either of them
 lib/files.js         Pictures, PDFs and audio: types, size, checks
 lib/facebook.js      Facebook link parsing and share-link resolving
 lib/telegram.js      Telegram import: reads your bot's messages, adds links, replies
@@ -877,6 +892,16 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-26: choose whom 💡 Explain asks, and compare
+
+- **Three to choose from** on **💡 Explanations** or under the video: the **Google window** (default again), **Gemini** (now off until you choose it) and **ReadyServer**, the free AI that comes with a server rented there.
+- **The Google window stays open.** The next line goes on in the same conversation: the extension puts it in the box, you press Enter, and the answer is saved on its loop. Without the extension: copy and paste as before.
+- **Compare**: the last answer of each is kept, with who wrote it and how many seconds it took. **✓ Keep only this one** deletes the others.
+- **Gemini** tries again when it is busy, for a minute at most, then says what is wrong. While you wait, you see the seconds and can ask in a Google window instead.
+- **Chrome extension 1.6.0**: install it again under ⚙ Settings. With an older one, whole-video runs still work, but single answers have to be pasted.
+- Nothing new in `.env`.
+- Checks: `node --test test/readyserver.test.js test/gemini.test.js test/explanations.test.js`, `node test/browser/explanations.cjs`, `node test/browser/gemini.cjs`.
+
 ### 2026-12-26: 💡 Explain asks Google's Gemini API
 
 - **With a free Gemini key, Owntube asks Google itself** and saves the answer on the loop, in the same panel as before. No Google window, no extension, and your computer can be off. Also in the phone app. Parent account only.
@@ -900,6 +925,10 @@ test/                Automated tests (node --test)
 - **Backup**: the files are in a Docker volume of their own (`owntube-files`), so the nightly backup keeps their names and paths but not the files. Nothing to change on the server.
 - New settings `MAX_FILE_MB`, `FILES_DIR` and (Docker) `OWNTUBE_FILES`.
 - Checks: `node --test test/files.test.js`, `node test/browser/playlist-files.cjs` (needs ffmpeg).
+
+### 2026-12-26: extension 1.5.1: your own token works in either box
+
+- **Fix: "This token is not valid"** when the token from **💡 Explanations** was pasted in the upper box of the extension's settings, which is for a child's computer. It is now moved to the right box and connected. The two boxes are named *On a child's computer* and *On your own computer*, and the error says which box to use.
 
 ### 2026-12-26: Google's explanations are saved on the loops, also overnight
 

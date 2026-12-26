@@ -144,13 +144,15 @@ export const api = {
   // explanations of loops (parent)
   explain: () => request('GET', '/api/admin/explain'),
   explainOf: (videoId) => request('GET', `/api/admin/explain/videos/${videoId}`),
-  explainSave: (videoId, loopId, text) => request('PUT', `/api/admin/explain/videos/${videoId}/loops/${loopId}`, { text }),
+  explainEngine: (choice) => request('PUT', '/api/admin/explain/engine', choice), // { engine, readyModel }
+  explainSave: (videoId, loopId, text, by) => request('PUT', `/api/admin/explain/videos/${videoId}/loops/${loopId}`, { text, by }),
+  explainPick: (videoId, loopId, by, only) => request('POST', `/api/admin/explain/videos/${videoId}/loops/${loopId}/pick`, { by, only }),
   explainDelete: (videoId, loopId) => request('DELETE', `/api/admin/explain/videos/${videoId}/loops/${loopId}`),
   explainRun: (videoIds, via) => request('POST', '/api/admin/explain/run', { videoIds, via }),
   explainStop: () => request('POST', '/api/admin/explain/run/stop', {}),
   explainResume: (retry, via) => request('POST', '/api/admin/explain/run/resume', { retry, via }),
-  explainAsk: (videoId, loopId) => request('POST', `/api/admin/explain/videos/${videoId}/loops/${loopId}/ask`, {}),
-  explainCheck: () => request('POST', '/api/admin/explain/gemini/check', {}),
+  explainAsk: (videoId, loopId, engine) => request('POST', `/api/admin/explain/videos/${videoId}/loops/${loopId}/ask`, { engine }),
+  explainCheck: (engine) => request('POST', `/api/admin/explain/${engine}/check`, {}),
   explainToken: () => request('POST', '/api/admin/explain/token', {}),
   explainUnlink: () => request('DELETE', '/api/admin/explain/token'),
   // Chrome extension (parent)

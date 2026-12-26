@@ -25,7 +25,7 @@
 //
 // On the parent's own Chrome it can also save Google's explanations of loops
 // (explain.js): off until connected on the settings page.
-import { explainLink, explainTab, explainTest, explainTick } from './explain.js';
+import { explainAsked, explainLink, explainTest, explainTick } from './explain.js';
 import { getConfig, domainOf, localDay, onHost, IDLE_SECONDS, REPORT_MINUTES } from './shared.js';
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -367,7 +367,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
 chrome.tabs.onActivated.addListener(() => checkpoint());
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.url) closeAwayTab(tabId, change.url);
-  if (change.url) explainTab(tabId, change.url);
+  if (change.url) explainAsked(change.url);
   if (change.url && tab.active) {
     checkpoint();
     // A practice site may just have been opened from Owntube: start the reminders without waiting a minute.
