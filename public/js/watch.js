@@ -4,7 +4,7 @@ import { api, uploadForm } from './api.js';
 import { canTest, hasTest } from './test.js';
 import { answerOf, splitText } from './test-core.js';
 import { captionOf, guessOf, halfFrom, spanOf } from './loop-half.js';
-import { explainLine } from './explain.js';
+import { explainPanel } from './explain-panel.js';
 import { state, videoById, playlistById, refresh, isAdmin } from './state.js';
 import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
@@ -405,15 +405,18 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const revealBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => { revealed = true; updateHalfUi(); fullBtn.focus(); } });
   const fullBtn = h('button', { class: 'btn', type: 'button', onclick: () => playFullLoop() }, '▶ Play the full loop');
   /**
-   * 💡 on a subtitle line: Google explains it in a window beside the video. The
-   * parent always has this button, also while guessing; without a French line it says why.
+   * 💡 on a subtitle line: its saved explanation, or else Google explains it in a
+   * window beside the video (explain-panel.js). The parent always has this button,
+   * also while guessing; without a French line it says why.
    */
-  const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Let Google AI Mode explain this line, in a window beside the video', onclick: () => {
+  const explained = isAdmin() ? explainPanel(video, { onChange: () => markExplained() }) : null;
+  if (explained) cleanups.push(() => explained.destroy());
+  const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Explain this line: the saved explanation, or Google AI Mode in a window beside the video', onclick: () => {
     updateLine();
     const text = lineLoop && captionOf(lineLoop);
     if (!text?.fr) return toast(video.loops.some((x) => captionOf(x).fr) && !lineLoop ? 'Play a loop first, then press Explain.' : `Nothing to explain yet: this ${lineLoop ? 'loop' : 'video'} has no French text. ${video.loops.length ? 'Read or type it under 💬 Subtitles.' : 'Save loops first, then read or type their text under 💬 Subtitles.'}`, 'info', 6000);
     pauseToRead();
-    explainLine(text);
+    explained.press(lineLoop.id, text);
   } }, '💡 Explain');
   const halfPanel = h('section', { class: 'half-panel', hidden: true, 'aria-label': 'Guess the other half' }, halfText, h('div', { class: 'half-actions' }, revealBtn, fullBtn, explainBtn()));
   // The subtitle of the loop that plays, or was played last, under the video.
@@ -421,6 +424,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const lineText = h('div', { class: 'line-text' });
   const linePanel = h('section', { class: 'line-panel', hidden: true, 'aria-label': 'Subtitle' }, lineText, explainBtn());
   let lineShown = null; // what lineText shows
+  /** ✓ on the button when this line's explanation is saved. */
+  function markExplained() {
+    const has = Boolean(lineLoop && explained?.has(lineLoop.id));
+    for (const b of [linePanel, halfPanel].map((p) => p.querySelector('.explain-btn'))) if (b) b.textContent = has ? '💡 Explain ✓' : '💡 Explain';
+  }
   function updateLine() {
     if (!player?.controllable) return;
     const t = player.getTime();
@@ -431,6 +439,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const some = video.loops.some((x) => captionOf(x).fr);
     linePanel.hidden = !halfPanel.hidden || !(some || isAdmin());
     const shown = secret ? '' : JSON.stringify([fr, en, sure, some, Boolean(lineLoop), video.loops.length > 0]);
+    if (explained && lineLoop) explained.follow(lineLoop.id, { fr, en }, secret);
+    markExplained();
     if (shown === lineShown) return;
     lineShown = shown;
     if (secret) return lineText.replaceChildren();
@@ -1975,7 +1985,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, linePanel, halfPanel, ytBar, loopBar, markBar, title, meta, controls, driveNotice, heatPanel),
+      h('div', { class: 'watch-main' }, slot, linePanel, halfPanel, ytBar, loopBar, markBar, explained?.el || '', title, meta, controls, driveNotice, heatPanel),
       h('div', { class: 'watch-side', id: 'watch-side' }, pinRightBtn, navPanel, study, notesPanel, subsPanel),
       queuePanel,
     );

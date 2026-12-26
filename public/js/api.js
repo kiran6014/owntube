@@ -140,6 +140,16 @@ export const api = {
   funAdmin: (day) => request('GET', `/api/admin/fun?day=${day}`, null, { self: true }),
   funSave: (userId, body) => request('PUT', `/api/admin/fun/${userId}`, body, { self: true }),
   funAdjust: (userId, minutes, day) => request('POST', `/api/admin/fun/${userId}/adjust`, { minutes, day }, { self: true }),
+  // explanations of loops (parent)
+  explain: () => request('GET', '/api/admin/explain'),
+  explainOf: (videoId) => request('GET', `/api/admin/explain/videos/${videoId}`),
+  explainSave: (videoId, loopId, text) => request('PUT', `/api/admin/explain/videos/${videoId}/loops/${loopId}`, { text }),
+  explainDelete: (videoId, loopId) => request('DELETE', `/api/admin/explain/videos/${videoId}/loops/${loopId}`),
+  explainRun: (videoIds) => request('POST', '/api/admin/explain/run', { videoIds }),
+  explainStop: () => request('POST', '/api/admin/explain/run/stop', {}),
+  explainResume: (retry) => request('POST', '/api/admin/explain/run/resume', { retry }),
+  explainToken: () => request('POST', '/api/admin/explain/token', {}),
+  explainUnlink: () => request('DELETE', '/api/admin/explain/token'),
   // Chrome extension (parent)
   extAdmin: () => request('GET', '/api/admin/extension', null, { self: true }),
   extVersion: () => request('GET', '/api/admin/extension/version', null, { self: true }),

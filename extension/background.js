@@ -22,6 +22,10 @@
 // the clock while asking (POST /ext/practice/<id>/presence). No answer: the
 // site's tabs close and the session ends. For videos the Owntube page asks by
 // itself; without an answer it goes to #/away and that tab is closed here.
+//
+// On the parent's own Chrome it can also save Google's explanations of loops
+// (explain.js): off until connected on the settings page.
+import { explainLink, explainTab, explainTest, explainTick } from './explain.js';
 import { getConfig, domainOf, localDay, onHost, IDLE_SECONDS, REPORT_MINUTES } from './shared.js';
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -348,11 +352,14 @@ chrome.runtime.onStartup.addListener(async () => {
   chrome.alarms.create('report', { periodInMinutes: REPORT_MINUTES });
   const { acknowledged } = await chrome.storage.local.get('acknowledged');
   // Until the notice is read, show it again at every start of Chrome.
-  if (!acknowledged) chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  // (The parent's own Chrome, connected for explanations only, records nothing.)
+  if (!acknowledged && !(await explainLink())) chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
   checkpoint();
+  explainTick();
 });
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name === 'practice') return checkPractice();
+  if (a.name === 'tick') explainTick();
   await checkpoint();
   if (a.name === 'report') await report();
   if (a.name === 'tick') await checkPractice();
@@ -360,6 +367,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
 chrome.tabs.onActivated.addListener(() => checkpoint());
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.url) closeAwayTab(tabId, change.url);
+  if (change.url) explainTab(tabId, change.url);
   if (change.url && tab.active) {
     checkpoint();
     // A practice site may just have been opened from Owntube: start the reminders without waiting a minute.
@@ -388,6 +396,13 @@ chrome.storage.onChanged.addListener((changes) => {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.type === 'presence') {
     practiceSerial(() => presenceAnswer(msg.here === true)).then(() => reply({}));
+    return true;
+  }
+  if (msg?.type === 'explain-test') {
+    explainTest().then((r) => {
+      reply(r);
+      explainTick();
+    });
     return true;
   }
   if (msg?.type === 'report-now') {

@@ -2,11 +2,12 @@
 // English in big letters under it, and the list of loops. A video without loops
 // fills the screen. The controls sit at the bottom, in reach of one thumb.
 import { videoById, playlistById, isAdmin } from '/js/state.js';
-import { h, toast, prefs, formatTime } from '/js/ui.js';
+import { h, toast, prefs, formatTime, openModal } from '/js/ui.js';
+import { api } from '/js/api.js';
 import { createPlayer } from '/js/player.js';
 import { trackWatching } from '/js/tracking.js';
 import { captionOf, guessOf, halfFrom, spanOf } from '/js/loop-half.js';
-import { explainUrl } from '/js/explain.js';
+import { explainUrl, explanationView } from '/js/explain.js';
 import { icon } from './icons.js';
 import { LoopRunner } from './loop-runner.js';
 import { keepAwake } from './awake.js';
@@ -89,8 +90,22 @@ export function renderPlayer(view, id, listId) {
   const enLine = h('button', { class: 'cap-en', type: 'button', onclick: () => { if (guessing()) return; prefs.set('phoneEnglish', !prefs.get('phoneEnglish', true)); drawText(); } });
   const noText = h('p', { class: 'cap-none' });
   const noEnglish = h('p', { class: 'cap-none no-en' }, 'No English text yet');
-  // Google AI Mode explains the line. A plain link: the iPhone always opens those.
-  const explain = h('a', { class: 'tool', target: '_blank', rel: 'noopener', onclick: () => { if (!facebook && !shownPaused) toggle(); } }, 'Explain');
+  // The saved explanation of the line, else Google AI Mode. A plain link: the iPhone always opens those.
+  let explained = {};
+  const explain = h('a', { class: 'tool', target: '_blank', rel: 'noopener', onclick: (e) => {
+    if (!facebook && !shownPaused) toggle();
+    const saved = textOf && explained[textOf.id];
+    if (!saved) return;
+    e.preventDefault();
+    const url = explain.href;
+    openModal((close) => h('div', { class: 'sheet-body' },
+      h('h2', { lang: 'fr' }, captionOf(textOf).fr),
+      saved.changed ? h('p', { class: 'muted' }, 'The French of this loop was changed after this was saved.') : null,
+      explanationView(saved.text),
+      h('button', { class: 'btn wide', type: 'button', autofocus: true, onclick: () => close() }, 'Close'),
+      h('a', { class: 'explain-again', href: url, target: '_blank', rel: 'noopener' }, 'Ask Google instead')));
+  } }, 'Explain');
+  if (isAdmin() && hasText) api.explainOf(id).then((r) => { explained = r.texts; drawText(); }).catch(() => {}); // without it: Google
   // Playing half a loop: the other line stays hidden until you ask for it.
   let revealed = false;
   const guessing = () => (mode === 'loops' ? guessOf(runner.half) : null);
@@ -118,7 +133,10 @@ export function renderPlayer(view, id, listId) {
     const hide = Boolean(guess) && !revealed;
     // Explain stays while you guess: whether you look at the answer is up to you.
     explain.hidden = !isAdmin() || !text.fr;
-    if (!explain.hidden) explain.href = explainUrl(text);
+    if (!explain.hidden) {
+      explain.href = explainUrl(text);
+      explain.textContent = explained[textOf.id] ? 'Explain ✓' : 'Explain';
+    }
     if (hide) text[guess.hidden] = '';
     const { fr, en } = text;
     const show = Boolean(guess) || prefs.get('phoneEnglish', true);

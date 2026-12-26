@@ -19,6 +19,12 @@ else {
   if (lastError) state.append(` · last try failed: ${lastError}`);
   else if (lastOkAt) state.append(` · last sent ${new Date(lastOkAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
 }
+const { explainServer, explainToken, explainError } = await chrome.storage.local.get(['explainServer', 'explainToken', 'explainError']);
+if (explainServer && explainToken) {
+  const p = document.createElement('p');
+  p.textContent = `💡 Saves Google’s explanations in ${new URL(explainServer).host}${explainError ? ` · last try failed: ${explainError}` : ''}`;
+  state.after(p);
+}
 const table = document.getElementById('today');
 const rows = today?.day === localDay() ? Object.entries(today.domains || {}).sort((a, b) => b[1] - a[1]).slice(0, 10) : [];
 if (!rows.length) table.outerHTML = '<p class="muted">Nothing yet today.</p>';
