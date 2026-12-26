@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Owntube Activity",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Records which websites (domain only) you visit in Chrome and for how long, and sends it to your parent's Owntube dashboard. Shows reminders and closes practice sites when the time your parent set is up. Asks \"Still there?\" now and then while practice time counts. Hides the overlay YouTube draws over videos embedded in Owntube. On the parent's own Chrome, if switched on there: saves Google's explanations of loops.",
   "permissions": ["tabs", "idle", "alarms", "storage", "notifications", "scripting", "power"],
   "optional_host_permissions": ["https://www.google.com/*"],

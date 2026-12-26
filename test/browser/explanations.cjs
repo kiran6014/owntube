@@ -132,9 +132,18 @@ const until = async (what, fn, ms = 60_000) => {
   const worker = ctx.serviceWorkers()[0] || (await ctx.waitForEvent('serviceworker'));
   const options = await ctx.newPage();
   await options.goto(`chrome-extension://${new URL(worker.url()).host}/options.html`);
-  await options.fill('#explain-server', base);
-  await options.fill('#explain-token', token);
-  await options.click('#explain-form button[type="submit"]');
+  // Left in the child's box by 1.5.0: it is moved when the page opens.
+  await worker.evaluate((o) => chrome.storage.local.set(o), { serverUrl: base, token });
+  await options.reload();
+  await options.waitForSelector('#explain-result:has-text("in the wrong box")');
+  assert.equal(await options.inputValue('#explain-token'), token);
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get(['serverUrl', 'token'])), {});
+  // Pasted in the child's box: connected all the same.
+  await options.fill('#explain-server', '');
+  await options.fill('#explain-token', '');
+  await options.fill('#server', base);
+  await options.fill('#token', token);
+  await options.click('#form button[type="submit"]');
   await options.waitForSelector('#explain-result.ok', { timeout: 8000 }).catch(async () => { throw new Error(`settings page: ${await options.textContent('#explain-result')}`); });
   if (shots) await options.screenshot({ path: path.join(shots, 'extension-settings.png'), fullPage: true });
   await options.close();

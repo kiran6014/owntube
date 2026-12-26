@@ -10,10 +10,22 @@ for (const line of DISCLOSURE) {
 const server = document.getElementById('server');
 const token = document.getElementById('token');
 const result = document.getElementById('result');
+const isExplain = (t) => /^otp_/.test(String(t).trim());
 
 let cfg = { managed: false };
 document.getElementById('form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  // The parent's own token in the child's box: it belongs in the one below.
+  if (!cfg.managed && isExplain(token.value)) {
+    eServer.value = server.value;
+    eToken.value = token.value.trim();
+    token.value = '';
+    result.className = 'muted';
+    result.textContent = 'This token is for your own computer, so it was moved to the box below.';
+    document.getElementById('explain-form').requestSubmit();
+    eResult.scrollIntoView({ block: 'center' });
+    return;
+  }
   if (!cfg.managed) await chrome.storage.local.set({ serverUrl: cleanServer(server.value), token: token.value.trim() });
   result.className = 'muted';
   result.textContent = 'Testing…';
@@ -28,8 +40,17 @@ document.getElementById('form').addEventListener('submit', async (e) => {
   }
 });
 
-getConfig().then((c) => {
+getConfig().then(async (c) => {
   cfg = c;
+  // Version 1.5.0 kept the parent's own token as a child's: move it.
+  if (!c.managed && isExplain(c.token)) {
+    await chrome.storage.local.remove(['serverUrl', 'token', 'lastError', 'lastErrorAt']);
+    eServer.value ||= c.serverUrl;
+    eToken.value ||= c.token;
+    const { explainToken } = await chrome.storage.local.get('explainToken');
+    if (!explainToken) say('err', 'Your token was in the wrong box. It is here now: press Allow Google and connect.');
+    return;
+  }
   server.value ||= c.serverUrl;
   token.value ||= c.token;
   if (c.managed) {
@@ -56,7 +77,8 @@ document.getElementById('explain-form').addEventListener('submit', async (e) => 
   // Asked first, while Chrome still counts this as your click.
   const allowed = (await chrome.permissions.contains(GOOGLE)) || (await chrome.permissions.request(GOOGLE).catch(() => false));
   if (!allowed) return say('err', 'Not connected: Chrome was not allowed to use google.com.');
-  if (!/^otp_/.test(eToken.value.trim())) return say('err', 'This is not an explanations token. Make one on Owntube’s 💡 Explanations page; it starts with otp_.');
+  if (/^otx_/.test(eToken.value.trim())) return say('err', 'This token is for a child’s computer. For your own, make one on Owntube’s 💡 Explanations page; it starts with otp_.');
+  if (!isExplain(eToken.value)) return say('err', 'This is not an explanations token. Make one on Owntube’s 💡 Explanations page; it starts with otp_.');
   await chrome.storage.local.set({ explainServer: cleanServer(eServer.value), explainToken: eToken.value.trim() });
   say('muted', 'Testing…');
   const r = await chrome.runtime.sendMessage({ type: 'explain-test' });
