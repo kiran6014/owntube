@@ -6,20 +6,13 @@
 // (Cross-Origin-Opener-Policy), so Owntube can't type into that window, bring it
 // to the front or even see that it is still open. From the second line on, the
 // line is therefore copied, ready to paste into the same conversation.
+//
+// With the Chrome extension connected (extension/explain.js) none of that is
+// needed: it reads Google's answer, saves it on the loop and closes the window.
 import { h, toast } from './ui.js';
+import { explainUrl, nextQuestion } from './explain-prompt.js';
 
-const PROMPT = `Act as my French tutor for a complete beginner. When I share a French sentence or subtitle, break it down using this exact format:
-Full Translation: Natural English meaning.
-Word-by-Word Breakdown: Separate each word with its phonetic pronunciation, English meaning, and a crisp, beginner-friendly explanation of its grammar or usage.
-How to Use It: 2 short, practical examples showing how I can swap words to make my own sentences.
-Keep explanations clear, concise, and easy to digest without overwhelming me with advanced grammar.`;
-
-const linesOf = ({ fr, en }) => [`French: ${fr}`, en ? `English: ${en}` : ''].filter(Boolean).join('\n');
-
-/** A new conversation: the prompt and the first line. */
-export const explainUrl = (text) => `https://www.google.com/search?${new URLSearchParams({ udm: '50', q: `${PROMPT}\n\n${linesOf(text)}` })}`;
-/** The next line for the same conversation. */
-export const nextQuestion = (text) => `Explain this subtitle in the same format:\n${linesOf(text)}`;
+export { explainUrl, nextQuestion };
 
 async function copy(text) {
   try {
@@ -40,12 +33,20 @@ async function copy(text) {
 let win = null;
 let asked = false; // a conversation was started since this page was loaded
 
-function openWindow(text) {
+function openWindow(text, mark = '') {
   const width = Math.min(480, screen.availWidth);
   const left = (screen.availLeft || 0) + screen.availWidth - width;
-  win = window.open(explainUrl(text), 'owntube-explain', `popup,width=${width},height=${screen.availHeight},left=${left},top=${screen.availTop || 0}`);
+  win = window.open(explainUrl(text) + mark, 'owntube-explain', `popup,width=${width},height=${screen.availHeight},left=${left},top=${screen.availTop || 0}`);
   asked = Boolean(win);
   if (!win) toast('The browser blocked the Google window. Allow pop-ups for Owntube, then press Explain again.', 'warn', 7000);
+}
+
+/** Asks Google in a window that the extension reads. The mark tells it where to save the answer. */
+export function askAndSave(text, videoId, loopId) {
+  openWindow(text, `#owntube=${videoId}.${loopId}`);
+  const opened = asked;
+  asked = false; // that window closes by itself
+  return opened;
 }
 
 /** Explains one line, { fr, en }. Call it from a click. */
@@ -60,4 +61,46 @@ export async function explainLine(text) {
     copied ? 'info' : 'warn',
     9000,
   );
+}
+
+// ---------- a saved explanation as page elements ----------
+
+/** **bold** and *italic* in a line; everything else is plain text. */
+function inline(text) {
+  return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/).filter(Boolean).map((part) => {
+    if (/^\*\*[^*]+\*\*$/.test(part)) return h('strong', {}, part.slice(2, -2));
+    if (/^\*[^*]+\*$/.test(part)) return h('em', {}, part.slice(1, -1));
+    return part;
+  });
+}
+
+/** Lines, "- " lists, "### " headings and "| a | b |" tables. */
+export function explanationView(text) {
+  const box = h('div', { class: 'explanation' });
+  let list = null;
+  let table = null;
+  for (const line of String(text).split('\n')) {
+    const item = /^(\s*)[-•] (.*)$/.exec(line);
+    const row = /^\|(.*)\|$/.exec(line.trim());
+    if (!item) list = null;
+    if (!row) table = null;
+    if (item) {
+      if (!list) box.append((list = h('ul', {})));
+      const li = h('li', {}, inline(item[2]));
+      const above = item[1].length > 1 && list.lastElementChild; // a point under the one before
+      if (!above) list.append(li);
+      else {
+        if (above.lastElementChild?.tagName !== 'UL') above.append(h('ul', {}));
+        above.lastElementChild.append(li);
+      }
+    } else if (row) {
+      if (/^[\s|:-]+$/.test(row[1])) continue;
+      if (!table) box.append(h('div', { class: 'explanation-table' }, (table = h('table', {}))));
+      table.append(h('tr', {}, row[1].split('|').map((c) => h('td', {}, inline(c.trim())))));
+    } else if (line.trim()) {
+      const head = /^#{1,6} (.*)$/.exec(line.trim());
+      box.append(head ? h('h4', {}, inline(head[1])) : h('p', {}, inline(line.trim())));
+    }
+  }
+  return box;
 }

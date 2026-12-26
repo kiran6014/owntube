@@ -27,6 +27,7 @@ import {
 import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
 import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
+import { Explanations, ExplainError } from './lib/explanations.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { parseCues, loopsFrom } from './lib/transcript.js';
 import { AutoLoops, AutoLoopsError } from './lib/autoloops-runner.js';
@@ -99,6 +100,7 @@ export async function createApp(options = {}) {
   const tracker = new Tracker(dataDir);
   const fun = await new FunTime(dataDir).load();
   const extension = await new ExtensionLinks(dataDir).load();
+  const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
   const lastSeen = new Map(); // child id -> when they last used Owntube (this run only)
   // Telegram bots: the parent's (page or environment) and one per child if set up.
   const bots = await new BotManager({
@@ -245,6 +247,35 @@ export async function createApp(options = {}) {
       next(e);
     }
   });
+  // Explanations of loops: the extension on the parent's computer asks for the
+  // next line of a run, and brings back what Google AI Mode answered.
+  const extParent = (fn) => async (req, res, next) => {
+    try {
+      if (!explanations.isToken(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''))) {
+        return res.status(401).json({ error: 'This token is not valid. Make a new one on the Owntube Explanations page.' });
+      }
+      const b = req.body || {};
+      explanations.noteSeen(b);
+      res.json(await fn(b));
+    } catch (e) {
+      if (e instanceof ExplainError) return res.status(e.status).json({ error: e.message });
+      next(e);
+    }
+  };
+  const extJson = express.json({ limit: '200kb' });
+  app.post('/ext/explain/hello', extJson, extParent(async () => ({ ok: true })));
+  app.post('/ext/explain/next', extJson, extParent(async (b) => ({ item: b.allowed === false ? null : await explanations.next(String(b.client || '')) })));
+  app.post('/ext/explain/result', extJson, extParent(async (b) => ({ more: await explanations.result(String(b.id), b) })));
+  // One line, asked with the 💡 Explain button.
+  app.post('/ext/explain/save', extJson, extParent(async (b) => {
+    for (const lib of [store, ...family.libraries.values()]) {
+      const loop = lib.data.videos.find((v) => v.id === b.videoId)?.loops?.find((l) => l.id === b.loopId);
+      if (!loop) continue;
+      await explanations.save(b.videoId, loop, b.text, 'google');
+      return { ok: true };
+    }
+    throw new ExplainError(404, 'That loop no longer exists.');
+  }));
   // Chrome opens this page when the extension is removed.
   app.get('/ext/bye/:id', async (req, res, next) => {
     try {
@@ -785,6 +816,7 @@ export async function createApp(options = {}) {
       if (removed.source === 'upload') await removeFile(dirs.uploads, removed.file?.storedName);
       if (removed.thumbnail?.startsWith('/media/thumbnails/')) await removeFile(dirs.thumbs, removed.thumbnail);
       for (const s of removed.subtitles || []) await removeFile(dirs.subs, s.storedName);
+      if (![store, ...family.libraries.values()].some((l) => l.data.videos.some((v) => v.id === removed.id))) await explanations.removeVideo(removed.id);
       res.json({ ok: true });
     }),
   );
@@ -1129,6 +1161,51 @@ export async function createApp(options = {}) {
     '/api/admin/auto-loops/runs/:runId/finish',
     autoWrap(async (req, res) => res.json({ run: await autoLoops.finishRun(String(req.params.runId), { stopped: req.body?.stopped === true, note: typeof req.body?.note === 'string' ? req.body.note : '' }) })),
   );
+
+  // ---------- explanations of loops (Admin only, under /api/admin; lib/explanations.js) ----------
+  const explainWrap = (fn) =>
+    wrap(async (req, res) => {
+      try {
+        res.set('Cache-Control', 'no-store').json(await fn(req));
+      } catch (err) {
+        if (err instanceof ExplainError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    });
+  const loopOf = (req) => {
+    const loop = (findVideo(req.store.data, req.params.id).loops || []).find((l) => l.id === req.params.loopId);
+    if (!loop) throw new HttpError(404, 'That saved loop no longer exists.');
+    return loop;
+  };
+  const explainState = () => ({ extension: explanations.extension(), run: explanations.run() });
+  app.get('/api/admin/explain', explainWrap((req) => ({
+    ...explainState(),
+    videos: req.store.data.videos.filter((v) => v.loops?.length).map((v) => ({ id: v.id, ...explanations.count(v) })),
+  })));
+  app.get('/api/admin/explain/videos/:id', explainWrap((req) => ({ texts: explanations.forVideo(findVideo(req.store.data, req.params.id)), extension: explanations.extension() })));
+  app.put('/api/admin/explain/videos/:id/loops/:loopId', explainWrap(async (req) => ({ explanation: await explanations.save(req.params.id, loopOf(req), req.body?.text, 'you') })));
+  app.delete('/api/admin/explain/videos/:id/loops/:loopId', explainWrap(async (req) => {
+    await explanations.remove(req.params.id, loopOf(req));
+    return { ok: true };
+  }));
+  app.post('/api/admin/explain/run', explainWrap(async (req) => {
+    const ids = new Set(Array.isArray(req.body?.videoIds) ? req.body.videoIds : []);
+    const added = await explanations.start(req.store.data.videos.filter((v) => ids.has(v.id)));
+    return { added, ...explainState() };
+  }));
+  app.post('/api/admin/explain/run/stop', explainWrap(async () => {
+    await explanations.stop();
+    return explainState();
+  }));
+  app.post('/api/admin/explain/run/resume', explainWrap(async (req) => {
+    await explanations.resume({ retry: req.body?.retry === true });
+    return explainState();
+  }));
+  app.post('/api/admin/explain/token', explainWrap(async () => ({ token: await explanations.newToken(), ...explainState() })));
+  app.delete('/api/admin/explain/token', explainWrap(async () => {
+    await explanations.revoke();
+    return explainState();
+  }));
 
   // ---------- export / import (Admin only) ----------
   // One file with the whole family: the Admin's library at the top (so older
@@ -2485,7 +2562,7 @@ export async function createApp(options = {}) {
   bots.prepare(['admin', ...accounts.children.map((u) => u.id)]);
   const telegram = bots.importers.get('admin') || null; // the parent's bot (tests use it)
 
-  return { app, store, autoLoops, accounts, family, tracker, fun, extension, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, autoLoops, accounts, family, tracker, fun, extension, explanations, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */

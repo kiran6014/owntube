@@ -167,6 +167,24 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   assert.equal(google.origin + google.pathname + google.searchParams.get('udm'), 'https://www.google.com/search50');
   assert.match(google.searchParams.get('q'), /^Act as my French tutor/);
   assert.ok(google.searchParams.get('q').endsWith(`French: ${LINES[3][0]}\nEnglish: ${LINES[3][1]}`));
+  // A saved explanation opens at once instead of Google.
+  const { videos: [first] } = await api('GET', `/api/library`).then((l) => ({ videos: l.videos.filter((v) => v.id === v1.id) }));
+  await api('PUT', `/api/admin/explain/videos/${v1.id}/loops/${first.loops[3].id}`, { text: '**Full Translation:** The answer.\n**Word-by-Word Breakdown:**\n- **Je** *(zhuh)* — I\n  - The basic pronoun.\n**How to Use It:**\n- **Je prends un café.** — I am having a coffee.' });
+  const here = page.url();
+  await page.reload();
+  await page.waitForSelector('.captions a:has-text("Explain")');
+  await page.click('.loop-rows li:nth-child(4) .loop');
+  await page.click('.captions a:has-text("Explain ✓")');
+  await page.waitForSelector('dialog .explanation li li:has-text("The basic pronoun")');
+  await page.waitForTimeout(300);
+  await shot('saved-explanation');
+  assert.equal(page.url(), here, 'nothing else was opened');
+  await page.click('dialog button:has-text("Close")');
+  await api('DELETE', `/api/admin/explain/videos/${v1.id}/loops/${first.loops[3].id}`);
+  await page.reload();
+  await page.click('.loop-rows li:nth-child(4) .loop');
+  await page.waitForSelector('button.big[aria-label="Pause"]');
+  await page.click('button.big[aria-label="Pause"]');
   // Subtitles: text size, hiding the English, only text.
   const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cap-fr')).fontSize));
   const small = await size();

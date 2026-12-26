@@ -18,7 +18,7 @@ const SHARED = path.join(HERE, '..', 'public', 'js');
 
 // Modules of the web app that the phone app reads as they are, so the players
 // and the loop tests behave the same in both and are fixed in one place.
-const SHARED_FILES = new Set(['api.js', 'state.js', 'ui.js', 'player.js', 'tracking.js', 'segments.js', 'grade.js', 'test-core.js', 'loop-half.js', 'explain.js', 'test.js', 'reading.js', 'speech.js']);
+const SHARED_FILES = new Set(['api.js', 'state.js', 'ui.js', 'player.js', 'tracking.js', 'segments.js', 'grade.js', 'test-core.js', 'loop-half.js', 'explain.js', 'explain-prompt.js', 'test.js', 'reading.js', 'speech.js']);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

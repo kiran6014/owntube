@@ -111,6 +111,8 @@ data/
 ├── users/<id>/library.json ← each child's own library, in the same format
 ├── family.json         ← the feed of what the children added, the tasks the parent assigned, and the practice sites
 ├── extension.json      ← Chrome extension links per child (token hashes only), last report, removed or not
+├── explanations.json   ← Google's explanations saved on loops (parent only)
+├── explain-run.json    ← the overnight run (what is asked, saved, failed) and the hash of the extension's explanations token
 ├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions, time per website (extension)
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
@@ -466,7 +468,25 @@ Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sente
 
 ### Explain a subtitle (Google AI Mode)
 
-When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) opens Google AI Mode in a small window with a French tutor prompt and the line. For the next line press **💡 Explain** again: it is copied, so click in the Google window, press **Ctrl+V** and **Enter** to go on in the same conversation. If you closed that window, press **Open a new one** in the message. If nothing opens the first time, allow pop-ups for Owntube. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain.js`.
+When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it opens Google AI Mode in a small window with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`.
+
+- **With the Chrome extension connected** (see below), it reads Google's answer, saves it on that loop and closes the Google window.
+- **Without it**, copy Google's answer, paste it in the box under the video and press **Save**. For the next line press **💡 Explain** again: the line is copied, so click in the Google window, press **Ctrl+V** and **Enter** to go on in the same conversation. If nothing opens the first time, allow pop-ups for Owntube.
+- **✎ Edit**, **🗑 Delete** and **↻ Ask again** are above a saved explanation. If you correct a loop's French later, the explanation is kept with a note. The same French line elsewhere in the video, and loops that are made again, use the same explanation.
+
+**Connecting your Chrome (once).** This is for your own computer, not a child's.
+
+1. Install or update the extension (**⚙ Settings › Chrome extension**, version 1.5.0 or newer).
+2. On Owntube open **💡 Explanations** and press **Make a token**.
+3. Click the extension's icon › **Settings**. Under *Save Google's explanations* paste the address and the token, press **Allow Google and connect**, and allow google.com when Chrome asks.
+
+Without a child's token the extension records nothing on your computer. A child's copy never gets access to google.com: Chrome only gives it when you allow it on that settings page.
+
+**Whole videos, overnight.** On **💡 Explanations** tick the videos and press **💡 Explain … lines**. Within a minute the extension opens one Google window and asks line by line, with a random pause of 1 to 10 seconds in between. Lines that already have an explanation are skipped, and each French line is asked once. Leave Chrome open, the laptop's lid open and the charger in; the screen may go dark. The page shows how far it is, and in the morning which lines failed and why, with **Try the failed again**. The list is kept by Owntube, so a run goes on by itself after Chrome or the server was restarted. **Stop** and **Go on** work at any time.
+
+**When it stops by itself.** If Google shows a sign-in page or its *unusual traffic* check, the run stops at once and says so; Owntube does not answer such a page. It also stops after five failed lines in a row, because then Google's page has probably changed. Only `extension/google-answer.js` knows how to read that page.
+
+**Google's rules.** Google's terms don't allow automated use of its search pages. The pauses keep the pace low, but they are no guarantee: Google can still notice, show a check, or limit AI Mode for you for a while. Asking single lines with the button is much less likely to run into that than long runs.
 
 ### Auto loops from YouTube captions (many videos at once)
 
@@ -812,6 +832,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-26: Google's explanations are saved on the loops, also overnight
+
+- **💡 Explain saves the answer** on the loop and shows it at once the next time, on the website and in the phone app (parent only). With the extension connected this happens by itself; without it there is a box to paste into. Edit, delete and ask again.
+- **New page 💡 Explanations**: connect your Chrome, and let it explain every line of the videos you pick, for example overnight: one line at a time, a random pause of 1 to 10 seconds, goes on after an interruption, and shows what was saved and what failed. It stops when Google asks for a sign-in or shows its *unusual traffic* check.
+- **Chrome extension 1.5.0** (download it again under ⚙ Settings). New permissions: `scripting` (read the answer), `power` (keep the computer awake during a run) and, only when you allow it on the settings page, google.com. Nothing changes on a child's Chrome.
+- Not in *Export data*: the explanations are in `data/explanations.json`, so a copy of the `data/` folder has them.
+- Checks: `node --test test/explanations.test.js`, `node test/browser/explanations.cjs` (the real extension with stand-in Google pages).
 
 ### 2026-12-25: Explain is always there
 

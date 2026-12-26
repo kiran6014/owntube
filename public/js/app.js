@@ -2,6 +2,7 @@
 import { layoutSwitch } from './layout.js';
 import { renderTest, leaveTest, canTest } from './test.js';
 import { renderSubtitles } from './subtitles.js';
+import { renderExplanations } from './explanations.js';
 import { api, setViewingAs } from './api.js';
 import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, isAdmin, isChild, viewingChild, canSee } from './state.js';
 import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
@@ -61,6 +62,7 @@ function parseRoute() {
   if (parts[0] === 'away') return { name: 'away' };
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'subtitles') return { name: 'subtitles' };
+  if (parts[0] === 'explanations') return { name: 'explanations', id: params.get('video') };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
 }
@@ -141,13 +143,14 @@ function render({ keepScroll = false } = {}) {
     else closeWatch();
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
-  if (['admin', 'dashboard', 'telegram', 'subtitles'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
+  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
   else if (route.name === 'subtitles') renderSubtitles(view);
+  else if (route.name === 'explanations') renderExplanations(view, route.id);
   else if (route.name === 'practice') renderPractice(view);
   else if (route.name === 'away') renderAway(view);
   else if (route.name === 'test') {
@@ -260,6 +263,9 @@ function renderSidebar(route) {
   const subsLink = document.querySelector('[data-nav="subtitles"]');
   subsLink.hidden = !isAdmin();
   subsLink.classList.toggle('active', route.name === 'subtitles');
+  const explainLink = document.querySelector('[data-nav="explanations"]');
+  explainLink.hidden = !isAdmin();
+  explainLink.classList.toggle('active', route.name === 'explanations');
   const adminLink = document.querySelector('[data-nav="admin"]');
   adminLink.hidden = !isAdmin();
   adminLink.classList.toggle('active', route.name === 'admin');
@@ -937,7 +943,7 @@ function extensionPanel() {
     'section',
     { class: 'panel' },
     h('h3', {}, 'Chrome extension'),
-    h('p', {}, 'For a child’s Chrome: time per website, closing practice sites, and “Still there?” checks. Version ', version, '.'),
+    h('p', {}, 'For a child’s Chrome: time per website, closing practice sites, and “Still there?” checks. For your own Chrome: it can save Google’s explanations (', h('a', { href: '#/explanations' }, '💡 Explanations'), '). Version ', version, '.'),
     h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/admin/extension/download', download: '' }, '⬇ Download extension')),
     h(
       'ol',

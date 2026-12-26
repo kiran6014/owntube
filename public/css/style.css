@@ -875,6 +875,28 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .line-text .line-fr { font-size: 1.15rem; font-weight: 600; line-height: 1.35; }
 .line-text .line-en { color: var(--muted); line-height: 1.35; }
 .explain-btn { flex: none; }
+.explain-panel { margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.explain-panel[hidden] { display: none; }
+.explain-panel header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.explain-panel h3 { margin: 0; font-size: 1rem; }
+.explain-panel > p { margin: 0 0 10px; }
+.explain-edit { display: grid; gap: 8px; }
+.explain-edit p { margin: 0; }
+.explain-edit textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.45; padding: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.explanation { max-width: 75ch; line-height: 1.5; overflow-wrap: anywhere; }
+.explanation > :first-child { margin-top: 0; }
+.explanation > :last-child { margin-bottom: 0; }
+.explanation p, .explanation h4 { margin: 12px 0 4px; }
+.explanation ul { margin: 0 0 8px; padding-left: 1.3em; }
+.explanation li { margin: 4px 0; }
+.explanation li ul { margin: 0; }
+.explanation-table { overflow-x: auto; }
+.explanation td { padding: 5px 8px; border: 1px solid var(--border); vertical-align: top; }
+.explanation table { border-collapse: collapse; }
+.explain-run progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.explain-run p { margin: 6px 0; }
+.explain-videos, .explain-failures { margin: 8px 0; padding-left: 1.2em; }
+.explain-run .controls { margin-top: 10px; }
 .half-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 /* YouTube with Owntube's own control bar (no YouTube overlay at all) */
