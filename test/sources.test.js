@@ -62,9 +62,47 @@ const fakeResponse = (status, body = '', headers = {}) => ({
 
 test('checkYouTube maps oEmbed answers to friendly results', async () => {
   assert.deepEqual(await checkYouTube('dQw4w9WgXcQ', async () => fakeResponse(200, '{"title":"Bonjour","author_name":"Prof"}')), { ok: true, title: 'Bonjour', author: 'Prof' });
-  assert.match((await checkYouTube('dQw4w9WgXcQ', async () => fakeResponse(401))).error, /embedding/);
   assert.match((await checkYouTube('dQw4w9WgXcQ', async () => fakeResponse(404))).error, /not found/);
   assert.equal((await checkYouTube('dQw4w9WgXcQ', async () => { throw new Error('offline'); })).ok, null);
+});
+
+// Trimmed from real youtube.com/embed/… pages (December 2026): JSON inside a JSON string.
+const embedPage = (status) => `<script>ytcfg.set({"PLAYER_VARS":{"embedded_player_response":${JSON.stringify(JSON.stringify({ previewPlayabilityStatus: status }))}}});</script>`;
+const interstitial = (title, description) => ({ playerInterstitialRenderer: { content: { interstitialViewModel: { title: { content: title }, description: { content: description } } } } });
+const EMBED = {
+  ok: embedPage({ status: 'OK', playableInEmbed: true, contextParams: 'Q0FFU0FnZ0I=' }),
+  private: embedPage({ status: 'LOGIN_REQUIRED', reason: 'This video is private', messages: ['This is a private video. Please sign in to verify that you may see it.'], errorScreen: interstitial('This video is private', 'If the owner of this video has granted you access, please sign in.') }),
+  noEmbed: embedPage({ status: 'UNPLAYABLE', reason: 'Video unavailable', errorScreen: interstitial('Video unavailable', 'Playback on other websites has been disabled by the video owner') }),
+  bot: embedPage({ status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm you’re not a bot' }),
+};
+
+test('checkYouTube tells private from embedding turned off, and never blocks on a guess', async () => {
+  const check = (oembed, embed) =>
+    checkYouTube('dQw4w9WgXcQ', async (url, options) => {
+      if (url.includes('oembed')) return fakeResponse(oembed);
+      const referer = options?.headers?.Referer;
+      assert.ok(referer && !referer.includes('youtube.com'), 'YouTube answers "error 152" to every video otherwise');
+      if (!embed) throw new Error('offline');
+      return fakeResponse(200, embed);
+    });
+  const priv = await check(403, EMBED.private);
+  assert.equal(priv.ok, false);
+  assert.match(priv.error, /set to Private/);
+  assert.match(priv.error, /Unlisted/);
+  assert.doesNotMatch(priv.error, /embedding/);
+  const off = await check(401, EMBED.noEmbed);
+  assert.equal(off.ok, false);
+  assert.match(off.error, /turned off embedding/);
+  // The player page has the last word.
+  assert.match((await check(401, EMBED.private)).error, /set to Private/);
+  assert.match((await check(403, EMBED.ok)).warning, /title/);
+  for (const status of [401, 403]) {
+    for (const page of [EMBED.ok, EMBED.bot, '<html></html>', null]) {
+      const r = await check(status, page);
+      assert.equal(r.ok, null);
+      assert.match(r.warning, /was added/);
+    }
+  }
 });
 
 test('checkDrive detects private files', async () => {

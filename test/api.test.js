@@ -23,8 +23,12 @@ async function fakeFetch(url) {
   if (url.includes('oembed')) {
     if (url.includes('playlist')) return res(200, '{"title":"Français facile"}');
     if (url.includes('NoEmbed0000')) return res(401);
+    if (url.includes('Private0000') || url.includes('Unsure00000')) return res(403);
     return res(200, '{"title":"Leçon de français","author_name":"Prof"}');
   }
+  if (url.includes('/embed/NoEmbed0000')) return res(200, '{\\"previewPlayabilityStatus\\":{\\"status\\":\\"UNPLAYABLE\\",\\"content\\":\\"Playback on other websites has been disabled by the video owner\\"}}');
+  if (url.includes('/embed/Private0000')) return res(200, '{\\"previewPlayabilityStatus\\":{\\"status\\":\\"LOGIN_REQUIRED\\",\\"reason\\":\\"This video is private\\"}}');
+  if (url.includes('/embed/')) return res(429);
   if (url.includes('drive.google.com/file/d/PRIVATE')) return res(302, '', { location: 'https://accounts.google.com/ServiceLogin' });
   if (url.includes('drive.google.com/file/d/')) return res(200, '<title>Dialogue.mp4 - Google Drive</title>');
   throw new Error(`unexpected fetch ${url}`);
@@ -58,6 +62,13 @@ test('adds YouTube videos and reports embedding problems', async () => {
   const bad = await call('POST', '/api/videos/youtube', { url: 'https://youtu.be/NoEmbed0000' });
   assert.equal(bad.status, 422);
   assert.match(bad.body.error, /embedding/);
+  const priv = await call('POST', '/api/videos/youtube', { url: 'https://youtu.be/Private0000' });
+  assert.equal(priv.status, 422);
+  assert.match(priv.body.error, /set to Private/);
+  const unsure = await call('POST', '/api/videos/youtube', { url: 'https://youtu.be/Unsure00000' });
+  assert.equal(unsure.status, 201, 'an unclear answer does not block the video');
+  assert.match(unsure.body.warning, /Unlisted/);
+  await call('DELETE', `/api/videos/${unsure.body.video.id}`);
   const notYt = await call('POST', '/api/videos/youtube', { url: 'https://example.com' });
   assert.equal(notYt.status, 400);
 });

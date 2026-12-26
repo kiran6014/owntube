@@ -299,7 +299,9 @@ Click **Add video**.
 
 ### YouTube
 
-Paste any video link: `youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…` or `/live/…`. The title is filled in automatically. If the owner has turned off embedding, or the video is private or deleted, the app says so instead of adding a broken entry. A video that becomes unavailable later shows a clear message in the player with a **Watch on YouTube** link, and, when **Autoplay next** is on, moves on to the next video after a few seconds.
+Paste any video link: `youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…` or `/live/…`. The title is filled in automatically. If the owner has turned off embedding, or the video is private or deleted, the app says so instead of adding a broken entry. If YouTube's answer is unclear, the video is added with a warning. A video that becomes unavailable later shows a clear message in the player with a **Watch on YouTube** link, and, when **Autoplay next** is on, moves on to the next video after a few seconds.
+
+**Your own videos, not public**: in YouTube Studio set **Visibility** to **Unlisted** and keep **Allow embedding** ticked. Unlisted videos are not in search or on your channel, but anyone with the link can watch them. **Private** videos can't be played in any other site or app, not even by you.
 
 ### YouTube playlist
 
@@ -853,6 +855,12 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-26: private YouTube videos get the right message
+
+- **Fix: a Private video was reported as "embedding turned off"**, even with *Allow embedding* ticked. Owntube now says that the video is Private and how to make it Unlisted.
+- When YouTube refuses a video, Owntube asks YouTube's embedded player for the reason. If that is unclear, the video is added with a warning instead of being blocked. The same goes for playlist import and Telegram.
+- Check: `node --test test/sources.test.js test/api.test.js`.
 
 ### 2026-12-26: pictures, PDFs and audio in playlists
 
