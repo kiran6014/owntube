@@ -1,5 +1,6 @@
-// The 💡 Explanations page (parent): connect the Chrome extension, pick videos,
-// and let it ask Google for every line overnight. Shows how the run went.
+// The 💡 Explanations page (parent): set up the Gemini key or the Chrome
+// extension, pick videos, and let it ask Google for every line. Shows how the
+// run went.
 import { api } from './api.js';
 import { h, toast, confirmDialog, openModal, formatTime } from './ui.js';
 import { state } from './state.js';
@@ -8,7 +9,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k
 const when = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 const lines = (n) => `${n} line${n === 1 ? '' : 's'}`;
 const POLL_MS = 5000;
-const HEADINGS = { waiting: '⏳ Waiting for Chrome', running: '▶ Running', finished: '✓ Finished', stopped: '■ Stopped', blocked: '⚠ Google stopped it' };
+const HEADINGS = { waiting: '⏳ Waiting', running: '▶ Running', finished: '✓ Finished', stopped: '■ Stopped', blocked: '⚠ Google stopped it' };
 
 let view = null;
 let timer = null;
@@ -24,18 +25,22 @@ export function renderExplanations(host, picked) {
   const linkBox = h('section', { class: 'panel' });
   const list = h('ul', { class: 'subs-list' });
   const startBtn = h('button', { class: 'btn primary', type: 'button', onclick: start });
+  const viaBox = h('div', { class: 'explain-via' });
+  const keyBox = h('section', { class: 'panel', 'aria-label': 'Gemini API' });
   const listBox = h('section', { class: 'panel' },
     h('h2', {}, 'Explain all loops of a video'),
-    h('p', { class: 'muted small' }, 'Only lines without an explanation are asked, each French line once. About half a minute per line, so 100 lines take roughly an hour.'),
+    h('p', { class: 'muted small' }, 'Only lines without an explanation are asked, each French line once.'),
     list,
+    viaBox,
     h('div', { class: 'controls' }, startBtn));
   put(host, root);
   put(root,
     h('div', { class: 'page-header' }, h('h1', {}, '💡 Explanations'), h('p', { class: 'sub' }, 'Google’s explanations, saved on your loops. Only you see them, not the children.')),
-    runBox, linkBox, listBox);
+    runBox, keyBox, linkBox, listBox);
 
   let data = null;
   let drawn = {}; // what each part shows, so it is not drawn again under your mouse
+  let via = null; // how the next run asks: Gemini when there is a key
   const chosen = new Set(picked ? [picked] : []);
   const changed = (part, value) => {
     const key = JSON.stringify(value);
@@ -57,38 +62,72 @@ export function renderExplanations(host, picked) {
   function start() {
     const ids = [...chosen];
     act(async () => {
-      const r = await api.explainRun(ids);
+      const r = await api.explainRun(ids, via);
       chosen.clear();
       drawn.list = null;
       return r;
-    }, (r) => `${lines(r.added)} added.${data.extension.online ? ' It starts within a minute.' : ''}`);
+    }, (r) => `${lines(r.added)} added.${r.run.via === 'gemini' ? '' : data.extension.online ? ' It starts within a minute.' : ''}`);
   }
 
   function drawRun() {
     const { run, extension } = data;
     runBox.hidden = !run;
-    if (!run || !changed('run', [run, extension.online])) return;
-    const offline = run.active && !extension.online;
+    if (!run || !changed('run', [run, extension.online, data.gemini.on])) return;
+    const byGemini = run.via === 'gemini';
+    const offline = !byGemini && run.active && !extension.online;
+    const later = run.active && run.waitUntil;
+    const other = byGemini ? (extension.linked ? 'chrome' : null) : data.gemini.on ? 'gemini' : null;
     const btn = (label, fn, cls = 'btn small') => h('button', { class: cls, type: 'button', onclick: () => act(fn) }, label);
     put(runBox,
-      h('h2', { role: 'status' }, HEADINGS[run.state]),
-      run.reason ? h('p', { class: 'notice warn' }, run.reason, run.state === 'blocked' ? ' Owntube does not answer such a page for you. Open Google in Chrome, deal with it there, and wait a while (an hour or more after an “unusual traffic” check) before you press Go on.' : '') : null,
+      h('h2', { role: 'status' }, `${HEADINGS[run.state]}${run.state === 'waiting' && !byGemini ? ' for Chrome' : later ? ' for Google' : ''}`),
+      run.reason ? h('p', { class: 'notice warn' }, run.reason, later ? ` It goes on by itself ${when(run.waitUntil)}.` : '', run.state === 'blocked' && !byGemini ? ' Owntube does not answer such a page for you. Open Google in Chrome, deal with it there, and wait a while (an hour or more after an “unusual traffic” check) before you press Go on.' : '') : null,
       offline ? h('p', { class: 'notice warn' }, extension.linked ? (extension.allowed ? 'The Chrome extension is not answering. Open Chrome on your computer and leave it open.' : 'The extension may not use google.com yet. Open its settings and press “Allow Google and connect”.') : 'No Chrome extension is connected yet: see below.') : null,
       h('progress', { max: run.total, value: run.done + run.failed, 'aria-label': 'Lines asked' }),
       h('p', {}, h('b', {}, `${run.done} of ${lines(run.total)} saved`), run.failed ? ` · ${run.failed} failed` : '', run.left ? ` · ${run.left} to go` : ''),
-      h('p', { class: 'muted small' }, run.startedAt ? `Started ${when(run.startedAt)}` : `Added ${when(run.createdAt)}`, run.endedAt ? ` · ended ${when(run.endedAt)}` : ''),
+      h('p', { class: 'muted small' }, byGemini ? 'With the Gemini API. ' : 'With the Chrome extension. ', run.startedAt ? `Started ${when(run.startedAt)}` : `Added ${when(run.createdAt)}`, run.endedAt ? ` · ended ${when(run.endedAt)}` : ''),
       run.now && run.active ? h('p', { class: 'muted small' }, 'Now: ', h('span', { lang: 'fr' }, run.now.fr)) : null,
       h('ul', { class: 'explain-videos' }, run.videos.map((v) => h('li', {}, h('a', { href: `#/watch/${v.id}` }, v.title), h('span', { class: 'muted small' }, ` ${v.done} of ${v.total}${v.failed ? `, ${v.failed} failed` : ''}`)))),
       run.failures.length ? h('details', { open: !run.active }, h('summary', {}, `${lines(run.failures.length)} failed`), h('ul', { class: 'explain-failures' }, run.failures.map((f) => h('li', {}, h('span', { lang: 'fr' }, f.fr), h('span', { class: 'muted small' }, ` ${f.title}, ${formatTime(f.a)}: ${f.error}`))))) : null,
       h('div', { class: 'controls' },
         run.active ? btn('Stop', () => api.explainStop()) : null,
+        later ? btn('Try now', () => api.explainResume(false)) : null,
         !run.active && run.left ? btn(`Go on (${run.left} left)`, () => api.explainResume(false), 'btn small primary') : null,
+        run.left && other && (!run.active || later || offline) ? btn(other === 'gemini' ? 'Go on with Gemini' : 'Go on with Chrome', () => api.explainResume(false, other)) : null,
         run.failed ? btn(`Try the ${run.failed} failed again`, () => api.explainResume(true)) : null));
+  }
+
+  function drawKey() {
+    const { gemini } = data;
+    if (!changed('key', gemini)) return;
+    const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+    const steps = h('ol', { class: 'steps' },
+      h('li', {}, 'Open ', out('https://aistudio.google.com/apikey', 'Google AI Studio › API keys'), ' and sign in with your own Google account. Press Create API key and copy it. A card is not needed for the free use.'),
+      h('li', {}, 'On the computer or server that runs Owntube, open the file ', h('code', {}, '.env'), ' and add the line ', h('code', {}, 'GEMINI_API_KEY=your-key'), '.'),
+      h('li', {}, 'In that folder run ', h('code', {}, 'docker compose up -d'), ', then open this page again.'));
+    const check = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+      check.disabled = true;
+      try {
+        await api.explainCheck();
+        toast('The key works, and Google knows the model.');
+      } catch (err) {
+        toast(err.message, 'error', 9000);
+      }
+      check.disabled = false;
+    } }, 'Check the key');
+    put(keyBox,
+      h('h2', {}, 'Gemini API'),
+      gemini.problem ? h('p', { class: 'notice warn' }, gemini.problem) : null,
+      gemini.on
+        ? h('p', {}, '✓ A key is set (model ', h('code', {}, gemini.model), '). 💡 Explain asks Google directly: no window, no extension, and your computer can be off.')
+        : h('p', {}, 'No key is set. With a free key, 💡 Explain asks Google directly: no window, no extension, and your computer can be off.'),
+      gemini.on ? null : steps,
+      h('p', { class: 'muted small' }, 'The free use has a limit per minute and per day; ', out('https://aistudio.google.com/rate-limit', 'AI Studio shows yours'), '. Google may use what is sent for free to improve its products, and people may read it. Owntube sends only the French and English line and the tutor prompt: no names, titles or anything about the children. The key is for you: Google does not allow anyone under 18 to use it.'),
+      gemini.on ? h('div', { class: 'controls' }, check) : null);
   }
 
   function drawLink() {
     const { extension: x } = data;
-    if (!changed('link', [x.linked, x.online, x.allowed, x.version])) return;
+    if (!changed('link', [data.gemini.on, x.linked, x.online, x.allowed, x.version])) return;
     const make = h('button', { class: `btn small${x.linked ? '' : ' primary'}`, type: 'button', onclick: async () => {
       if (x.linked && !(await confirmDialog({ title: 'Make a new token?', message: 'The extension stops saving until you paste the new token into it.', confirm: 'Make new' }))) return;
       act(async () => {
@@ -103,9 +142,9 @@ export function renderExplanations(host, picked) {
       h('li', {}, 'In Chrome click the extension’s icon › Settings. Under “Save Google’s explanations” paste the address and the token, press Allow Google and connect, and allow google.com.'),
       h('li', {}, 'For a night run: leave Chrome open and the laptop lid open, on the charger. The screen may go dark; the extension keeps the computer awake.'));
     put(linkBox,
-      h('h2', {}, 'Your Chrome'),
-      h('p', {}, x.online ? `✓ Connected (extension ${x.version}).` : !x.linked ? 'Not connected. Until then 💡 Explain opens Google and you paste the answer yourself.' : x.lastSeenAt ? `Not answering right now. Last seen ${when(x.lastSeenAt)}.` : 'Waiting for the extension to connect.'),
-      x.online ? h('details', {}, h('summary', {}, 'How to set it up'), steps) : steps,
+      h('h2', {}, data.gemini.on ? 'The other way: your Chrome' : 'Without a key: your Chrome'),
+      h('p', {}, x.online ? `✓ Connected (extension ${x.version}).` : !x.linked ? (data.gemini.on ? 'Not connected, and not needed while the Gemini key works.' : 'Not connected. Until then 💡 Explain opens Google and you paste the answer yourself.') : x.lastSeenAt ? `Not answering right now. Last seen ${when(x.lastSeenAt)}.` : 'Waiting for the extension to connect.'),
+      x.online || data.gemini.on ? h('details', {}, h('summary', {}, 'How to set it up'), steps) : steps,
       h('p', { class: 'muted small' }, 'Google does not allow automated use of its search pages. Lines are asked one at a time with a random pause of 1 to 10 seconds, but Google can still notice and may show a check or pause AI Mode for you for a while. If it does, the run stops and tells you here.'),
       h('div', { class: 'controls' }, make, x.linked ? h('button', { class: 'btn small', type: 'button', onclick: () => act(() => api.explainUnlink(), 'Disconnected.') }, 'Disconnect') : null));
   }
@@ -142,8 +181,23 @@ export function renderExplanations(host, picked) {
     }) : h('li', { class: 'muted' }, 'No loops with French text yet. Read or type them under 💬 Subtitles.'));
   }
 
+  function drawVia() {
+    const { gemini, extension } = data;
+    if (!gemini.on) via = 'chrome';
+    else via ||= 'gemini';
+    if (!changed('via', [gemini.on, extension.linked, via])) return;
+    const about = { gemini: 'About ten seconds per line, until the free limit of the day; then it goes on the next day by itself.', chrome: 'About half a minute per line, so 100 lines take roughly an hour.' };
+    put(viaBox,
+      gemini.on && extension.linked ? h('label', {}, 'Ask with ', h('select', { onchange: (e) => { via = e.target.value; drawVia(); } },
+        h('option', { value: 'gemini', selected: via === 'gemini' }, 'the Gemini API'),
+        h('option', { value: 'chrome', selected: via === 'chrome' }, 'the Chrome extension'))) : null,
+      h('p', { class: 'muted small' }, about[via]));
+  }
+
   function draw() {
     drawRun();
+    drawKey();
+    drawVia();
     drawLink();
     drawList();
   }
