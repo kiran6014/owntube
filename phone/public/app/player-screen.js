@@ -116,6 +116,9 @@ export function renderPlayer(view, id, listId) {
     const { sure, ...text } = textOf ? captionOf(textOf) : { fr: '', en: '' };
     const guess = textOf && guessing();
     const hide = Boolean(guess) && !revealed;
+    // Explain stays while you guess: whether you look at the answer is up to you.
+    explain.hidden = !isAdmin() || !text.fr;
+    if (!explain.hidden) explain.href = explainUrl(text);
     if (hide) text[guess.hidden] = '';
     const { fr, en } = text;
     const show = Boolean(guess) || prefs.get('phoneEnglish', true);
@@ -133,8 +136,6 @@ export function renderPlayer(view, id, listId) {
     enLine.textContent = show ? en : 'Show English';
     enLine.hidden = !en;
     noEnglish.hidden = !fr || !sure || Boolean(en) || hide || !show;
-    explain.hidden = !isAdmin() || !fr || hide; // the explanation gives the answer away
-    if (!explain.hidden) explain.href = explainUrl({ fr, en });
     enLine.classList.toggle('off', !show);
     enLine.setAttribute('aria-label', guess ? en : show ? `${en} (tap to hide the English)` : 'Show English');
     darkEn.textContent = show ? en : '';
