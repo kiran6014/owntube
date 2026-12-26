@@ -2,7 +2,7 @@
 // English in big letters under it, and the list of loops. A video without loops
 // fills the screen. The controls sit at the bottom, in reach of one thumb.
 import { videoById, playlistById, isAdmin } from '/js/state.js';
-import { h, toast, prefs, formatTime, openModal } from '/js/ui.js';
+import { h, toast, prefs, formatTime, openModal, isPage } from '/js/ui.js';
 import { api } from '/js/api.js';
 import { createPlayer } from '/js/player.js';
 import { trackWatching } from '/js/tracking.js';
@@ -49,6 +49,7 @@ export function renderPlayer(view, id, listId) {
   const hasText = loops.some((l) => captionOf(l).fr || captionOf(l).en);
   // Facebook's player needs your taps itself (see steady.js): nothing lies over it.
   const facebook = video.source === 'facebook';
+  const audio = video.kind === 'audio' && canControl; // no picture: its name instead
   let mode = !full ? prefs.get(`phoneMode:${id}`, 'loops') : 'whole';
   let rounds = 0; // whole video: times it was played to the end
   let player = null;
@@ -63,9 +64,9 @@ export function renderPlayer(view, id, listId) {
   // ---------- parts of the screen ----------
   const stage = h('div', { class: 'stage' });
   const shield = h('button', { class: 'shield', type: 'button', 'aria-label': full ? 'Show or hide the controls' : 'Play or pause', onclick: () => (full ? showChrome(screen.classList.contains('idle')) : toggle()) });
-  const hint = h('p', { class: 'start-hint', hidden: true }, 'Tap the video once to start');
+  const hint = h('p', { class: 'start-hint', hidden: true }, audio ? 'Press play to start' : 'Tap the video once to start');
   const cover = h('div', { class: 'cover', hidden: true }, 'Picture hidden while you guess');
-  const frame = h('div', { class: 'frame' }, stage, cover, canControl && !facebook ? shield : null);
+  const frame = h('div', { class: 'frame' }, audio ? h('p', { class: 'audio-face' }, h('span', { 'aria-hidden': 'true' }, '🎵'), video.title, video.about ? h('small', {}, video.about) : null) : null, stage, cover, canControl && !facebook ? shield : null);
   const peek = full && facebook ? h('button', { class: 'round peek', type: 'button', 'aria-label': 'Show the controls', onclick: () => showChrome(true) }, icon('sliders', 22)) : null;
   const settings = h('div', { class: 'picks' });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'What to play' });
@@ -149,7 +150,7 @@ export function renderPlayer(view, id, listId) {
     frLine.textContent = darkFr.textContent = fr;
     frLine.lang = sure ? 'fr' : '';
     frLine.hidden = !fr;
-    noText.hidden = Boolean(fr || en) || (hasText && !textOf);
+    noText.hidden = Boolean(fr || en) || (hasText && !textOf) || (audio && !hasText);
     noText.textContent = hide && hasText ? 'Listen, then guess.' : hasText ? 'No text is saved for this loop.' : 'The loops of this video have no subtitle text yet. Read or type it on the Owntube website under 💬 Subtitles, and it shows here.';
     enLine.textContent = show ? en : 'Show English';
     enLine.hidden = !en;
@@ -228,7 +229,7 @@ export function renderPlayer(view, id, listId) {
 
   function draw() {
     seg.hidden = full;
-    seg.replaceChildren(...[['loops', `Loops (${loops.length})`, `Loops (${loops.length})`], ['whole', 'Video', 'Whole video']].map(([m, t, name]) => h('button', { type: 'button', 'aria-label': name, 'aria-pressed': String(m === mode), onclick: () => setMode(m) }, t)));
+    seg.replaceChildren(...[['loops', `Loops (${loops.length})`, `Loops (${loops.length})`], audio ? ['whole', 'All', 'Whole audio'] : ['whole', 'Video', 'Whole video']].map(([m, t, name]) => h('button', { type: 'button', 'aria-label': name, 'aria-pressed': String(m === mode), onclick: () => setMode(m) }, t)));
     loopList.hidden = mode !== 'loops';
     drawHalves();
     drawSettings();
@@ -260,7 +261,7 @@ export function renderPlayer(view, id, listId) {
     const v = queue.length ? neighbour(dir) : null;
     if (v) openVideo(v);
     else if (dir < 0) player?.seek(0);
-    else toast(list ? 'That was the last video.' : 'Open a playlist to go from video to video.', 'info', 2000);
+    else toast(list ? 'That was the last one.' : 'Open a playlist to go from video to video.', 'info', 2000);
   }
   bar.addEventListener('input', () => {
     scrubbing = true;
@@ -384,7 +385,11 @@ export function renderPlayer(view, id, listId) {
         if (rounds < times(prefs.get('phoneRepeatWhole', 1))) {
           player.seek(0);
           player.play();
-        } else if (list && neighbour(1)) openVideo(neighbour(1));
+        } else {
+          // Goes on by itself to what can play; pictures and PDFs wait for you.
+          const after = queue.slice(queue.findIndex((v) => v.id === id) + 1).find((v) => !isPage(v));
+          if (after) openVideo(after);
+        }
       },
       onError: (message) => {
         hint.hidden = true;

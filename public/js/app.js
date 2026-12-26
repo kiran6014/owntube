@@ -5,9 +5,11 @@ import { renderSubtitles } from './subtitles.js';
 import { renderExplanations } from './explanations.js';
 import { api, setViewingAs } from './api.js';
 import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, isAdmin, isChild, viewingChild, canSee } from './state.js';
-import { h, toast, thumbnail, sourceBadge, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, prefs } from './ui.js';
+import { h, toast, thumbnail, typeBadges, isPage, countItems, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, KIND_LABEL, prefs } from './ui.js';
 import { initAddDialog, openAddDialog, importPlaylistDialog, renameVideoDialog } from './add.js';
 import { renderWatch } from './watch.js';
+import { renderFilePage } from './file-page.js';
+import { addFilesDialog, editFileDialog } from './files.js';
 import { renderReading, leaveReading, readingRouteOf } from './reading.js';
 import { renderFamily } from './family.js';
 import { renderHome } from './home.js';
@@ -89,6 +91,7 @@ function openWatch(videoId, listId, { background = false } = {}) {
 
 let readingShown = null; // the reading page on screen, so a library refresh doesn't wipe what you typed
 let testShown = null;
+let fileShown = null; // the picture or PDF on screen: { key, close }
 function render({ keepScroll = false } = {}) {
   const route = parseRoute();
   if (route.name === 'reading' && keepScroll && readingShown === location.hash) {
@@ -108,6 +111,15 @@ function render({ keepScroll = false } = {}) {
     leaveTest();
     testShown = null;
   }
+  const file = route.name === 'watch' && isPage(videoById(route.id)) ? videoById(route.id) : null;
+  // A library refresh keeps the page of a PDF you are reading, unless the file, its note or its playlist changed.
+  const fileKey = file && JSON.stringify([route, file, playlistById(route.list)?.videoIds]);
+  if (fileShown && fileShown.key === fileKey && keepScroll && !state.forceRender) {
+    renderSidebar(route);
+    return;
+  }
+  fileShown?.close();
+  fileShown = null;
   const scroll = window.scrollY;
   // The side panes hide only on the Watch page (style.css: html[data-route]).
   if (document.documentElement.dataset.route !== route.name) {
@@ -120,7 +132,7 @@ function render({ keepScroll = false } = {}) {
   // A video playing in the mini player was deleted: stop it.
   if (watching && !videoById(watching.videoId)) closeWatch();
 
-  if (route.name === 'watch') {
+  if (route.name === 'watch' && !file) {
     view.replaceChildren();
     const key = `${route.id}|${route.list}`;
     if (watching?.key === key && !state.forceRender) {
@@ -141,6 +153,12 @@ function render({ keepScroll = false } = {}) {
   if (watching && (ownPlayer || !watching.isBackground())) {
     if (watching.keepsPlaying() && !ownPlayer) watching.background();
     else closeWatch();
+  }
+  if (file) {
+    state.forceRender = false;
+    fileShown = { key: fileKey, close: renderFilePage(view, route.id, route.list) };
+    if (keepScroll) window.scrollTo(0, scroll);
+    return;
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
   if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
@@ -503,6 +521,7 @@ async function toggleEligible(v) {
 }
 
 function editVideo(v) {
+  if (v.kind) return editFileDialog(v);
   return renameVideoDialog(v);
 }
 
@@ -537,7 +556,7 @@ async function addToPlaylistDialog(videoIds) {
             { class: 'rows' },
             state.playlists.map((p) => {
               const already = videoIds.every((id) => p.videoIds.includes(id));
-              return h('button', { class: 'btn', type: 'button', style: 'justify-content:space-between', disabled: already, onclick: () => close(p.id) }, p.name, h('span', { class: 'muted' }, already ? 'already added' : `${p.videoIds.length} videos`));
+              return h('button', { class: 'btn', type: 'button', style: 'justify-content:space-between', disabled: already, onclick: () => close(p.id) }, p.name, h('span', { class: 'muted' }, already ? 'already added' : countItems(p.videoIds.map(videoById).filter(Boolean))));
             }),
           )
         : h('p', { class: 'muted' }, 'You have no playlists yet.'),
@@ -594,10 +613,11 @@ function renderPlaylist(id) {
     h('a', { class: `btn primary${videos.length ? '' : ' disabled'}`, href: videos.length ? `#/watch/${videos[0].id}?list=${p.id}` : null, 'aria-disabled': videos.length ? null : 'true' }, '▶ Play all'),
     h('button', { class: 'btn', type: 'button', onclick: () => pickVideosDialog(p) }, '＋ Add from library'),
     h('button', { class: 'btn', type: 'button', onclick: () => openAddDialog({ playlistId: p.id }) }, '＋ New video'),
+    h('button', { class: 'btn', type: 'button', title: isChild() ? 'Add a picture, PDF or audio file from Google Drive' : 'Add pictures, PDFs or audio files. You can also drop them on this page.', onclick: () => addFilesDialog(p.id) }, '＋ Picture, PDF or audio'),
     h('button', { class: 'btn danger', type: 'button', onclick: () => deletePlaylist(p) }, 'Delete playlist'),
     isAdmin() ? shareSwitch(p) : null,
     videos.length ? playlistFilter(() => renderPlaylist(id)) : null,
-    h('p', { class: 'sub' }, `${rows.length < videos.length ? `${rows.length} of ` : ''}${videos.length} video${videos.length === 1 ? '' : 's'} · drag ⠿ to reorder`),
+    h('p', { class: 'sub' }, `${rows.length < videos.length ? `${rows.length} of ` : ''}${countItems(videos)} · drag ⠿ to reorder`),
   );
 
   const sync = p.youtubeListId
@@ -612,7 +632,7 @@ function renderPlaylist(id) {
     : null;
 
   if (!videos.length) {
-    view.replaceChildren(...[header, sync].filter(Boolean), h('div', { class: 'empty' }, h('h2', {}, 'This playlist is empty'), h('p', {}, 'Add videos from your library, or add a new one.')));
+    view.replaceChildren(...[header, sync].filter(Boolean), h('div', { class: 'empty' }, h('h2', {}, 'This playlist is empty'), h('p', {}, `Add videos from your library, add a new one, or add pictures, PDFs and audio files${isChild() ? ' from Google Drive' : ''}.`)));
     return;
   }
 
@@ -626,13 +646,13 @@ function renderPlaylist(id) {
         h('span', { class: 'handle', title: 'Drag to reorder', 'aria-hidden': 'true' }, '⠿'),
         h('span', { class: 'index' }, String(place + 1)),
         thumbnail(v, { badge: false, tag: 'a', href: `#/watch/${v.id}?list=${p.id}`, 'aria-label': `Play ${v.title}` }),
-        h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, v.title), h('div', { class: 'card-meta' }, sourceBadge(v.source), v.language ? h('span', { class: 'lang' }, v.language) : null)),
+        h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, v.title), h('div', { class: 'card-meta' }, typeBadges(v), v.language ? h('span', { class: 'lang' }, v.language) : null, v.about ? h('span', { class: 'row-about', title: v.about }, v.about) : null)),
         h(
           'div',
           { class: 'row-actions' },
           h('button', { class: 'icon-btn', type: 'button', title: 'Move up', 'aria-label': `Move ${v.title} up`, disabled: i === 0, onclick: () => move(i, i - 1) }, '↑'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Move down', 'aria-label': `Move ${v.title} down`, disabled: i === rows.length - 1, onclick: () => move(i, i + 1) }, '↓'),
-          h('button', { class: 'icon-btn', type: 'button', title: 'Rename', 'aria-label': `Rename ${v.title}`, onclick: () => editVideo(v) }, '✎'),
+          h('button', { class: 'icon-btn', type: 'button', title: v.kind ? 'Edit the title and note' : 'Rename', 'aria-label': `${v.kind ? 'Edit' : 'Rename'} ${v.title}`, onclick: () => editVideo(v) }, '✎'),
           h('button', { class: 'icon-btn', type: 'button', title: 'Remove from playlist', 'aria-label': `Remove ${v.title} from playlist`, onclick: () => removeFromPlaylist(p, v) }, '✕'),
         ),
       ),
@@ -704,7 +724,7 @@ function renderSharedPlaylist(p, videos) {
       h('h1', {}, p.name),
       h('a', { class: `btn primary${videos.length ? '' : ' disabled'}`, href: videos.length ? `#/watch/${videos[0].id}?list=${p.id}` : null, 'aria-disabled': videos.length ? null : 'true' }, '▶ Play all'),
       videos.length ? playlistFilter(() => renderSharedPlaylist(p, videos)) : null,
-      h('p', { class: 'sub' }, `Shared by ${p.owner.name} · ${rows.length < videos.length ? `${rows.length} of ` : ''}${videos.length} video${videos.length === 1 ? '' : 's'} · notes and loops you add are saved in your own library`),
+      h('p', { class: 'sub' }, `Shared by ${p.owner.name} · ${rows.length < videos.length ? `${rows.length} of ` : ''}${countItems(videos)} · notes and loops you add are saved in your own library`),
       p.earned ? h('p', { class: 'sub' }, '🎮 Fun-time playlist: it opens when today’s tasks are done, and uses your fun-time minutes while a video plays.') : null,
     ),
     videos.length && !rows.length ? nothingLeft() : videos.length
@@ -717,7 +737,7 @@ function renderSharedPlaylist(p, videos) {
               { class: 'row' },
               h('span', { class: 'index' }, String(place + 1)),
               thumbnail(v, { badge: false, tag: 'a', href: `#/watch/${v.id}?list=${p.id}`, 'aria-label': `Play ${v.title}` }),
-              h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, v.title), h('div', { class: 'card-meta' }, sourceBadge(v.source), v.language ? h('span', { class: 'lang' }, v.language) : null)),
+              h('div', { style: 'min-width:0' }, h('div', { class: 'row-title' }, v.title), h('div', { class: 'card-meta' }, typeBadges(v), v.language ? h('span', { class: 'lang' }, v.language) : null, v.about ? h('span', { class: 'row-about', title: v.about }, v.about) : null)),
             ),
           ),
         )
@@ -725,18 +745,25 @@ function renderSharedPlaylist(p, videos) {
   );
 }
 
+/** Pictures, PDFs and audio that are in this playlist and in no other: removing them deletes them. */
+const onlyHere = (p, videos) => videos.filter((v) => v?.kind && !state.playlists.some((x) => x.id !== p.id && x.videoIds.includes(v.id)));
+const fateOf = (v) => (v.source === 'upload' ? 'The uploaded file will be deleted.' : 'The file itself stays in Google Drive.');
+
 async function removeFromPlaylist(p, v) {
+  const last = onlyHere(p, [v]).length > 0;
+  if (last && !(await confirmDialog({ title: 'Remove this file?', message: `“${v.title}” is in no other playlist, so it will be deleted from Owntube with its note${v.kind === 'audio' ? 's and loops' : ''}. ${fateOf(v)}`, confirm: 'Remove' }))) return;
   try {
     await api.removeFromPlaylist(p.id, v.id);
     await refresh();
-    toast(p.youtubeListId ? `Removed and skipped “${v.title}”. It stays in your library.` : `Removed “${v.title}” from the playlist. It stays in your library.`);
+    toast(v.kind ? `Removed “${v.title}”.` : p.youtubeListId ? `Removed and skipped “${v.title}”. It stays in your library.` : `Removed “${v.title}” from the playlist. It stays in your library.`);
   } catch (err) {
     toast(err.message, 'error');
   }
 }
 
 async function deletePlaylist(p) {
-  const ok = await confirmDialog({ title: 'Delete playlist?', message: `“${p.name}” will be deleted. The videos stay in your library.` });
+  const lost = onlyHere(p, p.videoIds.map(videoById)).length;
+  const ok = await confirmDialog({ title: 'Delete playlist?', message: `“${p.name}” will be deleted. The videos stay in your library.${lost ? ` ${lost} picture(s), PDF(s) or audio file(s) that are only in this playlist will be deleted with it.` : ''}` });
   if (!ok) return;
   try {
     await api.deletePlaylist(p.id);
@@ -748,7 +775,8 @@ async function deletePlaylist(p) {
 }
 
 async function pickVideosDialog(p) {
-  const candidates = state.videos.filter((v) => !p.videoIds.includes(v.id));
+  // Also the pictures, PDFs and audio of your other playlists.
+  const candidates = [...state.videos, ...state.files].filter((v) => !p.videoIds.includes(v.id));
   if (!candidates.length) {
     toast('Every video in your library is already in this playlist.');
     return;
@@ -761,7 +789,7 @@ async function pickVideosDialog(p) {
     candidates.map((v) => {
       const box = h('input', { type: 'checkbox', value: v.id });
       boxes.push(box);
-      return h('li', { dataset: { text: `${v.title} ${v.language}`.toLowerCase() } }, h('label', {}, box, thumbnail(v, { badge: false }), h('span', { class: 'pick-title' }, v.title, h('small', {}, [SOURCE_LABEL[v.source], v.language].filter(Boolean).join(' · ')))));
+      return h('li', { dataset: { text: `${v.title} ${v.language}`.toLowerCase() } }, h('label', {}, box, thumbnail(v, { badge: false }), h('span', { class: 'pick-title' }, v.title, h('small', {}, [v.kind && KIND_LABEL[v.kind], SOURCE_LABEL[v.source], v.language].filter(Boolean).join(' · ')))));
     }),
   );
   filter.addEventListener('input', () => {
@@ -832,7 +860,7 @@ function renderSettings() {
           : [`Added ${r.videosAdded} videos, ${r.playlistsAdded} playlists, ${r.notesAdded} notes, ${r.loopsAdded} saved loops, ${r.textsAdded || 0} reading texts and ${r.resultsAdded || 0} scores. Nothing was deleted.`];
       if (r.children?.created) parts.push(`${r.children.created} child account(s) were created, turned off: set a password for each on the Family page and turn them on.`);
       if (r.skipped) parts.push(`${r.skipped} entries in the file were not valid and were skipped.`);
-      if (r.missingFiles) parts.push(`${r.missingFiles} uploaded video(s) have no file in data/uploads yet: copy the uploads folder from the old computer to play them.`);
+      if (r.missingFiles) parts.push(`${r.missingFiles} uploaded file(s) are not on this computer yet: copy the folders data/uploads (videos) and data/files (pictures, PDFs, audio) from the old one, or add a picture, PDF or audio file again with ✎ › Replace the file.`);
       lastImport = parts.join(' ');
       toast(mode === 'replace' ? 'Library replaced.' : 'Import finished.');
       await refresh(); // re-renders this page with the result
@@ -844,7 +872,7 @@ function renderSettings() {
     }
   }
 
-  const uploads = state.videos.filter((v) => v.source === 'upload');
+  const uploads = [...state.videos, ...state.files].filter((v) => v.source === 'upload');
   const lan = state.lanUrls || [];
   const layoutPanel = h('section', { class: 'panel' }, h('h3', {}, 'Page layout'), h('p', { class: 'muted' }, 'Auto chooses from your screen size. Pick Desktop, iPad or Mobile to force that layout in this browser.'), layoutSwitch());
   const screenGroup = settingsGroup('Screen', layoutPanel, focusPanel());
@@ -872,7 +900,7 @@ function renderSettings() {
         { class: 'panel' },
         h('h3', {}, 'Export'),
         h('p', {}, `Download one file with your ${state.videos.length} videos, ${state.playlists.length} playlists, notes, saved loops, reading texts and scores, and the same for each child’s account (${state.children?.length || 0}). Passwords are not included.`),
-        h('p', { class: 'muted' }, uploads.length ? `Your ${uploads.length} uploaded video file(s) are not inside this file. To move them too, copy the folder data/uploads (and data/thumbnails, data/subtitles).` : 'Uploaded video files are not inside this file; copy data/uploads for those.'),
+        h('p', { class: 'muted' }, uploads.length ? `Your ${uploads.length} uploaded file(s) are not inside this file, only their names and paths. To move them too, copy the folders data/uploads (videos) and data/files (pictures, PDFs, audio), with data/thumbnails and data/subtitles.` : 'Uploaded files are not inside this file, only their names and paths.'),
         h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/export', download: '' }, '⬇ Export data')),
       ),
       h(
@@ -991,6 +1019,26 @@ function passwordPanel() {
     ),
   );
 }
+
+// ---------- drop files on a playlist page ----------
+const dropList = (e) => {
+  if (isChild() || !e.dataTransfer?.types.includes('Files') || document.querySelector('dialog[open]')) return null;
+  const route = parseRoute();
+  return state.playlists.find((p) => route.name === 'playlist' && p.id === route.id) || null;
+};
+window.addEventListener('dragover', (e) => {
+  const list = dropList(e);
+  view.classList.toggle('drop-here', Boolean(list));
+  if (list) e.preventDefault();
+});
+window.addEventListener('dragleave', (e) => e.relatedTarget || view.classList.remove('drop-here'));
+window.addEventListener('drop', (e) => {
+  const list = dropList(e);
+  view.classList.remove('drop-here');
+  if (!list) return;
+  e.preventDefault();
+  addFilesDialog(list.id, [...e.dataTransfer.files]);
+});
 
 // ---------- start ----------
 document.getElementById('add-video-btn').addEventListener('click', () => {

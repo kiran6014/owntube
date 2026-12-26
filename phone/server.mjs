@@ -18,7 +18,7 @@ const SHARED = path.join(HERE, '..', 'public', 'js');
 
 // Modules of the web app that the phone app reads as they are, so the players
 // and the loop tests behave the same in both and are fixed in one place.
-const SHARED_FILES = new Set(['api.js', 'state.js', 'ui.js', 'player.js', 'tracking.js', 'segments.js', 'grade.js', 'test-core.js', 'loop-half.js', 'explain.js', 'explain-prompt.js', 'test.js', 'reading.js', 'speech.js']);
+const SHARED_FILES = new Set(['api.js', 'state.js', 'ui.js', 'player.js', 'tracking.js', 'segments.js', 'grade.js', 'test-core.js', 'loop-half.js', 'explain.js', 'explain-prompt.js', 'test.js', 'reading.js', 'speech.js', 'file-view.js']);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -32,6 +32,7 @@ const TYPES = {
 /** What is passed on to Owntube. Its own pages (/, /login, /setup) are not. */
 function isForOwntube(method, pathname) {
   if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) return true;
+  if (pathname.startsWith('/vendor/pdf/')) return ['GET', 'HEAD'].includes(method); // the PDF viewer's parts
   return method === 'POST' && ['/login', '/logout', '/pin'].includes(pathname);
 }
 

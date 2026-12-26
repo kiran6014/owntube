@@ -327,6 +327,22 @@ If asked for an editor, type `1` (nano). Go to the very end of the file and add 
 
 Save and close. See how the nightly runs went with `tail /srv/backups/backup.log`.
 
+**Pictures, PDFs and audio are not in this backup**, to save space. It has their names and paths (in `library.json`); the files are in the Docker volume `owntube-files`. To copy them too, now and then:
+
+```bash
+cd /srv/apps/owntube
+docker compose cp owntube:/files ~/owntube-files
+```
+
+To put them back after moving to a new server, copy that folder there and run this while Owntube runs:
+
+```bash
+docker compose cp ~/owntube-files/. owntube:/files
+docker compose exec -u root owntube chmod -R a+rwX /files
+```
+
+Never run `docker compose down -v`: the `-v` deletes that volume.
+
 **Keep a copy off the server too**, because these backups live on the same disk. Now and then, 💻 **Laptop (PowerShell)**:
 
 ```powershell

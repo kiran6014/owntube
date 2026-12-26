@@ -55,6 +55,7 @@ export const api = {
   libraryRev: () => request('GET', '/api/library/rev'),
   addYouTube: (body) => request('POST', '/api/videos/youtube', body),
   addDrive: (body) => request('POST', '/api/videos/drive', body),
+  addDriveFile: (body) => request('POST', '/api/files/drive', body),
   addFacebook: (body) => request('POST', '/api/videos/facebook', body),
   addLoop: (id, body) => request('POST', `/api/videos/${id}/loops`, body),
   updateLoop: (id, loopId, body) => request('PATCH', `/api/videos/${id}/loops/${loopId}`, body),

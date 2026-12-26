@@ -339,7 +339,7 @@ async function assignDialog(u, rerender) {
     return toast(err.message, 'error');
   }
   // Fun-time (earned) lists and videos are rewards, not tasks.
-  lib = { videos: lib.videos.filter((v) => !v.earned), playlists: lib.playlists.filter((p) => !p.earned) };
+  lib = { videos: lib.videos.filter((v) => !v.earned && !v.kind), playlists: lib.playlists.filter((p) => !p.earned) };
   if (!lib.videos.length) return toast(`${u.name}’s library is empty. Add videos to it first (View as ${u.name}).`, 'warn');
   const what = h(
     'select',

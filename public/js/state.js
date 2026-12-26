@@ -5,6 +5,7 @@ const listeners = new Set();
 
 export const state = {
   videos: [],
+  files: [], // pictures, PDFs and audio (`kind`): in playlists only, never in the Library
   playlists: [],
   // Playlists other family members shared with you (read-only), and their videos.
   sharedPlaylists: [],
@@ -16,7 +17,8 @@ export const state = {
 };
 
 export function videoById(id) {
-  return state.videos.find((v) => v.id === id) || state.sharedVideos.find((v) => v.id === id);
+  const mine = (v) => v.id === id;
+  return state.videos.find(mine) || state.files.find(mine) || state.sharedVideos.find((v) => v.id === id);
 }
 export function playlistById(id) {
   return state.playlists.find((p) => p.id === id) || state.sharedPlaylists.find((p) => p.id === id);
@@ -41,7 +43,8 @@ export async function refresh() {
     setViewingAs('');
     data = await api.library();
   }
-  state.videos = data.videos;
+  state.videos = data.videos.filter((v) => !v.kind);
+  state.files = data.videos.filter((v) => v.kind);
   state.playlists = data.playlists;
   state.me = data.me;
   state.actor = data.actor;
@@ -50,7 +53,7 @@ export async function refresh() {
   state.pageNames = data.pageNames || {};
   const shared = data.shared || [];
   state.sharedPlaylists = shared.map((s) => ({ ...s.playlist, readonly: true, owner: s.owner }));
-  const seen = new Set(state.videos.map((v) => v.id));
+  const seen = new Set(data.videos.map((v) => v.id));
   state.sharedVideos = [];
   for (const s of shared) {
     for (const v of s.videos) {
@@ -60,6 +63,7 @@ export async function refresh() {
     }
   }
   state.maxUploadMb = data.maxUploadMb;
+  state.maxFileMb = data.maxFileMb || 50;
   state.lanUrls = data.lanUrls || [];
   state.pinRequired = Boolean(data.pinRequired);
   state.telegram = data.telegram || { enabled: false };

@@ -52,13 +52,28 @@ export const SOURCE_LABEL = { youtube: 'YouTube', drive: 'Google Drive', upload:
 const SOURCE_ICON = { youtube: '▶', drive: '△', upload: '⬆', facebook: 'f' };
 export const OPEN_LABEL = { youtube: 'Open on YouTube', drive: 'Open in Drive', facebook: 'Open on Facebook' };
 
+// Pictures, PDFs and audio in playlists (`kind`; videos have none).
+export const KIND_LABEL = { image: 'Picture', pdf: 'PDF', audio: 'Audio' };
+export const KIND_ICON = { image: '🖼', pdf: '📄', audio: '🎵' };
+/** Opens as a page to look at, not in the player. */
+export const isPage = (v) => (v?.kind === 'image' || v?.kind === 'pdf') && !v.locked;
+/** Where an uploaded file is served. */
+export const fileUrl = (v) => `/media/${v.kind ? 'files' : 'uploads'}/${encodeURIComponent(v.file.storedName)}`;
+/** "3 videos", or "5 items" when a playlist also has pictures, PDFs or audio. */
+export const countItems = (list) => `${list.length} ${list.some((v) => v.kind) ? 'item' : 'video'}${list.length === 1 ? '' : 's'}`;
+
+/** What it is, and where it comes from. */
+export function typeBadges(v) {
+  return v.kind ? [h('span', { class: `badge kind ${v.kind}` }, `${KIND_ICON[v.kind]} ${KIND_LABEL[v.kind]}`), v.source === 'drive' ? sourceBadge('drive') : null] : [sourceBadge(v.source)];
+}
+
 export function sourceBadge(source) {
   return h('span', { class: `badge ${source}` }, SOURCE_ICON[source] || '', ' ', SOURCE_LABEL[source] || source);
 }
 
 /** A 16:9 thumbnail that falls back to an icon when the image can't load. */
 export function thumbnail(video, { badge = true, tag = 'div', ...props } = {}) {
-  const fallback = h('span', { class: 'placeholder', 'aria-hidden': 'true' }, SOURCE_ICON[video.source] || '▶');
+  const fallback = h('span', { class: 'placeholder', 'aria-hidden': 'true' }, KIND_ICON[video.kind] || SOURCE_ICON[video.source] || '▶');
   const wrap = h(tag, { class: 'thumb', ...props });
   if (video.thumbnail) {
     const img = h('img', { src: video.thumbnail, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
@@ -158,7 +173,7 @@ export function selectAllOnFocus(input) {
 /**
  * A form dialog → resolves to the values, or undefined when cancelled.
  * fields: [{ name, label, value, placeholder, list, maxlength, type, minlength, selectAll, hint }]
- * A field with `options: [{ value, label }]` is a drop-down.
+ * A field with `options: [{ value, label }]` is a drop-down, one with `multiline` a text area.
  */
 /** Resolves to the values by name, undefined when cancelled, or extra.value when the extra button is pressed. */
 export function formDialog({ title, fields, submit = 'Save', extra = null }) {
@@ -179,6 +194,8 @@ export function formDialog({ title, fields, submit = 'Save', extra = null }) {
       fields.map((f) => {
         if (f.options) {
           inputs[f.name] = h('select', {}, f.options.map((o) => h('option', { value: o.value, selected: o.value === f.value }, o.label)));
+        } else if (f.multiline) {
+          inputs[f.name] = h('textarea', { rows: 3, maxlength: f.maxlength || 200, placeholder: f.placeholder || '' }, f.value || '');
         } else {
           inputs[f.name] = h('input', {
             type: f.type || 'text',

@@ -91,6 +91,8 @@ npm.cmd start
 | `COOKIE_SECURE` | (auto)      | `true` always marks the login cookie *Secure* (HTTPS only). Without it, the cookie is Secure whenever the page was opened over HTTPS. |
 | `DATA_DIR`      | `./data`    | Where the library and uploaded files are stored. |
 | `MAX_UPLOAD_MB` | `4096`      | Largest video file you can upload, in MB. |
+| `MAX_FILE_MB`   | `50`        | Largest picture, PDF or audio file for a playlist, in MB. |
+| `FILES_DIR`     | `data/files` | Where those files are stored. In Docker it is `/files`, a volume of its own (`OWNTUBE_FILES` in `.env`). |
 | `OWNTUBE_URLS`  | (none)      | Addresses to show under *Settings › Phone & iPad*, comma-separated (useful in Docker or with Tailscale). |
 | `VERIFY_LINKS`  | `true`      | When adding links, ask YouTube/Drive whether the video exists and can be embedded. Set `false` to skip the check (for example when offline). |
 | `TELEGRAM_BOT_TOKEN` | (none) | Turns on the Telegram import (see *Adding videos › From Telegram*). Keep it secret. |
@@ -123,7 +125,8 @@ data/
 ├── logs/auto-loops.log ← one line per video and run of the auto loops (kept to about 1 MB)
 ├── backups/auto-loops/ ← library.json as it was before each auto loops run (last 14)
 ├── uploads/            ← your uploaded video files
-├── thumbnails/         ← thumbnails captured from uploaded videos
+├── files/              ← pictures, PDFs and audio of the playlists (in Docker: a volume of its own, not in data/)
+├── thumbnails/         ← thumbnails captured from uploaded videos and files
 └── subtitles/          ← subtitle files (.srt is converted to .vtt)
 ```
 
@@ -324,6 +327,18 @@ When adding, Owntube checks whether the file is public and warns you if it isn't
 Choose a file from your computer. Accepted types are **.mp4, .m4v, .webm, .ogv/.ogg and .mov**, up to `MAX_UPLOAD_MB`. **MP4 with H.264 video and AAC audio** plays in every browser. Some `.mov` files (HEVC/H.265) only play in Safari. If a file won't play, convert it, for example with [HandBrake](https://handbrake.fr/) using the "Fast 1080p30" preset. The thumbnail and duration are read in your browser while uploading, so no extra software is needed.
 
 **Subtitles for uploaded videos:** on the video's page, add one or more `.srt` or `.vtt` files (for example one per language). The **CC Subtitles** button (or `S`) turns them on and off, and a menu lets you choose between several tracks.
+
+### Pictures, PDFs and audio in a playlist
+
+Open a playlist and press **+ Picture, PDF or audio** (or drop files on the page). They live in playlists only: they are not in the Library, and they don't count toward practice, watch time, tasks, tests or fun time. Whoever can see the playlist sees them too.
+
+- **Upload files**: one or several at once, up to 50 MB each (`MAX_FILE_MB`). Pictures: JPG, PNG, GIF, WebP. Documents: PDF. Audio: MP3, M4A, AAC, WAV, OGG, Opus, FLAC. The server looks inside the file, so a renamed file of another type is refused. iPhone HEIC photos must be saved as JPG first.
+- **Google Drive link**: share the file as **Anyone with the link** first. If its name doesn’t tell, choose whether it is a picture, a PDF or audio. It opens in Drive's own viewer, so Drive audio has **no speed and no loops**. Upload the file to get them.
+- **Note** (optional): a line shown with the file, such as "Do page 2".
+- **Pictures** zoom with a click. **PDFs** open page by page with zoom, and remember the page. **Uploaded audio** has the speed, A-B loops, saved loops and notes of the videos, and keeps playing in the mini player while you look at a PDF.
+- **✎** changes the title and the note, or puts a new file in the place of the old one (**Replace the file…**).
+- Children can add Drive links to their own playlists, but not upload.
+- An uploaded file is deleted when you remove it from the last playlist it is in.
 
 ### Facebook
 
@@ -683,7 +698,7 @@ Owntube stays **private**: everyone logs in, there are no public pages, and othe
 
 ### With Docker (NAS, Raspberry Pi, mini PC)
 
-The repository includes a `Dockerfile` and `docker-compose.yml`. Your library and uploads are kept in a `data` folder on the device (a Docker volume), so updating or rebuilding never deletes them.
+The repository includes a `Dockerfile` and `docker-compose.yml`. Your library and uploads are kept in a `data` folder on the device (a Docker volume), so updating or rebuilding never deletes them. Pictures, PDFs and audio of the playlists are in a second volume, `owntube-files` (or the folder in `OWNTUBE_FILES`). `docker compose down -v` deletes that volume, so leave out the `-v`.
 
 1. Install Docker: on a **Raspberry Pi** (Raspberry Pi OS 64-bit) run `curl -fsSL https://get.docker.com | sh`; on a **Synology** install *Container Manager* from Package Center; on **QNAP** *Container Station*.
 2. Copy the Owntube folder to the device, for example `git clone https://github.com/kiran6014/owntube.git` (on a NAS you can also download the ZIP from GitHub and unpack it into a shared folder such as `docker/owntube`).
@@ -727,9 +742,10 @@ Only the Admin can export and import.
   - Each child in the file goes into the account with the **same email**. A child without an account here gets one, **turned off** and without a usable password: on the Family page, set a **New password** and **Turn on**.
   - Older export files (from before accounts) go into the Admin's library.
 - **Uploaded video files are not inside the export file** (they can be many gigabytes). To move them to another computer, also copy the `data/uploads`, `data/thumbnails` and `data/subtitles` folders into the new `data/` folder. After an import, Owntube tells you how many uploaded videos have no file yet.
+- **Pictures, PDFs and audio**: the export has their names, notes, loops, playlist places and paths (`file.path`), not the files. To move them, also copy the files folder (`data/files`, or the `owntube-files` volume in Docker). An entry without its file says so; **✎ › Replace the file…** puts it back.
 - Import files are checked: entries that aren't valid Owntube data are skipped. An import file can be at most 25 MB.
 
-Copying the whole `data/` folder is still the simplest complete backup.
+Copying the whole `data/` folder is still the simplest complete backup. In Docker it leaves out the pictures, PDFs and audio, on purpose: see [docs/deploy-vps.md](docs/deploy-vps.md), step 14, for copying those too.
 
 ## Limitations
 
@@ -795,6 +811,7 @@ Project layout:
 ```
 server.js            Express server: JSON API, uploads, media streaming
 lib/sources.js       YouTube/Drive link parsing and availability checks
+lib/files.js         Pictures, PDFs and audio: types, size, checks
 lib/facebook.js      Facebook link parsing and share-link resolving
 lib/telegram.js      Telegram import: reads your bot's messages, adds links, replies
 lib/bots.js          One Telegram bot per account, set up on the Telegram page
@@ -812,6 +829,9 @@ public/index.html    Page shell and "Add video" dialog
 public/css/style.css Responsive layout (desktop sidebar, mobile chips)
 public/js/app.js     Routing, library grid, playlist editor, settings & backup page
 public/js/watch.js   Player page: queue, study tools, saved loops, mini player, notes, subtitles
+public/js/play-queue.js Previous/Next and the playlist beside the player
+public/js/files.js   Add or edit pictures, PDFs and audio in a playlist
+public/js/file-page.js, file-view.js Page and viewer for pictures and PDFs (PDFs with pdf.js)
 public/js/player.js  YouTube / Drive / Facebook / file player wrappers, playlist reader
 public/js/layout.js  Auto / Desktop / iPad / Mobile layout switch
 public/js/add.js     Add-video dialog, uploads, YouTube playlist import
@@ -826,12 +846,22 @@ test/                Automated tests (node --test)
 
 ## Credits
 
+- PDFs are drawn with [pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0).
 - Grid and embed approach adapted from [angelajholden/responsive-video-gallery](https://github.com/angelajholden/responsive-video-gallery) (MIT).
 - Playback flow (YouTube IFrame API error handling, next/previous, keyboard shortcuts) inspired by [richardkrikler/yt-player](https://github.com/richardkrikler/yt-player). No code was copied.
 - Facebook link handling follows the Facebook adapter of the owner's own *mot-a-mot* project.
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-26: pictures, PDFs and audio in playlists
+
+- **+ Picture, PDF or audio** in a playlist: upload one or several files (up to 50 MB each), drop them on the page, or paste a Google Drive link. With an optional note per file.
+- Pictures and PDFs open in a viewer with zoom, pages and Previous/Next. Uploaded audio has speed, A-B loops, saved loops and notes, and keeps playing while you look at a PDF. All of it also in the phone app.
+- They stay out of the Library, practice, watch time, tasks, tests and fun time. Children can add Drive links, not upload.
+- **Backup**: the files are in a Docker volume of their own (`owntube-files`), so the nightly backup keeps their names and paths but not the files. Nothing to change on the server.
+- New settings `MAX_FILE_MB`, `FILES_DIR` and (Docker) `OWNTUBE_FILES`.
+- Checks: `node --test test/files.test.js`, `node test/browser/playlist-files.cjs` (needs ffmpeg).
 
 ### 2026-12-26: Google's explanations are saved on the loops, also overnight
 
