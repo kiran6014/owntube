@@ -44,7 +44,7 @@ let kid;
 let n = 0;
 
 const start = async (dir, gemini) => {
-  const c = await createApp({ dataDir: dir, verifyLinks: false, log, gemini, geminiPace: { pause: [0, 0], wait: 0.05, maxWait: 0.1 } });
+  const c = await createApp({ dataDir: dir, verifyLinks: false, log, gemini, explainPace: { pause: [0, 0], wait: 0.05, maxWait: 0.1 } });
   const server = await new Promise((res) => { const s = c.app.listen(0, '127.0.0.1', () => res(s)); });
   servers.push(server);
   return { ...c, base: `http://127.0.0.1:${server.address().port}` };
@@ -77,7 +77,7 @@ before(async () => {
   await new Promise((res) => { google.listen(0, '127.0.0.1', res); });
   baseUrl = `http://127.0.0.1:${google.address().port}/v1beta`;
   dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-gem-'));
-  ctx = await start(dataDir, { apiKey: KEY, model: 'gemini-3.8-flash', baseUrl });
+  ctx = await start(dataDir, { apiKey: KEY, model: 'gemini-3.8-flash', baseUrl, retryMs: 10 });
   base = ctx.base;
   admin = await login(base);
   await call(admin, 'POST', '/api/admin/users', { name: 'Maya', email: 'maya@example.com', password: 'maya-pass-1' });
@@ -115,7 +115,7 @@ test('one line: asked with the prompt, saved on the loop, only for the parent', 
   const v = await addVideo(['Il fait beau.', '']);
   assert.equal((await call(kid, 'POST', askUrl(v))).status, 403);
   assert.equal(requests.length, 0);
-  const r = await call(admin, 'POST', askUrl(v), {});
+  const r = await call(admin, 'POST', askUrl(v), { engine: 'gemini' });
   assert.equal(r.status, 200);
   assert.equal(r.body.explanation.text, '**Full Translation:** Meaning of Il fait beau.');
   const saved = (await texts(v))[v.loops[0].id];
@@ -126,12 +126,12 @@ test('one line: asked with the prompt, saved on the loop, only for the parent', 
   assert.match(q.body.systemInstruction.parts[0].text, /^Act as my French tutor[^]*maths or physics/);
   assert.equal(q.body.contents[0].parts[0].text, 'French: Il fait beau.\nEnglish: English 0', 'the line and nothing else');
   assert.ok(!/Secret title|Maya|Parent|example\.com/.test(q.raw));
-  assert.equal((await call(admin, 'POST', askUrl(v, 1), {})).status, 400, 'no French text');
+  assert.equal((await call(admin, 'POST', askUrl(v, 1), { engine: 'gemini' })).status, 400, 'no French text');
 });
 
 test('pressed twice: asked once', async () => {
   const v = await addVideo(['Deux fois.']);
-  const both = await Promise.all([call(admin, 'POST', askUrl(v), {}), call(admin, 'POST', askUrl(v), {})]);
+  const both = await Promise.all([call(admin, 'POST', askUrl(v), { engine: 'gemini' }), call(admin, 'POST', askUrl(v), { engine: 'gemini' })]);
   assert.deepEqual(both.map((r) => r.status), [200, 200]);
   assert.equal(requests.length, 1);
 });
@@ -153,7 +153,7 @@ test('every problem has its own message, and none holds the key', async () => {
   ];
   for (const [answer, status, message] of cases) {
     reply = () => answer;
-    const r = await call(admin, 'POST', askUrl(v), {});
+    const r = await call(admin, 'POST', askUrl(v), { engine: 'gemini' });
     assert.equal(r.status, status, message);
     assert.match(r.body.error, message);
     assert.ok(!r.body.error.includes(KEY));
@@ -214,7 +214,7 @@ test('the limit of the day: waits, survives a restart, and can go on with Chrome
   const copy = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-gem2-'));
   await fs.cp(dataDir, copy, { recursive: true });
   const asked = requests.length;
-  const again = await start(copy, { apiKey: KEY, model: 'gemini-3.8-flash', baseUrl });
+  const again = await start(copy, { apiKey: KEY, model: 'gemini-3.8-flash', baseUrl, retryMs: 10 });
   await new Promise((r) => { setTimeout(r, 150); });
   assert.equal(requests.length, asked, 'it keeps to the wait');
   assert.equal(again.explanations.run().state, 'waiting');
@@ -256,7 +256,7 @@ test('without a key: a clear message, and the Chrome way still works', async () 
   const { video } = (await c('POST', '/api/videos/youtube', { url: 'https://www.youtube.com/watch?v=nokeynokey1', title: 'x' })).body;
   const { loop } = (await c('POST', `/api/videos/${video.id}/loops`, { a: 1, b: 2, fr: 'Oui.' })).body;
   assert.equal((await c('GET', '/api/admin/explain')).body.gemini.on, false);
-  const r = await c('POST', `/api/admin/explain/videos/${video.id}/loops/${loop.id}/ask`, {});
+  const r = await c('POST', `/api/admin/explain/videos/${video.id}/loops/${loop.id}/ask`, { engine: 'gemini' });
   assert.deepEqual([r.status, /No Gemini key is set/.test(r.body.error)], [424, true]);
   assert.equal((await c('POST', '/api/admin/explain/run', { videoIds: [video.id], via: 'gemini' })).status, 400);
   assert.equal((await c('POST', '/api/admin/explain/run', { videoIds: [video.id] })).body.run.via, 'chrome');

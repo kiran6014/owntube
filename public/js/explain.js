@@ -7,8 +7,9 @@
 // to the front or even see that it is still open. From the second line on, the
 // line is therefore copied, ready to paste into the same conversation.
 //
-// With the Chrome extension connected (extension/explain.js) none of that is
-// needed: it reads Google's answer, saves it on the loop and closes the window.
+// With the Chrome extension connected (extension/explain.js) that is not needed:
+// it opens the window, brings it to the front, puts the next line in the box of
+// the same conversation, and saves each answer on its loop.
 import { h, toast } from './ui.js';
 import { explainUrl, nextQuestion } from './explain-prompt.js';
 
@@ -33,20 +34,22 @@ async function copy(text) {
 let win = null;
 let asked = false; // a conversation was started since this page was loaded
 
-function openWindow(text, mark = '') {
+function openWindow(text) {
   const width = Math.min(480, screen.availWidth);
   const left = (screen.availLeft || 0) + screen.availWidth - width;
-  win = window.open(explainUrl(text) + mark, 'owntube-explain', `popup,width=${width},height=${screen.availHeight},left=${left},top=${screen.availTop || 0}`);
+  win = window.open(explainUrl(text), 'owntube-explain', `popup,width=${width},height=${screen.availHeight},left=${left},top=${screen.availTop || 0}`);
   asked = Boolean(win);
   if (!win) toast('The browser blocked the Google window. Allow pop-ups for Owntube, then press Explain again.', 'warn', 7000);
 }
 
-/** Asks Google in a window that the extension reads. The mark tells it where to save the answer. */
-export function askAndSave(text, videoId, loopId) {
-  openWindow(text, `#owntube=${videoId}.${loopId}`);
-  const opened = asked;
-  asked = false; // that window closes by itself
-  return opened;
+/** Tells the extension which line to ask: it sees the address of this page, so the address says so for a moment. */
+export function askExtension(videoId, loopId) {
+  const address = location.href;
+  const mark = `ask=${videoId}.${loopId}.${Date.now()}`;
+  history.replaceState(history.state, '', `${address}${location.hash.includes('?') ? '&' : '?'}${mark}`);
+  setTimeout(() => {
+    if (location.href.endsWith(mark)) history.replaceState(history.state, '', address);
+  }, 500);
 }
 
 /** Explains one line, { fr, en }. Call it from a click. */

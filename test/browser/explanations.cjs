@@ -1,11 +1,14 @@
 // Browser check of saved explanations with the real extension in Chromium: the
-// 💡 button, the paste box, and a run over a video. Google is a stand-in with the
+// 💡 button, several lines in one Google conversation, comparing the answers of
+// two engines, the paste box, and a run over a video. Google is a stand-in with the
 // structure its AI Mode page had on 2026-12-26 (the question repeated above the
-// answer, hidden buttons and tooltips inside it, an answer that grows).
+// answer, hidden buttons and tooltips inside it, an answer that grows, the next
+// questions below it, and a hidden copy of what is typed in the box).
 // Not part of `npm test` (needs Playwright), about a minute and a half:
 //   node test/browser/explanations.cjs [screenshot-folder]
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -37,7 +40,21 @@ function googlePage(q, { broken } = {}) {
   return `<!doctype html><title>${esc(q.slice(0, 60))}</title><h1>AI Mode</h1>
 <div><div><span>${esc(q).replace(/\n/g, '<br>')}</span></div>
 <h3>AI Mode reply for ${esc(q)}</h3><div class="p"><div data-container-id="main-col"><div style="display:contents" id="a"></div></div></div></div><div aria-live="polite" id="live"></div>
-<script>const parts = ${JSON.stringify(parts).replace(/<\//g, '<\\/')}; let i = 0;
+<div id="more"></div><div id="copy" aria-hidden="true"></div><textarea placeholder="Ask anything" style="position:fixed;bottom:0"></textarea>
+<script>const box = document.querySelector('textarea'), copy = document.getElementById('copy');
+box.addEventListener('input', () => { copy.textContent = box.value; });
+box.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !copy.textContent) return;
+  e.preventDefault();
+  const q = box.value; box.value = ''; copy.textContent = '';
+  const fr = (/French: (.*)/.exec(q) || [])[1], turn = document.createElement('div');
+  const ask = document.createElement('div'); ask.textContent = q;
+  const reply = document.createElement('h3'); reply.textContent = 'AI Mode reply for ' + q;
+  const a = document.createElement('div'); turn.append(ask, reply, a); document.getElementById('more').append(turn);
+  const rows = fr ? ['<p><strong>Full Translation:</strong> Follow-up on ' + fr + '</p>', '<p><strong>Word-by-Word Breakdown:</strong></p><ul><li>One</li></ul>', '<p><strong>How to Use It:</strong></p><ul><li>Example</li></ul>', '<p>Send over your next subtitle!</p>'] : ['<p>Just a chat.</p>'];
+  let k = 0; const t = setInterval(() => { if (k < rows.length) a.insertAdjacentHTML('beforeend', rows[k++]); else clearInterval(t); }, 700);
+});
+const parts = ${JSON.stringify(parts).replace(/<\//g, '<\\/')}; let i = 0;
 const t = setInterval(() => { if (i < parts.length) document.getElementById('a').insertAdjacentHTML('beforeend', parts[i++]); else { clearInterval(t); document.getElementById('live').textContent = 'AI Mode response is ready'; } }, 700);</script>`;
 }
 
@@ -55,7 +72,16 @@ const until = async (what, fn, ms = 60_000) => {
   const shots = process.argv[2];
   const { createApp } = await import('../../server.js');
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-expl-'));
-  const own = await createApp({ dataDir, verifyLinks: false, log: { log() {} }, explainTimes: { answer: 25, pause: [1, 2] } });
+  let readyDown = false;
+  const ready = http.createServer(async (req, res) => {
+    if (req.method === 'GET') return res.end(JSON.stringify({ data: [{ id: 'qwen3.6-27b' }] }));
+    for await (const c of req) void c;
+    await new Promise((r2) => { setTimeout(r2, 700); });
+    if (readyDown) return res.writeHead(503).end('{}');
+    return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '**Full Translation:** From the server.\n**Word-by-Word Breakdown:**\n- **À** *(ah)*: until\n- **demain** *(duh-man)*: tomorrow' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+  });
+  await new Promise((res) => { ready.listen(0, '127.0.0.1', res); });
+  const own = await createApp({ dataDir, verifyLinks: false, readyServer: { baseUrl: `http://127.0.0.1:${ready.address().port}/v1`, retryMs: 50 }, log: { log() {} }, explainTimes: { answer: 25, pause: [1, 2] } });
   const server = await new Promise((res) => { const s = own.app.listen(0, '127.0.0.1', () => res(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const r = await fetch(`${base}/setup`, { method: 'POST', body: new URLSearchParams({ name: 'P', email: 'p@example.com', password: 'parent-pass-1', password2: 'parent-pass-1' }), redirect: 'manual' });
@@ -105,7 +131,6 @@ const until = async (what, fn, ms = 60_000) => {
   await page.waitForSelector('.line-fr:has-text("Je prends")');
   const [g] = await Promise.all([ctx.waitForEvent('page'), page.click('.explain-btn:visible')]);
   await g.waitForLoadState();
-  assert.ok(!g.url().includes('#owntube'));
   await g.close();
   await page.fill('.explain-edit textarea', 'Full Translation: I take my bag.\n- Je = I\n<img src=x onerror=alert(1)>');
   await page.click('.explain-edit button:has-text("Save")');
@@ -149,14 +174,16 @@ const until = async (what, fn, ms = 60_000) => {
   await options.close();
   await page.waitForSelector('text=✓ Connected (extension');
 
-  // ---- 💡 one line: read, saved on the loop, window closed ----
+  // ---- 💡 one line: read, saved on the loop, and the window stays open ----
   await page.goto(`${base}/#/watch/${video.id}`);
   await page.click('.loops li:nth-child(1) .loop-play');
   await page.waitForSelector('.line-fr:has-text("Il fait beau")');
+  const here = page.url();
   await page.click('.explain-btn:visible');
-  await page.waitForSelector('.explain-panel:has-text("Google is answering")');
+  await page.waitForSelector('.explain-panel:has-text("Asked in the Google window")');
   await page.waitForSelector('.explanation strong:has-text("Full Translation:")', { timeout: 30_000 });
-  await until('the Google window is closed', () => googles().length === 0);
+  assert.equal(googles().length, 1);
+  assert.equal(page.url(), here, 'the address is as before');
   assert.equal((await saved())[loops[0].id].text, [
     '**Full Translation:** Meaning of Il fait beau aujourd’hui.',
     '**Word-by-Word Breakdown:**',
@@ -185,12 +212,89 @@ const until = async (what, fn, ms = 60_000) => {
   await page.getByRole('menuitemradio', { name: 'First half: hear the French, guess the English', exact: true }).click();
   await page.waitForSelector('.explain-panel:has-text("Hidden while you guess")');
   assert.equal(await page.locator('.explanation').count(), 0);
+  await page.click('button.pick-btn[aria-label^="Part of the loop"]');
+  await page.getByRole('menuitemradio', { name: 'Whole loop', exact: true }).click();
   console.log('one line: ok');
+
+  // ---- the next line: in the same conversation, you press Enter ----
+  await page.reload();
+  const chat = googles()[0];
+  const next = async (n, text) => {
+    await page.click(`.loops li:nth-child(${n}) .loop-play`);
+    await page.waitForSelector(`.line-fr:has-text("${text}")`);
+    await page.click('.explain-btn:visible');
+    await until('the line is in the box', async () => (await chat.inputValue('textarea')).includes(`French: ${text}`));
+  };
+  const count = asked.length;
+  await next(2, 'Je prends mon sac.');
+  await page.waitForTimeout(8000);
+  assert.equal((await saved())[loops[1].id], undefined, 'not sent yet: the answer above it is not taken for this one');
+  await chat.press('textarea', 'Enter');
+  await page.waitForSelector('.explanation:has-text("Follow-up on Je prends mon sac.")', { timeout: 30_000 });
+  assert.equal((await saved())[loops[1].id].text, '**Full Translation:** Follow-up on Je prends mon sac.\n**Word-by-Word Breakdown:**\n- One\n**How to Use It:**\n- Example');
+  // Your own question in between, and two lines right after each other: each gets its own answer.
+  await chat.fill('textarea', 'What is a verb?');
+  await chat.press('textarea', 'Enter');
+  await next(3, 'Tu viens avec moi ?');
+  await chat.press('textarea', 'Enter');
+  await next(4, 'On y va.');
+  await chat.press('textarea', 'Enter');
+  await until('both are saved', async () => { const s = await saved(); return s[loops[2].id] && s[loops[3].id]; }, 40_000);
+  assert.match((await saved())[loops[2].id].text, /Follow-up on Tu viens avec moi \?/);
+  assert.match((await saved())[loops[3].id].text, /Follow-up on On y va\./);
+  // The same line again: not the old answer.
+  const old = (await saved())[loops[3].id].at;
+  await page.waitForSelector('.explanation:has-text("On y va")');
+  await page.click('.explain-panel button:has-text("Ask again")');
+  await until('it is in the box', async () => (await chat.inputValue('textarea')).includes('On y va.'));
+  await page.waitForTimeout(8000);
+  assert.equal((await saved())[loops[3].id].at, old);
+  assert.equal(asked.length, count, 'no new conversation');
+  assert.equal(googles().length, 1, 'one window all the time');
+  if (shots) await chat.screenshot({ path: path.join(shots, 'google-window.png') });
+  // Closed: says so, and the next line opens a new one.
+  await chat.close();
+  await page.waitForSelector('.explain-panel .notice:has-text("window was closed")');
+  await page.click('.loops li:nth-child(5) .loop-play');
+  await page.waitForSelector('.line-fr:has-text("À demain")');
+  await page.click('.explain-btn:visible');
+  await page.waitForSelector('.explanation:has-text("Meaning of À demain !")', { timeout: 30_000 });
+  assert.equal(googles().length, 1);
+  await googles()[0].close();
+  console.log('one conversation: ok');
+
+  // ---- ReadyServer on the same line: compare, keep the best ----
+  await page.selectOption('.explain-panel .explain-with select', 'readyserver');
+  await page.click('.explain-panel button:has-text("Ask again")');
+  await page.waitForSelector('.explain-panel:has-text("Asking ReadyServer")');
+  await shot('asking-readyserver');
+  await page.waitForSelector('.explanation:has-text("From the server")');
+  await page.waitForSelector('.explain-versions .chip[aria-pressed="true"]:has-text("ReadyServer · 1 s")');
+  await page.locator('.explain-panel').scrollIntoViewIfNeeded();
+  await shot('compare');
+  await page.click('.explain-versions .chip:has-text("Google window")');
+  await page.waitForSelector('.explanation:has-text("Meaning of À demain !")');
+  await page.click('.explain-versions button:has-text("Keep only this one")');
+  await page.waitForSelector('.explain-by:has-text("From: Google window")');
+  readyDown = true;
+  await page.click('.explain-panel button:has-text("Ask again")');
+  await page.waitForSelector('.explain-panel .notice:has-text("busy right now")');
+  await shot('readyserver-busy');
+  await page.goto(`${base}/#/explanations`);
+  await page.waitForSelector('.explain-engine input[value="readyserver"]:checked');
+  await page.click('button:has-text("Test the connection")');
+  await page.waitForSelector('.toast:has-text("answers and has the model")');
+  await shot('engines');
+  await page.check('.explain-engine input[value="google"]');
+  await page.waitForSelector('.toast:has-text("now asks: Google window")');
+  for (const l of loops.slice(1)) await api('DELETE', `/api/admin/explain/videos/${video.id}/loops/${l.id}`);
+  console.log('compare: ok');
 
   // ---- a run: one failure, then Google's check ----
   trouble = { 'Tu viens avec moi ?': 'broken', 'À demain !': 'sorry' };
   asked.length = 0;
   await page.goto(`${base}/#/explanations?video=${video.id}`);
+  await page.reload();
   await page.waitForSelector('button:has-text("Explain 4 lines")');
   await shot('page-before');
   await page.click('button:has-text("Explain 4 lines")');
@@ -201,7 +305,7 @@ const until = async (what, fn, ms = 60_000) => {
   await page.waitForSelector('.explain-run:has-text("1 of 4 lines saved")');
   await shot('running');
   assert.equal(googles().length, 1, 'one window for the whole run');
-  await page.waitForSelector('.explain-run h2:has-text("Google stopped it")', { timeout: 90_000 });
+  await page.waitForSelector('.explain-run h2:has-text("It could not go on")', { timeout: 90_000 });
   assert.deepEqual(asked.map((x) => x.fr), LINES.slice(1).map(([fr]) => fr), 'each line once, in order');
   let run = own.explanations.run();
   assert.deepEqual([run.done, run.failed, run.left], [2, 1, 1]);

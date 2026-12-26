@@ -883,6 +883,13 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .explain-edit { display: grid; gap: 8px; }
 .explain-edit p { margin: 0; }
 .explain-edit textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.45; padding: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.explain-with { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); }
+.explain-with select { font: inherit; padding: 5px 8px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.explain-versions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.explain-engine { padding: 10px 0; border-top: 1px solid var(--border); }
+.explain-engine > label { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
+.explain-engine .controls { margin: 8px 0 0 26px; }
+.explain-about { display: block; margin-top: 2px; }
 .explanation { max-width: 75ch; line-height: 1.5; overflow-wrap: anywhere; }
 .explanation > :first-child { margin-top: 0; }
 .explanation > :last-child { margin-bottom: 0; }

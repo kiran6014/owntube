@@ -2,9 +2,9 @@
 // worker). Off until the parent connected it on the extension's settings page
 // and allowed google.com there; a child's Chrome never gets that far.
 //
-//  - 💡 Explain in Owntube opens a Google window whose address ends in
-//    #owntube=<video>.<loop>: its answer is read, saved on that loop, and the
-//    window is closed.
+//  - 💡 Explain in Owntube opens a Google window and saves the answer on the loop.
+//    The window stays open: the next line goes on in the same conversation, and
+//    you can ask Google your own questions there (those are not read).
 //  - A run (💡 Explanations › Explain all): once a minute Owntube is asked for a
 //    line. Lines are asked one after another in one window, with a random pause
 //    in between, and the computer is kept awake meanwhile. The list and what is
@@ -13,11 +13,11 @@
 // If Google shows a sign-in or an "unusual traffic" check, the run stops and
 // says so, and the window stays open. Nothing here answers such a check.
 import { cleanServer } from './shared.js';
-import { readGoogleAnswer } from './google-answer.js';
+import { putGoogleQuestion, readGoogleAnswer } from './google-answer.js';
 
 export const GOOGLE = { origins: ['https://www.google.com/*'] };
 const VERSION = chrome.runtime.getManifest().version;
-const HASH = /^https:\/\/www\.google\.com\/search\?.*#owntube=([A-Za-z0-9_-]{4,40})\.([A-Za-z0-9_-]{4,40})$/;
+const ASK = /#.*[?&]ask=([A-Za-z0-9_-]{4,40})\.([A-Za-z0-9_-]{4,40})\.(\d{10,16})$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The parent's connection, or null when this Chrome is not the parent's. */
@@ -76,7 +76,7 @@ function blockedBy(url) {
 }
 
 /** Waits for the answer to be complete: { text } | { error } | { blocked } | { closed }. */
-async function readAnswer(tabId, question, seconds) {
+async function readAnswer(tabId, question, seconds, next = null) {
   const until = Date.now() + seconds * 1000;
   let last = '';
   let since = 0;
@@ -89,7 +89,7 @@ async function readAnswer(tabId, question, seconds) {
     if (blocked) return { blocked };
     let r;
     try {
-      [{ result: r }] = await chrome.scripting.executeScript({ target: { tabId }, func: readGoogleAnswer, args: [question] });
+      [{ result: r }] = await chrome.scripting.executeScript({ target: { tabId }, func: readGoogleAnswer, args: [question, next] });
     } catch {
       continue; // still loading, or an error page
     }
@@ -160,23 +160,63 @@ async function work(link) {
 }
 
 // ---------- one line, from the 💡 Explain button ----------
-const reading = new Set();
+let latest = 0;
 
-export async function explainTab(tabId, url) {
-  const m = HASH.exec(url);
-  if (!m || reading.has(tabId)) return;
+/** The Google window of the button, while it still shows a conversation. */
+async function openChat() {
+  const { explainTabId } = await chrome.storage.session.get('explainTabId');
+  const tab = explainTabId ? await chrome.tabs.get(explainTabId).catch(() => null) : null;
+  return tab && /^https:\/\/www\.google\.com\/search\?/.test(tab.url || '') ? tab : null;
+}
+
+/** A new conversation, in the window that is there or in a new one beside the video. */
+async function newChat(url) {
+  const { explainTabId } = await chrome.storage.session.get('explainTabId');
+  const old = explainTabId ? await chrome.tabs.update(explainTabId, { url }).catch(() => null) : null;
+  if (old) return old;
+  const w = 480;
+  const window = { url, type: 'popup', focused: true, width: w, height: 800 };
+  const at = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+  // At the right edge of Chrome; where Chrome likes when that is off the screen.
+  const win = await chrome.windows.create(at ? { ...window, height: at.height, left: at.left + at.width - w, top: at.top } : window).catch(() => chrome.windows.create(window));
+  await chrome.storage.session.set({ explainTabId: win.tabs[0].id });
+  return win.tabs[0];
+}
+
+/**
+ * Owntube can't talk to the extension directly, so its page adds
+ * ?ask=<video>.<loop>.<when> to its own address for a moment. The first line
+ * starts a conversation. The next ones are put in its box, and you press Enter.
+ */
+export async function explainAsked(url) {
+  const m = ASK.exec(url);
+  if (!m || Math.abs(Date.now() - Number(m[3])) > 60_000 || Number(m[3]) === latest) return;
   const link = await explainLink();
-  if (!link || !(await chrome.permissions.contains(GOOGLE))) return;
-  reading.add(tabId);
+  if (!link || new URL(url).origin !== new URL(link.server).origin || !(await chrome.permissions.contains(GOOGLE))) return;
+  latest = Number(m[3]);
+  const about = { videoId: m[1], loopId: m[2] };
   try {
-    const r = await readAnswer(tabId, questionIn(url), 120);
-    if (!r.text) return; // the window stays open, so you see why
-    await deliver(link, 'save', { videoId: m[1], loopId: m[2], text: r.text });
-    await chrome.tabs.remove(tabId).catch(() => {});
+    const q = await call(link, 'line', about);
+    let tab = await openChat();
+    let next = null;
+    if (tab) {
+      await chrome.windows.update(tab.windowId, { focused: true });
+      const run = async (func, args) => (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args }))[0].result;
+      const before = (await run(readGoogleAnswer, [q.next, {}]).catch(() => null))?.text || '';
+      if (await run(putGoogleQuestion, [q.next]).catch(() => false)) next = { before };
+    }
+    if (!next) {
+      tab = await newChat(q.url);
+      await chrome.windows.update(tab.windowId, { focused: true });
+    }
+    // A question you still have to send gets more time.
+    const r = await readAnswer(tab.id, next ? q.next : questionIn(q.url), q.answerSeconds + (next ? 60 : 0), next);
+    if (r.text) await deliver(link, 'save', { ...about, text: r.text });
+    else await call(link, 'trouble', { ...about, error: r.closed ? 'The Google window was closed before the answer was complete.' : r.blocked || r.error });
   } catch (err) {
-    await chrome.storage.local.set({ explainError: String(err.message || err).slice(0, 200) });
-  } finally {
-    reading.delete(tabId);
+    const error = String(err.message || err).slice(0, 200);
+    await chrome.storage.local.set({ explainError: error });
+    await call(link, 'trouble', { ...about, error: `The extension could not ask Google: ${error}` }).catch(() => {});
   }
 }
 

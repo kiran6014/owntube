@@ -59,7 +59,7 @@ const answer = (fr) => `**Full Translation:** Meaning of ${fr}
   const quiet = { log() {}, warn() {}, error() {} };
   const make = async (gemini) => {
     const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-gemini-'));
-    const { app } = await createApp({ dataDir, verifyLinks: false, log: quiet, gemini, geminiPace: { pause: [0.5, 0.5] } });
+    const { app } = await createApp({ dataDir, verifyLinks: false, log: quiet, gemini, explainPace: { pause: [0.5, 0.5] } });
     const base = at(await listen(app));
     const r = await fetch(`${base}/setup`, { method: 'POST', body: new URLSearchParams({ name: 'P', email: 'p@example.com', password: 'parent-pass-1', password2: 'parent-pass-1' }), redirect: 'manual' });
     const cookie = r.headers.get('set-cookie').split(';')[0];
@@ -69,6 +69,8 @@ const answer = (fr) => `**Full Translation:** Meaning of ${fr}
   const own = await make({ apiKey: 'AIzaTestKey_0123456789-abcdefghijkl', model: 'gemini-3.8-flash', baseUrl: `${at(google)}/v1beta` });
   const { video } = await own.api('POST', '/api/videos/youtube', { url: 'https://www.youtube.com/watch?v=abcdefghijk', title: 'Une belle journée' });
   for (const [i, [fr, en]] of LINES.entries()) await own.api('POST', `/api/videos/${video.id}/loops`, { a: 4 + i * 6, b: 8 + i * 6, fr, en });
+
+  await own.api('PUT', '/api/admin/explain/engine', { engine: 'gemini' });
 
   const browser = await chromium.launch();
   const errors = [];

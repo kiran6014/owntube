@@ -1,9 +1,13 @@
-// Reads the answer on a Google AI Mode page. If Google changes its page, this
-// is the only file to change.
+// Reads the answers on a Google AI Mode page, and puts the next question in its
+// box. If Google changes its page, this is the only file to change.
 //
 // It does not depend on Google's class names: the answer is the smallest box on
 // the page that holds the headings your tutor prompt asks for, without the prompt
-// itself (Google repeats the question above the answer).
+// itself. Google repeats each question above its answer, so in a conversation with
+// several lines the answer to `question` is the first one below that question.
+//
+// `next`: { before } for a question that you send in an open conversation; `before`
+// is the answer to the same question that was there already, if any.
 //
 // Runs inside the Google page (chrome.scripting.executeScript), so it must not
 // use anything from outside itself. Returns one of
@@ -11,7 +15,7 @@
 //   { waiting: true }        nothing to read yet
 //   { text, whole, ready }   the text so far; whole: all headings are there;
 //                            ready: Google says that the answer is complete
-export function readGoogleAnswer(question) {
+export function readGoogleAnswer(question, next = null) {
   const HEADINGS = [/full translation/i, /word[\s-]*by[\s-]*word/i, /how to use it/i];
   const PROMPT = 'Act as my French tutor';
   const SKIP = 'script, style, noscript, template, svg, img, button, textarea, input, [role="button"], [role="status"], [role="alert"], [role="menu"], [role="progressbar"], [aria-hidden="true"]';
@@ -22,15 +26,33 @@ export function readGoogleAnswer(question) {
   // Still the page of the line before?
   const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const asked = new URLSearchParams(location.search).get('q');
-  if (asked !== null && flat(asked) !== flat(question)) return { waiting: true };
+  if (!next && asked !== null && flat(asked) !== flat(question)) return { waiting: true };
+
+  // The question on the page: the last time it is there, just above its answer.
+  const bare = (s) => String(s || '').replace(/\s+/g, '');
+  const wanted = bare(question);
+  let above = null;
+  let around = [body];
+  while (around.length) {
+    const inside = [];
+    for (const el of around) {
+      const kids = [...el.children].filter((c) => !c.matches('script, style, textarea, [aria-hidden="true"]') && bare(c.textContent).includes(wanted));
+      if (kids.length) inside.push(...kids);
+      else if (el !== body && (!above || above.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) above = el;
+    }
+    around = inside;
+  }
+  if (!above && next) return { waiting: true }; // not sent yet
 
   const headings = (el) => HEADINGS.filter((x) => x.test(el.textContent)).length;
   let best = null;
   let most = 1; // one heading alone proves nothing
   for (const el of body.querySelectorAll('div, section, article, main')) {
+    if (above && !(above.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
     const n = headings(el);
     if (n < most || (n === most && !best) || el.textContent.includes(PROMPT) || el.closest('[aria-hidden="true"]')) continue;
-    best = el; // later in the page and as complete: deeper inside, so smaller
+    if (n === most && !best.contains(el)) continue; // the answer to a later question
+    best = el; // as complete, and deeper inside, so smaller
     most = n;
   }
   if (!best) {
@@ -106,5 +128,18 @@ export function readGoogleAnswer(question) {
   }
   if (end > 0) out.length = end;
   const said = [...body.querySelectorAll('[role="status"], [aria-live]')].some((el) => /response is ready/i.test(el.textContent));
-  return { text: out.join('\n'), whole: most === HEADINGS.length, ready: said };
+  const text = out.join('\n');
+  if (next?.before === text) return { waiting: true };
+  // In an open conversation "ready" may still be about the answer before.
+  return { text, whole: most === HEADINGS.length, ready: said && !next };
+}
+
+/** Puts a question in the box of an open conversation; sending it is up to you. False: there is no such box. */
+export function putGoogleQuestion(question) {
+  const box = [...document.querySelectorAll('textarea')].filter((el) => el.getClientRects().length && !el.disabled && !el.readOnly).pop();
+  if (!box || !new URLSearchParams(location.search).has('q')) return false;
+  box.focus();
+  box.select(); // a line that was not sent makes room
+  document.execCommand('insertText', false, question); // like typing, so Google's page notices
+  return box.value.includes(question);
 }
