@@ -69,6 +69,10 @@ test('the extension needs the parent\'s token, not a child\'s', async () => {
   const child = (users.children || users.users).find((u) => (u.user || u).name === 'Maya');
   const childToken = (await call(admin, 'POST', `/api/admin/extension/${(child.user || child).id}/token`, {})).body.token;
   assert.equal((await ext('next', {}, childToken)).status, 401);
+  // The other way round: the parent's token in the child's box says where it belongs.
+  const wrong = await call(null, 'POST', '/ext/report', { entries: [] }, { Authorization: `Bearer ${token}` });
+  assert.equal(wrong.status, 401);
+  assert.match(wrong.body.error, /for your own computer/);
   assert.equal((await ext('hello')).status, 200);
   assert.equal((await state()).extension.online, true);
   assert.ok(!(await fs.readFile(path.join(dataDir, 'explain-run.json'), 'utf8')).includes(token));

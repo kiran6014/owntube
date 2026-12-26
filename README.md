@@ -478,7 +478,7 @@ When a video's loops have French text, the line of the current loop shows under 
 
 1. Install or update the extension (**⚙ Settings › Chrome extension**, version 1.5.0 or newer).
 2. On Owntube open **💡 Explanations** and press **Make a token**.
-3. Click the extension's icon › **Settings**. Under *Save Google's explanations* paste the address and the token, press **Allow Google and connect**, and allow google.com when Chrome asks.
+3. Click the extension's icon › **Settings**. Under *On your own computer* (the lower box) paste the address and the token, press **Allow Google and connect**, and allow google.com when Chrome asks.
 
 Without a child's token the extension records nothing on your computer. A child's copy never gets access to google.com: Chrome only gives it when you allow it on that settings page.
 
@@ -832,6 +832,10 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-26: extension 1.5.1: your own token works in either box
+
+- **Fix: "This token is not valid"** when the token from **💡 Explanations** was pasted in the upper box of the extension's settings, which is for a child's computer. It is now moved to the right box and connected. The two boxes are named *On a child's computer* and *On your own computer*, and the error says which box to use.
 
 ### 2026-12-26: Google's explanations are saved on the loops, also overnight
 

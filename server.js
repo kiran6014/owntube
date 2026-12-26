@@ -156,6 +156,10 @@ export async function createApp(options = {}) {
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
   });
+  const badChildToken = (token) =>
+    token.startsWith('otp_')
+      ? 'This token is for your own computer. Paste it in the box about Google’s explanations, further down on the extension’s settings page.'
+      : 'This token is not valid. For a child’s computer, make a new one on the Owntube Family page. For your own computer, use the 💡 Explanations page and the box further down.';
   const extAttempts = new Map();
   app.post('/ext/report', express.json({ limit: '200kb' }), async (req, res, next) => {
     try {
@@ -169,7 +173,7 @@ export async function createApp(options = {}) {
         recent.push(now);
         extAttempts.set(ip, recent);
         if (recent.length > 20) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
-        return res.status(401).json({ error: 'This token is not valid. Make a new one on the Owntube Family page.' });
+        return res.status(401).json({ error: badChildToken(token) });
       }
       const report = readReport(req.body);
       if (await extension.noteReport(child.id, report)) {
@@ -198,7 +202,7 @@ export async function createApp(options = {}) {
     const id = extension.childForToken(token);
     const child = id ? accounts.byId(id) : null;
     if (!child || child.role !== 'child') {
-      res.status(401).json({ error: 'This token is not valid. Make a new one on the Owntube Family page.' });
+      res.status(401).json({ error: badChildToken(token) });
       return null;
     }
     return child;

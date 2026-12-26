@@ -9,8 +9,8 @@
     <main>
       <h1>Owntube Activity settings</h1>
       <div class="box notice" id="disclosure"></div>
-      <h2>Connect to Owntube (parent)</h2>
-      <p class="muted">On Owntube, open <b>👪 Family</b>, find the child's card, and press <b>Chrome extension › Make a token</b>. Paste the address and the token here.</p>
+      <h2>On a child’s computer: time per website</h2>
+      <p class="muted">Not for your own computer: that is the box below. On Owntube, open <b>👪 Family</b>, find the child's card, and press <b>Chrome extension › Make a token</b>. Paste the address and the token here.</p>
       <form id="form" class="box">
         <label>Owntube address <input id="server" type="url" placeholder="https://owntube.example.com" required /></label>
         <label>Extension token <input id="token" type="password" autocomplete="off" placeholder="otx_…" required /></label>
@@ -18,8 +18,8 @@
         <button type="submit">Save and test</button>
       </form>
       <p id="result" aria-live="polite"></p>
-      <h2>Save Google’s explanations (parent’s own computer only)</h2>
-      <p class="muted">For your own Chrome, not a child’s. Owntube’s <b>💡 Explain</b> then saves Google’s answer on the loop by itself, also for whole videos overnight. On Owntube open <b>💡 Explanations</b>, press <b>Make a token</b> and paste it here. Chrome then asks whether the extension may use google.com: it reads only the answers to questions Owntube asked.</p>
+      <h2>On your own computer: save Google’s explanations</h2>
+      <p class="muted">For the parent’s Chrome, not a child’s. Owntube’s <b>💡 Explain</b> then saves Google’s answer on the loop by itself, also for whole videos overnight. On Owntube open <b>💡 Explanations</b>, press <b>Make a token</b> and paste it here. Chrome then asks whether the extension may use google.com: it reads only the answers to questions Owntube asked.</p>
       <form id="explain-form" class="box">
         <label>Owntube address <input id="explain-server" type="url" placeholder="https://owntube.example.com" required /></label>
         <label>Explanations token <input id="explain-token" type="password" autocomplete="off" placeholder="otp_…" required /></label>
