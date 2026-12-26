@@ -74,13 +74,14 @@ function inline(text) {
   });
 }
 
-/** Lines, "- " lists, "### " headings and "| a | b |" tables. */
+/** Lines, "- " (or "* ") lists, "### " headings and "| a | b |" tables. */
 export function explanationView(text) {
   const box = h('div', { class: 'explanation' });
   let list = null;
   let table = null;
   for (const line of String(text).split('\n')) {
-    const item = /^(\s*)[-•] (.*)$/.exec(line);
+    if (/^\s*([-*_])\1{2,}\s*$/.test(line)) continue; // a dividing line
+    const item = /^(\s*)[-•*]\s+(.*)$/.exec(line);
     const row = /^\|(.*)\|$/.exec(line.trim());
     if (!item) list = null;
     if (!row) table = null;

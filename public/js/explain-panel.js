@@ -1,7 +1,8 @@
 // The 💡 Explain panel under the video (parent only): the saved explanation of
-// the loop you hear, with edit and delete. When none is saved it asks Google;
-// the Chrome extension then saves the answer here by itself, and without the
-// extension you can paste it.
+// the loop you hear, with edit and delete. When none is saved it asks Google:
+// with a Gemini key the server does, and the answer comes back here. Without one
+// Google AI Mode opens in a window; the Chrome extension then saves the answer
+// here by itself, and without the extension you can paste it.
 import { api } from './api.js';
 import { h, toast, confirmDialog } from './ui.js';
 import { askAndSave, explainLine, explanationView } from './explain.js';
@@ -13,8 +14,11 @@ const WAIT_MS = 150_000; // the extension gives up after 120 s
 export function explainPanel(video, { onChange = () => {} } = {}) {
   let texts = {};
   let online = false; // the extension is there to save the answer
+  let gemini = false; // the server has a Gemini key
+  let filling = false; // you started a run for this video: look for new texts
+  let problem = ''; // why Gemini gave no answer
   let loop = null; // { id, text: { fr, en } } the panel is about
-  let mode = 'closed'; // closed, view, wait, edit
+  let mode = 'closed'; // closed, view, wait (for the window), asking (Gemini), failed, edit
   let hidden = false; // guessing: the explanation would give the answer
   let wasSecret = false;
   let timer = null;
@@ -26,6 +30,7 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     const r = await api.explainOf(video.id);
     texts = r.texts;
     online = r.extension.online;
+    gemini = r.gemini.on;
     onChange();
   }
 
@@ -56,13 +61,30 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     let body;
     if (mode === 'edit') body = editor(saved?.text || '');
     else if (hidden) body = h('p', { class: 'muted' }, 'Hidden while you guess. Press Explain to see it anyway.');
+    else if (mode === 'asking') body = h('p', { role: 'status' }, '⏳ Asking Gemini. This usually takes a few seconds.');
+    else if (mode === 'failed') body = [h('p', { class: 'notice warn', role: 'status' }, problem), h('span', { class: 'controls' }, btn('Try again', ask, 'btn small primary'), btn('Ask in a Google window', askWindow), btn('Paste one', () => show('edit')))];
     else if (mode === 'wait') body = [h('p', { role: 'status' }, '⏳ Google is answering in the other window. The answer is saved here by itself, usually within half a minute.'), btn('Paste it myself', () => show('edit'))];
     else if (saved) body = [saved.changed ? h('p', { class: 'notice warn' }, 'The French of this loop was changed after this was saved. Press “Ask again” for a new explanation.') : null, explanationView(saved.text)];
     else body = [h('p', { class: 'muted' }, 'No explanation is saved for this line yet. Press Explain to ask Google.'), h('span', { class: 'controls' }, btn('Paste one', () => show('edit')), all())];
     el.replaceChildren(head, ...[body].flat().filter(Boolean));
   }
 
-  const all = () => h('a', { class: 'btn small', href: `#/explanations?video=${video.id}` }, 'Explain all loops…');
+  const all = () => (gemini
+    ? btn('Explain all loops', askAll, 'btn small', 'Ask Gemini for every line of this video that has no explanation yet')
+    : h('a', { class: 'btn small', href: `#/explanations?video=${video.id}` }, 'Explain all loops…'));
+
+  async function askAll(e) {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      const { added, run } = await api.explainRun([video.id], 'gemini');
+      filling = true;
+      toast(h('span', {}, `${added} line${added === 1 ? '' : 's'} added${run.via === 'gemini' ? '. You can close this page meanwhile' : ' to the run of the Chrome extension'}. `, h('a', { href: '#/explanations' }, 'See how it goes')), 'info', 8000);
+    } catch (err) {
+      toast(err.message, 'info', 5000);
+    }
+    button.disabled = false;
+  }
 
   /** For a pasted answer, or to correct a saved one. */
   function editor(text) {
@@ -101,6 +123,26 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
   }
 
   function ask() {
+    return gemini ? askGemini() : askWindow();
+  }
+
+  async function askGemini() {
+    const about = loop;
+    show('asking');
+    let failed = '';
+    try {
+      await api.explainAsk(video.id, about.id);
+      await load();
+    } catch (err) {
+      failed = err.message;
+    }
+    // Closed, or another line was asked in the meantime: the answer is saved all the same.
+    if (mode !== 'asking' || loop !== about) return;
+    problem = failed;
+    show(failed ? 'failed' : 'view');
+  }
+
+  function askWindow() {
     const about = loop;
     if (!online) {
       explainLine(about.text);
@@ -129,6 +171,7 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     /** The 💡 button: the saved text at once, else Google. */
     async press(id, text) {
       if (mode === 'view' && !hidden && loop?.id === id && texts[id]) return show('closed');
+      if (mode === 'asking' && loop?.id === id) return; // on its way
       stopWaiting();
       loop = { id, text };
       hidden = false;
@@ -140,12 +183,14 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     follow(id, text, secret) {
       const guessAgain = secret && !wasSecret;
       wasSecret = secret;
-      if (mode === 'closed' || mode === 'wait' || (id === loop?.id && !guessAgain && !(hidden && !secret))) return;
+      if (mode === 'closed' || mode === 'wait' || mode === 'asking' || (id === loop?.id && !guessAgain && !(hidden && !secret))) return;
       // An empty box goes away; what you typed or pasted stays.
       if (mode === 'edit') return typed() ? undefined : show('closed');
+      if (mode === 'failed') mode = 'view';
       loop = { id, text };
       hidden = secret;
       draw();
+      if (filling && !texts[id]) load().then(() => { if (mode === 'view' && loop.id === id) draw(); }).catch(() => {});
     },
     destroy: stopWaiting,
   };

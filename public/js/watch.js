@@ -427,7 +427,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
    */
   const explained = isAdmin() ? explainPanel(video, { onChange: () => markExplained() }) : null;
   if (explained) cleanups.push(() => explained.destroy());
-  const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Explain this line: the saved explanation, or Google AI Mode in a window beside the video', onclick: () => {
+  const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Explain this line: the saved explanation, or else Google is asked', onclick: () => {
     updateLine();
     const text = lineLoop && captionOf(lineLoop);
     if (!text?.fr) return toast(video.loops.some((x) => captionOf(x).fr) && !lineLoop ? 'Play a loop first, then press Explain.' : `Nothing to explain yet: this ${lineLoop ? 'loop' : 'video'} has no French text. ${video.loops.length ? 'Read or type it under 💬 Subtitles.' : 'Save loops first, then read or type their text under 💬 Subtitles.'}`, 'info', 6000);

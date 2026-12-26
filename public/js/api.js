@@ -146,9 +146,11 @@ export const api = {
   explainOf: (videoId) => request('GET', `/api/admin/explain/videos/${videoId}`),
   explainSave: (videoId, loopId, text) => request('PUT', `/api/admin/explain/videos/${videoId}/loops/${loopId}`, { text }),
   explainDelete: (videoId, loopId) => request('DELETE', `/api/admin/explain/videos/${videoId}/loops/${loopId}`),
-  explainRun: (videoIds) => request('POST', '/api/admin/explain/run', { videoIds }),
+  explainRun: (videoIds, via) => request('POST', '/api/admin/explain/run', { videoIds, via }),
   explainStop: () => request('POST', '/api/admin/explain/run/stop', {}),
-  explainResume: (retry) => request('POST', '/api/admin/explain/run/resume', { retry }),
+  explainResume: (retry, via) => request('POST', '/api/admin/explain/run/resume', { retry, via }),
+  explainAsk: (videoId, loopId) => request('POST', `/api/admin/explain/videos/${videoId}/loops/${loopId}/ask`, {}),
+  explainCheck: () => request('POST', '/api/admin/explain/gemini/check', {}),
   explainToken: () => request('POST', '/api/admin/explain/token', {}),
   explainUnlink: () => request('DELETE', '/api/admin/explain/token'),
   // Chrome extension (parent)

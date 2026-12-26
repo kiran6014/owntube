@@ -28,6 +28,8 @@ import { parseFacebookUrl, resolveFacebookShare } from './lib/facebook.js';
 import { readExport, mergeLibrary, mergeActivity, EXPORT_FORMAT, cleanText, cleanResult, cleanWords } from './lib/backup.js';
 import { readUrl, wikiSearch, wikiRandom, wikiPage, lookupWord, guessLevel, ReadingError, WIKIS } from './lib/reading.js';
 import { Explanations, ExplainError } from './lib/explanations.js';
+import { Gemini, GeminiRunner, geminiConfig } from './lib/gemini.js';
+import { answerOf } from './public/js/test-core.js';
 import { toWebVtt } from './lib/subtitles.js';
 import { parseCues, loopsFrom } from './lib/transcript.js';
 import { AutoLoops, AutoLoopsError } from './lib/autoloops-runner.js';
@@ -107,6 +109,10 @@ export async function createApp(options = {}) {
   const fun = await new FunTime(dataDir).load();
   const extension = await new ExtensionLinks(dataDir).load();
   const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
+  // Google's Gemini API for explanations (off unless GEMINI_API_KEY is set).
+  const gemini = new Gemini(options.gemini ?? geminiConfig());
+  const geminiRunner = new GeminiRunner({ explanations, gemini, pace: options.geminiPace, log: options.log || console });
+  geminiRunner.kick(); // a run that was going on when Owntube stopped
   const lastSeen = new Map(); // child id -> when they last used Owntube (this run only)
   // Telegram bots: the parent's (page or environment) and one per child if set up.
   const bots = await new BotManager({
@@ -1314,28 +1320,49 @@ export async function createApp(options = {}) {
     if (!loop) throw new HttpError(404, 'That saved loop no longer exists.');
     return loop;
   };
-  const explainState = () => ({ extension: explanations.extension(), run: explanations.run() });
+  const explainState = () => ({ gemini: gemini.status(), extension: explanations.extension(), run: explanations.run() });
+  const viaFrom = (req) => {
+    const via = req.body?.via;
+    if (via !== undefined && via !== 'gemini' && via !== 'chrome') throw new HttpError(400, 'Choose the Gemini API or the Chrome extension.');
+    if (via === 'gemini' && !gemini.on) throw new HttpError(400, gemini.problem || 'No Gemini key is set yet. The steps are on the 💡 Explanations page.');
+    return via;
+  };
   app.get('/api/admin/explain', explainWrap((req) => ({
     ...explainState(),
     videos: req.store.data.videos.filter((v) => v.loops?.length).map((v) => ({ id: v.id, ...explanations.count(v) })),
   })));
-  app.get('/api/admin/explain/videos/:id', explainWrap((req) => ({ texts: explanations.forVideo(findVideo(req.store.data, req.params.id)), extension: explanations.extension() })));
+  app.get('/api/admin/explain/videos/:id', explainWrap((req) => ({ texts: explanations.forVideo(findVideo(req.store.data, req.params.id)), gemini: gemini.status(), extension: explanations.extension() })));
   app.put('/api/admin/explain/videos/:id/loops/:loopId', explainWrap(async (req) => ({ explanation: await explanations.save(req.params.id, loopOf(req), req.body?.text, 'you') })));
   app.delete('/api/admin/explain/videos/:id/loops/:loopId', explainWrap(async (req) => {
     await explanations.remove(req.params.id, loopOf(req));
     return { ok: true };
   }));
+  // One line, asked now with the Gemini API and saved on its loop.
+  app.post('/api/admin/explain/videos/:id/loops/:loopId/ask', explainWrap(async (req) => {
+    const loop = loopOf(req);
+    const { fr, en } = answerOf(loop);
+    if (!fr) throw new HttpError(400, 'This loop has no French text yet. Type it under 💬 Subtitles first.');
+    const text = await gemini.explain({ fr, en });
+    return { explanation: await explanations.save(req.params.id, loop, text, 'gemini', fr) };
+  }));
+  app.post('/api/admin/explain/gemini/check', explainWrap(async () => {
+    await gemini.check();
+    return { ok: true };
+  }));
   app.post('/api/admin/explain/run', explainWrap(async (req) => {
     const ids = new Set(Array.isArray(req.body?.videoIds) ? req.body.videoIds : []);
-    const added = await explanations.start(req.store.data.videos.filter((v) => ids.has(v.id)));
+    const added = await explanations.start(req.store.data.videos.filter((v) => ids.has(v.id)), viaFrom(req));
+    geminiRunner.kick();
     return { added, ...explainState() };
   }));
   app.post('/api/admin/explain/run/stop', explainWrap(async () => {
     await explanations.stop();
+    geminiRunner.kick();
     return explainState();
   }));
   app.post('/api/admin/explain/run/resume', explainWrap(async (req) => {
-    await explanations.resume({ retry: req.body?.retry === true });
+    await explanations.resume({ retry: req.body?.retry === true, via: viaFrom(req) });
+    geminiRunner.kick();
     return explainState();
   }));
   app.post('/api/admin/explain/token', explainWrap(async () => ({ token: await explanations.newToken(), ...explainState() })));
