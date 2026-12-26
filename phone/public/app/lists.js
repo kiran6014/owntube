@@ -1,6 +1,6 @@
 // The Play tab: go on where you stopped, your videos, and your playlists.
 import { state, videoById, playlistById } from '/js/state.js';
-import { h, thumbnail, prefs } from '/js/ui.js';
+import { h, thumbnail, prefs, countItems, KIND_LABEL, isPage } from '/js/ui.js';
 import { captionOf } from '/js/loop-half.js';
 import { icon } from './icons.js';
 
@@ -21,7 +21,7 @@ function videoRow(v, list) {
     'a',
     { class: 'row', href: link(v, list) },
     thumbnail({ ...v, loops: [] }, { badge: false }),
-    h('span', { class: 'row-text' }, h('b', {}, v.title), h('span', { class: 'muted' }, loops ? `🔁 ${count(loops, 'loop')}` : 'No loops', v.testEligible ? ' · 🎓' : '', onlyFrench(v) ? ' · No English text yet' : '')),
+    h('span', { class: 'row-text' }, h('b', {}, v.title), h('span', { class: 'muted' }, loops ? `🔁 ${count(loops, 'loop')}` : v.kind ? KIND_LABEL[v.kind] : 'No loops', v.testEligible ? ' · 🎓' : '', onlyFrench(v) ? ' · No English text yet' : '')),
   );
 }
 
@@ -49,7 +49,7 @@ export function renderLists(view, header) {
     seg.replaceChildren(...kinds.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; prefs.set('phoneKind', k); draw(); } }, label)));
     const rows =
       kind === 'lists'
-        ? lists.filter((p) => match(p.name)).map((p) => h('a', { class: 'row', href: `#/play/${encodeURIComponent(p.id)}` }, h('span', { class: 'tile-ico' }, icon('list')), h('span', { class: 'row-text' }, h('b', {}, p.name), h('span', { class: 'muted' }, count(videosOf(p).length, 'video'))), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')))
+        ? lists.filter((p) => match(p.name)).map((p) => h('a', { class: 'row', href: `#/play/${encodeURIComponent(p.id)}` }, h('span', { class: 'tile-ico' }, icon('list')), h('span', { class: 'row-text' }, h('b', {}, p.name), h('span', { class: 'muted' }, countItems(videosOf(p)))), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')))
         : ({ text: subtitled, loops: looped }[kind] || videos).filter((v) => match(v.title)).map((v) => videoRow(v));
     body.replaceChildren(...(rows.length ? rows : [h('p', { class: 'muted pad' }, 'Nothing found.')]));
   }

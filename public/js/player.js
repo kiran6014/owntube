@@ -4,13 +4,14 @@
 //  - Google Drive: Drive's own /preview embed. Drive offers no API for embedded
 //    players, so speed, looping, time and "ended" are not available.
 //  - Uploaded file: the browser's <video> element, with optional subtitle tracks.
+//    Audio files (kind: 'audio') use <audio> the same way.
 //  - Facebook: Facebook's official Embedded Video Player (JavaScript SDK). Public
 //    videos only. It can play, pause, seek and report the time, but not change speed.
 //
 // Every player exposes: controllable, getTime(), seek(t), play(), pause(), toggle(),
 // setRate(r), getRate(), rates(), setSubtitles(on), destroy().
 
-import { h } from './ui.js';
+import { h, fileUrl } from './ui.js';
 
 const LANGUAGE_CODES = {
   french: 'fr', français: 'fr', francais: 'fr', english: 'en', spanish: 'es', español: 'es', german: 'de', deutsch: 'de',
@@ -559,12 +560,13 @@ function facebookPlayer(container, video, { onEnded, onError, onReady, onShape, 
 
 // ---------- Uploaded file ----------
 function filePlayer(container, video, { onEnded, onError, onReady, subtitles, subtitleId, startAt }) {
-  const el = h('video', {
+  const audio = video.kind === 'audio';
+  const el = h(audio ? 'audio' : 'video', {
     controls: true,
     playsInline: true,
     preload: 'metadata',
     autoplay: true,
-    src: `/media/uploads/${encodeURIComponent(video.file.storedName)}`,
+    src: fileUrl(video),
   });
   for (const s of video.subtitles || []) {
     el.append(
@@ -592,8 +594,9 @@ function filePlayer(container, video, { onEnded, onError, onReady, subtitles, su
   el.addEventListener('ended', () => onEnded?.());
   el.addEventListener('error', () => {
     const code = el.error?.code;
-    const msg =
-      code === 4
+    const msg = audio
+      ? 'This audio file could not be played. Your browser may not know its format (MP3 and M4A play everywhere), or the file is missing on the server: in the playlist, press ✎ and choose “Replace the file”.'
+      : code === 4
         ? 'Your browser can’t play this file’s format (some .mov, HEVC or AVI files won’t play in Chrome or Firefox). Convert it to MP4 with H.264 video and AAC audio, then upload it again.'
         : code === 2
           ? 'The video file could not be loaded. Is the Owntube server still running?'
@@ -604,7 +607,7 @@ function filePlayer(container, video, { onEnded, onError, onReady, subtitles, su
   // Chrome can open picture-in-picture by itself when you switch tabs while a
   // video plays, if the page offers it here. Other browsers ignore this.
   try {
-    navigator.mediaSession?.setActionHandler('enterpictureinpicture', () => el.requestPictureInPicture().catch(() => {}));
+    if (!audio) navigator.mediaSession?.setActionHandler('enterpictureinpicture', () => el.requestPictureInPicture().catch(() => {}));
   } catch {
     /* not supported */
   }
@@ -625,7 +628,7 @@ function filePlayer(container, video, { onEnded, onError, onReady, subtitles, su
       el.playbackRate = r;
     },
     getRate: () => el.playbackRate,
-    canPip: () => Boolean(document.pictureInPictureEnabled && !el.disablePictureInPicture),
+    canPip: () => Boolean(!audio && document.pictureInPictureEnabled && !el.disablePictureInPicture),
     async togglePip() {
       if (document.pictureInPictureElement === el) await document.exitPictureInPicture();
       else await el.requestPictureInPicture();

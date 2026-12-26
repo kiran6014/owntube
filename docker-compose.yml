@@ -16,6 +16,7 @@ services:
     environment:
       ACCESS_PIN: ${ACCESS_PIN:?Set ACCESS_PIN in the .env file first (see README, Self-hosting)}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-4096}
+      MAX_FILE_MB: ${MAX_FILE_MB:-50}
       VERIFY_LINKS: ${VERIFY_LINKS:-true}
       OWNTUBE_URLS: ${OWNTUBE_URLS:-}
       # Behind an HTTPS reverse proxy (README, "On your own server").
@@ -29,3 +30,9 @@ services:
       - "${OWNTUBE_PORT:-3010}:3000"
     volumes:
       - ${OWNTUBE_DATA:-./data}:/data
+      # Pictures, PDFs and audio of the playlists. Apart from data/, so the daily
+      # backup of data/ has their names and paths but not the files.
+      - ${OWNTUBE_FILES:-owntube-files}:/files
+
+volumes:
+  owntube-files:

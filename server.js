@@ -42,6 +42,7 @@ import { FunTime, FunError, settle, settleStudy, studyToday, charge, sourceKey, 
 import { ExtensionLinks, ExtensionError, readReport, addSiteTime, addVisits, sitesSummary, REPORT_EVERY_MIN, QUIET_AFTER_MIN } from './lib/extension.js';
 import { presenceRules, versionAtLeast, PRESENCE_EXTENSION } from './lib/presence.js';
 import { zipFolder } from './lib/zip.js';
+import { KINDS, MAX_FILE_MB, MAX_ABOUT, extOf, typeOf, withoutExt, refusal, looksRight, dropLoose } from './lib/files.js';
 import { installAuth, isLocalRequest, adminOnly, noChildUploads, pageAllowed, testAllowed } from './lib/auth.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -71,11 +72,15 @@ class HttpError extends Error {
 }
 
 const cleanTitle = (t) => (typeof t === 'string' ? t.trim().slice(0, MAX_TITLE) : '');
+const cleanAbout = (t) => (typeof t === 'string' ? t.replace(/\r\n?/g, '\n').trim().slice(0, MAX_ABOUT) : '');
 const cleanLang = (l) => (typeof l === 'string' ? l.trim().slice(0, 40) : '');
 
 export async function createApp(options = {}) {
   const dataDir = path.resolve(options.dataDir || process.env.DATA_DIR || path.join(ROOT, 'data'));
   const maxUploadMb = Number(options.maxUploadMb || process.env.MAX_UPLOAD_MB || 4096);
+  // Pictures, PDFs and audio (lib/files.js). FILES_DIR puts them outside data/, so backups of data/ skip them.
+  const maxFileMb = Number(options.maxFileMb || process.env.MAX_FILE_MB || MAX_FILE_MB);
+  const filesDir = path.resolve(options.filesDir || (options.dataDir ? '' : process.env.FILES_DIR) || path.join(dataDir, 'files'));
   const fetcher = options.fetcher; // injectable for tests
   const verifyLinks = options.verifyLinks ?? process.env.VERIFY_LINKS !== 'false';
   // Optional PIN for other devices (phone, iPad) when the app is opened on the network.
@@ -88,6 +93,7 @@ export async function createApp(options = {}) {
     uploads: path.join(dataDir, 'uploads'),
     thumbs: path.join(dataDir, 'thumbnails'),
     subs: path.join(dataDir, 'subtitles'),
+    files: filesDir,
   };
   for (const d of Object.values(dirs)) await fsp.mkdir(d, { recursive: true });
   // The Admin's library is data/library.json: the library from before accounts
@@ -364,6 +370,10 @@ export async function createApp(options = {}) {
     // Sent as the file it is: the reader unpacks it itself.
     app.get(`/vendor/ocr/lang/${lang}.traineddata.gz`, (req, res) => res.sendFile(path.join(modules, '@tesseract.js-data', lang, '4.0.0_best_int', `${lang}.traineddata.gz`)));
   }
+  // The PDF viewer (pdf.js), also for the phone app.
+  const pdfjs = path.join(modules, 'pdfjs-dist');
+  for (const file of ['pdf.min.mjs', 'pdf.worker.min.mjs']) app.get(`/vendor/pdf/${file}`, (req, res) => res.type('text/javascript').sendFile(path.join(pdfjs, 'legacy/build', file)));
+  for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) app.use(`/vendor/pdf/${dir}`, express.static(path.join(pdfjs, dir), { index: false }));
   app.get('/vendor/sortable.min.js', (req, res) =>
     res.sendFile(path.join(ROOT, 'node_modules/sortablejs/Sortable.min.js')),
   );
@@ -381,6 +391,7 @@ export async function createApp(options = {}) {
   });
   // Video files are streamed with HTTP range support (seeking works).
   app.use('/media/uploads', express.static(dirs.uploads, { fallthrough: false, index: false }));
+  app.use('/media/files', express.static(dirs.files, { fallthrough: false, index: false, setHeaders: (res, file) => res.set('Content-Type', typeOf(file)?.mime || 'application/octet-stream') }));
   app.use('/media/thumbnails', express.static(dirs.thumbs, { fallthrough: false, index: false }));
   app.use(
     '/media/subtitles',
@@ -412,11 +423,27 @@ export async function createApp(options = {}) {
       /* already gone */
     }
   };
+  /** Deletes what is on disk for videos and files taken out of a library, unless another library uses it. */
+  const forgetFiles = async (removed) => {
+    // A child's own copy of a shared picture, PDF or audio (made for their loops
+    // or notes) goes too, once no playlist shows it to them any more.
+    const stored = new Set(removed.filter((v) => v.kind).map((v) => sourceKey(v)));
+    if (stored.size) {
+      for (const [userId, lib] of family.libraries) {
+        const hidden = (d) => (v) => v.kind && stored.has(sourceKey(v)) && !d.playlists.some((p) => p.videoIds.includes(v.id)) && !family.sharedVideo(userId, v.id);
+        if (lib.data.videos.some(hidden(lib.data))) await lib.update((d) => { const gone = d.videos.filter(hidden(d)); d.videos = d.videos.filter((v) => !gone.includes(v)); });
+      }
+    }
+    for (const v of removed) {
+      if (v.source === 'upload') await removeFile(v.kind ? dirs.files : dirs.uploads, v.file?.storedName);
+      if (v.thumbnail?.startsWith('/media/thumbnails/')) await removeFile(dirs.thumbs, v.thumbnail);
+    }
+  };
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
   // ---------- who may do what ----------
   // Children add links only: no file uploads, no subtitles files, no backups.
-  app.post('/api/videos/upload', noChildUploads);
+  app.post(['/api/videos/upload', '/api/files/upload', '/api/files/:id/replace'], noChildUploads);
   app.post('/api/videos/:id/subtitles', noChildUploads);
   app.use(['/api/export', '/api/import', '/api/admin'], adminOnly);
   app.use(['/api/reading', '/api/texts', '/api/results', '/api/dictionary'], pageAllowed('reading'));
@@ -478,6 +505,7 @@ export async function createApp(options = {}) {
       unread: req.user.role === 'admin' ? family.store.data.notifications.filter((n) => !n.read).length : 0,
       pageNames: PAGES,
       maxUploadMb,
+      maxFileMb,
       lanUrls,
       pinRequired: Boolean(accessPin),
       // Never the token: only whether the import is on and where it puts videos.
@@ -771,6 +799,115 @@ export async function createApp(options = {}) {
     });
   });
 
+  // ---------- pictures, PDFs and audio (playlists only, lib/files.js) ----------
+  const fileUpload = multer({
+    storage: multer.diskStorage({
+      destination: (req, file, cb) => cb(null, file.fieldname === 'thumbnail' ? dirs.thumbs : dirs.files),
+      filename: (req, file, cb) => cb(null, `${newId()}${file.fieldname === 'thumbnail' ? IMAGE_TYPES[file.mimetype] : extOf(file.originalname)}`),
+    }),
+    defParamCharset: 'utf8', // names with accents
+    limits: { fileSize: maxFileMb * 1024 * 1024, files: 2, fields: 10 },
+    fileFilter: (req, file, cb) => {
+      if (file.fieldname === 'thumbnail') return cb(null, Boolean(IMAGE_TYPES[file.mimetype]));
+      const problem = refusal(file.originalname);
+      cb(problem ? new HttpError(415, problem) : null, !problem);
+    },
+  }).fields([{ name: 'file', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]);
+
+  /** Receives one file (and its small preview), checks it, and runs fn(req, res, parts). Nothing stays on disk when it fails. */
+  const receiveFile = (fn) => (req, res, next) => {
+    fileUpload(req, res, async (err) => {
+      const file = req.files?.file?.[0];
+      const thumb = req.files?.thumbnail?.[0];
+      try {
+        if (err?.code === 'LIMIT_FILE_SIZE') throw new HttpError(413, `That file is larger than the ${maxFileMb} MB limit for pictures, PDFs and audio.`);
+        if (err) throw err instanceof HttpError ? err : new HttpError(400, err.message);
+        if (!file) throw new HttpError(400, 'Choose a file to upload.');
+        if (!(await looksRight(file.path, file.originalname))) throw new HttpError(415, `"${file.originalname}" is empty, damaged, or not really a ${extOf(file.originalname)} file.`);
+        const small = thumb && thumb.size <= MAX_THUMB_BYTES;
+        if (thumb && !small) await removeFile(dirs.thumbs, thumb.filename);
+        const duration = Number(req.body.duration);
+        await fn(req, res, {
+          kind: typeOf(file.originalname).kind,
+          file: { storedName: file.filename, originalName: file.originalname.slice(0, 255), size: file.size, mime: typeOf(file.originalname).mime },
+          thumbnail: small ? `/media/thumbnails/${thumb.filename}` : null,
+          duration: duration > 0 && Number.isFinite(duration) ? Math.round(duration) : null,
+        });
+      } catch (e) {
+        await removeFile(dirs.files, file?.filename);
+        await removeFile(dirs.thumbs, thumb?.filename);
+        next(e);
+      }
+    });
+  };
+
+  /** Puts a new picture, PDF or audio file in a library and at the end of its playlist. */
+  const addFile = (req, item) =>
+    req.store.update((data) => {
+      const p = findPlaylist(data, String(req.body.playlistId || ''));
+      const v = { id: newId(), ...item, about: cleanAbout(req.body.about), language: '', notes: [], subtitles: [], loops: [], addedAt: new Date().toISOString() };
+      data.videos.unshift(v);
+      p.videoIds.push(v.id);
+      return v;
+    });
+
+  app.post(
+    '/api/files/upload',
+    receiveFile(async (req, res, { kind, ...parts }) => {
+      const title = cleanTitle(req.body.title) || cleanTitle(withoutExt(parts.file.originalName)) || 'Untitled';
+      res.status(201).json({ video: await addFile(req, { source: 'upload', kind, title, ...parts }) });
+    }),
+  );
+
+  app.post(
+    '/api/files/drive',
+    wrap(async (req, res) => {
+      const parsed = parseDriveUrl(req.body?.url);
+      if (!parsed) throw new HttpError(400, 'That is not a Google Drive link. In Drive, right-click the file, choose Share > Copy link, and paste it here.');
+      if (parsed.error) throw new HttpError(400, parsed.error);
+      findPlaylist(req.store.data, String(req.body.playlistId || ''));
+      let warning = null;
+      let name = '';
+      if (verifyLinks) {
+        const check = await checkDrive(parsed.id, fetcher);
+        if (check.ok === false) throw new HttpError(422, check.error);
+        name = cleanTitle(check.title || '');
+        warning = check.warning || null;
+      }
+      // The file's own name says best what it is; otherwise what you picked.
+      if (VIDEO_TYPES[extOf(name)] && !typeOf(name)) throw new HttpError(415, `"${name}" is a video. Add it with "New video".`);
+      const kind = typeOf(name)?.kind || (KINDS.includes(req.body.kind) ? req.body.kind : null);
+      if (!kind) throw new HttpError(400, 'Owntube could not tell what kind of file this is. Choose Picture, PDF or Audio and add it again.');
+      const title = cleanTitle(req.body.title) || withoutExt(name) || { image: 'Google Drive picture', pdf: 'Google Drive PDF', audio: 'Google Drive audio' }[kind];
+      const video = await addFile(req, { source: 'drive', kind, driveId: parsed.id, url: `https://drive.google.com/file/d/${parsed.id}/view`, title, thumbnail: kind === 'audio' ? null : driveThumbnail(parsed.id) });
+      await family.notify(req.user, 'video', `added the Google Drive file “${video.title}”`, { videoId: video.id, source: 'drive', url: video.url });
+      res.status(201).json({ video, warning });
+    }),
+  );
+
+  // A new file for an item that is there already: a better scan, or the file that
+  // a restored backup doesn't have. Title, note, loops and place in the playlists stay.
+  app.post(
+    '/api/files/:id/replace',
+    receiveFile(async (req, res, { kind, ...parts }) => {
+      const old = [];
+      const video = await req.store.update((data) => {
+        const v = findVideo(data, req.params.id);
+        if (!v.kind || v.source !== 'upload') throw new HttpError(400, 'Only uploaded pictures, PDFs and audio files can be replaced.');
+        if (v.kind !== kind) throw new HttpError(415, `This is ${{ image: 'a picture', pdf: 'a PDF', audio: 'an audio file' }[v.kind]}: choose the same kind of file.`);
+        old.push({ ...v });
+        return Object.assign(v, parts);
+      });
+      // Copies in the other libraries play the new file too.
+      for (const lib of [store, ...family.libraries.values()]) {
+        const same = (v) => v.kind && v.file?.storedName === old[0].file.storedName;
+        if (lib.data.videos.some(same)) await lib.update((d) => { for (const v of d.videos.filter(same)) Object.assign(v, structuredClone(parts)); });
+      }
+      await forgetFiles(old);
+      res.json({ video });
+    }),
+  );
+
   app.patch(
     '/api/videos/:id',
     wrap(async (req, res) => {
@@ -782,6 +919,7 @@ export async function createApp(options = {}) {
           v.title = t;
         }
         if (req.body.language !== undefined) v.language = cleanLang(req.body.language);
+        if (req.body.about !== undefined && v.kind) v.about = cleanAbout(req.body.about);
         // "Loops verified": the person checked this video's saved loops by hand.
         if (req.body.loopsVerified !== undefined) {
           if (req.body.loopsVerified === true) v.loopsVerified = new Date().toISOString();
@@ -813,8 +951,7 @@ export async function createApp(options = {}) {
         for (const p of data.playlists) p.videoIds = p.videoIds.filter((id) => id !== v.id);
         return v;
       });
-      if (removed.source === 'upload') await removeFile(dirs.uploads, removed.file?.storedName);
-      if (removed.thumbnail?.startsWith('/media/thumbnails/')) await removeFile(dirs.thumbs, removed.thumbnail);
+      await forgetFiles([removed]);
       for (const s of removed.subtitles || []) await removeFile(dirs.subs, s.storedName);
       if (![store, ...family.libraries.values()].some((l) => l.data.videos.some((v) => v.id === removed.id))) await explanations.removeVideo(removed.id);
       res.json({ ok: true });
@@ -1213,7 +1350,9 @@ export async function createApp(options = {}) {
   // "family". Passwords are never exported.
   app.get('/api/export', wrap(async (req, res) => {
     const day = new Date().toISOString().slice(0, 10);
-    const lib = (d) => ({ videos: d.videos, playlists: d.playlists, texts: d.texts, results: d.results });
+    // The files themselves are not in the export, only where each one is stored.
+    const withPath = (v) => (v.source === 'upload' && v.file ? { ...v, file: { ...v.file, path: `${v.kind ? 'files' : 'uploads'}/${v.file.storedName}` } } : v);
+    const lib = (d) => ({ videos: d.videos.map(withPath), playlists: d.playlists, texts: d.texts, results: d.results });
     const children = [];
     for (const u of accounts.children) {
       children.push({
@@ -1357,13 +1496,13 @@ export async function createApp(options = {}) {
           }
         });
       }
-      // Uploaded files are not inside the export: report entries whose file isn't in data/uploads.
+      // Uploaded files are not inside the export: report entries whose file isn't here.
       let missingFiles = 0;
       for (const { store: lib } of await family.all()) {
         for (const v of lib.data.videos) {
           if (v.source !== 'upload') continue;
           try {
-            await fsp.access(path.join(dirs.uploads, path.basename(v.file.storedName)));
+            await fsp.access(path.join(v.kind ? dirs.files : dirs.uploads, path.basename(v.file.storedName)));
           } catch {
             missingFiles += 1;
           }
@@ -1392,7 +1531,8 @@ export async function createApp(options = {}) {
   // ---------- watch tracking and assignments ----------
   // What an assignment covers: one video, or the videos of one playlist. New
   // tasks come from the child's own library (from: 'child'); older ones, made
-  // before that, point into the Admin's library.
+  // before that, point into the Admin's library. Pictures, PDFs and audio in a
+  // playlist are extras: they don't have to be done and don't count as time.
   const assignmentLibrary = (a) => (a.from === 'child' ? family.libraries.get(a.userId)?.data : store.data) || { videos: [], playlists: [] };
   const assignmentItems = (a) => {
     const lib = assignmentLibrary(a);
@@ -1403,7 +1543,7 @@ export async function createApp(options = {}) {
       return v ? [pick(v, a.from === 'child' ? '' : Family.assignedListId(a.userId))] : [];
     }
     const p = lib.playlists.find((x) => x.id === a.targetId);
-    return p ? p.videoIds.map((id) => byId.get(id)).filter(Boolean).map((v) => pick(v, p.id)) : [];
+    return p ? p.videoIds.map((id) => byId.get(id)).filter((v) => v && !v.kind).map((v) => pick(v, p.id)) : [];
   };
   const assignmentTitle = (a) => {
     const lib = assignmentLibrary(a);
@@ -1431,6 +1571,8 @@ export async function createApp(options = {}) {
     wrap(async (req, res) => {
       const b = req.body || {};
       const user = req.user;
+      // Pictures, PDFs and audio never count as watch or practice time.
+      if (req.store.data.videos.some((v) => v.id === b.videoId && v.kind) || family.sharedVideo(user.id, b.videoId)?.kind) return res.json({ ok: true, completedNow: false });
       const activity = (await tracker.storeFor(user.id)).data;
       const day = cleanDay(b.day);
       // Assignments with this video: was it already done in their current period?
@@ -1532,7 +1674,7 @@ export async function createApp(options = {}) {
           replayed: replayed.slice(0, 5),
           completedVideos: Object.values(activity.videos).filter((v) => v.completedAt).length,
           tasks: { total: tasks.length, done: tasks.filter((t) => t.done).length, list: tasks.map((t) => ({ id: t.id, title: t.title, schedule: t.schedule, done: t.done, manual: t.manual, time: t.time })) },
-          saves: lib ? lib.data.videos.length : 0,
+          saves: lib ? lib.data.videos.filter((v) => !v.kind).length : 0,
           recent: notifications.filter((n) => n.userId === u.id && !n.cleared).slice(0, 8),
           practice: practiceSummary(activity, { day, days, week }),
           fun: u.role === 'child' ? await funStatus(u.id, day) : null,
@@ -1578,8 +1720,9 @@ export async function createApp(options = {}) {
       // without it the target is in the Admin's library, as before.
       const from = req.body?.from === 'child' ? 'child' : 'admin';
       const lib = from === 'child' ? (await family.libraryFor(child.id)).data : store.data;
-      const target = kind === 'video' ? lib.videos.find((v) => v.id === targetId) : lib.playlists.find((p) => p.id === targetId);
+      const target = kind === 'video' ? lib.videos.find((v) => v.id === targetId && !v.kind) : lib.playlists.find((p) => p.id === targetId);
       if (!target) throw new HttpError(404, from === 'child' ? `That video or playlist is not in ${child.name}’s library any more.` : 'That video or playlist is not in your library any more.');
+      if (kind === 'playlist' && target.videoIds.length && !target.videoIds.some((id) => lib.videos.some((v) => v.id === id && !v.kind))) throw new HttpError(400, 'That playlist only has pictures, PDFs or audio, which can’t be tracked as a task. Add a video to it first.');
       const assignment = await family.store.update((d) => {
         const same = d.assignments.find((a) => a.userId === child.id && a.kind === kind && a.targetId === targetId && (a.from || 'admin') === from);
         if (same) {
@@ -1756,6 +1899,7 @@ export async function createApp(options = {}) {
       for (const p of lib.data.playlists) {
         if (!lists.has(p.id)) continue;
         for (const id of p.videoIds) {
+          if (byId.get(id)?.kind) continue; // pictures, PDFs and audio cost no fun minutes
           ids.add(id);
           const k = sourceKey(byId.get(id));
           if (k) keys.add(k);
@@ -2086,7 +2230,7 @@ export async function createApp(options = {}) {
     const d = lib?.data || { videos: [], playlists: [], texts: [] };
     return {
       ...publicUser(u),
-      videos: d.videos.length,
+      videos: d.videos.filter((v) => !v.kind).length,
       texts: d.texts.length,
       playlists: d.playlists.map((p) => ({ id: p.id, name: p.name, count: p.videoIds.length, shared: Boolean(p.shared) })),
     };
@@ -2370,6 +2514,7 @@ export async function createApp(options = {}) {
   app.patch(
     '/api/playlists/:id',
     wrap(async (req, res) => {
+      let loose = [];
       const playlist = await req.store.update((data) => {
         const p = findPlaylist(data, req.params.id);
         if (req.body.name !== undefined) {
@@ -2389,10 +2534,13 @@ export async function createApp(options = {}) {
           const known = new Set(data.videos.map((v) => v.id));
           const unknown = ids.find((x) => !known.has(x));
           if (unknown) throw new HttpError(400, 'One of those videos is no longer in your library. Reload and try again.');
+          const before = p.videoIds;
           p.videoIds = [...new Set(ids)];
+          loose = dropLoose(data, before);
         }
         return p;
       });
+      await forgetFiles(loose);
       res.json({ playlist });
     }),
   );
@@ -2420,14 +2568,17 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/playlists/:id/videos/:videoId',
     wrap(async (req, res) => {
+      let loose = [];
       const playlist = await req.store.update((data) => {
         const p = findPlaylist(data, req.params.id);
         p.videoIds = p.videoIds.filter((id) => id !== req.params.videoId);
         // Remember the skip, so a later "Check YouTube for new videos" doesn't add it back.
         const v = data.videos.find((x) => x.id === req.params.videoId);
         if (p.youtubeListId && v?.youtubeId && !p.skipped.includes(v.youtubeId)) p.skipped.push(v.youtubeId);
+        loose = dropLoose(data, [req.params.videoId]);
         return p;
       });
+      await forgetFiles(loose);
       res.json({ playlist });
     }),
   );
@@ -2435,10 +2586,12 @@ export async function createApp(options = {}) {
   app.delete(
     '/api/playlists/:id',
     wrap(async (req, res) => {
-      await req.store.update((data) => {
-        findPlaylist(data, req.params.id);
-        data.playlists = data.playlists.filter((p) => p.id !== req.params.id);
+      const loose = await req.store.update((data) => {
+        const gone = findPlaylist(data, req.params.id);
+        data.playlists = data.playlists.filter((p) => p.id !== gone.id);
+        return dropLoose(data, gone.videoIds);
       });
+      await forgetFiles(loose);
       res.json({ ok: true });
     }),
   );

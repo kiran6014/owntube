@@ -6,7 +6,7 @@ import { answerOf, splitText } from './test-core.js';
 import { captionOf, guessOf, halfFrom, spanOf } from './loop-half.js';
 import { explainPanel } from './explain-panel.js';
 import { state, videoById, playlistById, refresh, isAdmin } from './state.js';
-import { h, formatTime, parseTime, sourceBadge, thumbnail, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
+import { h, formatTime, parseTime, typeBadges, isPage, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
 import { goAway, myPresenceRules, watchPresence } from './presence.js';
@@ -14,6 +14,8 @@ import { renameVideoDialog } from './add.js';
 import { startFun, idlePlayer } from './fun.js';
 import { ACTIONS, settings, keyMap, shortcutKeys, keyLabel, toggleFocus, setPane, setDrawer, drawerOpen, onLook } from './settings.js';
 import { revealSettings } from './settings-page.js';
+import { queuePanels } from './play-queue.js';
+import { editFileDialog } from './files.js';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const REPEATS = [
@@ -119,6 +121,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const next = index >= 0 && index < queue.length - 1 ? queue[index + 1] : null;
   const link = (v) => `#/watch/${v.id}${playlist ? `?list=${playlist.id}` : ''}`;
   const go = (v) => {
+    // The mini player skips pictures and PDFs: they need the page.
+    if (inBackground && isPage(v)) v = queue.slice(queue.indexOf(v)).find((x) => !isPage(x));
     if (!v) return;
     if (inBackground) onAdvance?.(v);
     else location.hash = link(v);
@@ -157,6 +161,12 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     shapeBtn.setAttribute('aria-pressed', String(s === 'tall'));
   }
   applyShape(shape);
+  // An audio file has no picture: a low frame with its name and the browser's own bar.
+  if (video.kind === 'audio' && video.source === 'upload') {
+    slot.classList.add('audio');
+    frame.classList.add('audio');
+    frame.append(h('div', { class: 'audio-face', 'aria-hidden': 'true' }, '🎵 ', video.title));
+  }
 
   const savedPos = prefs.get(`pos:${video.id}`, 0);
   const startAt = savedPos > 10 ? savedPos : undefined;
@@ -170,7 +180,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (video.url) actions.append(h('a', { class: 'btn', href: video.url, target: '_blank', rel: 'noopener noreferrer' }, OPEN_LABEL[video.source]));
     if (next) actions.append(h('button', { class: 'btn primary', type: 'button', onclick: () => go(next) }, 'Skip to next'));
     const countdown = h('p', { class: 'muted' });
-    const box = h('div', { class: 'box' }, h('h3', {}, 'Can’t play this video'), h('p', {}, message), actions, countdown);
+    const box = h('div', { class: 'box' }, h('h3', {}, video.kind ? 'Can’t play this file' : 'Can’t play this video'), h('p', {}, message), actions, countdown);
     frame.append(h('div', { class: 'player-error', role: 'alert' }, box));
     if (next && autoplay) {
       let left = 6;
@@ -192,17 +202,23 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const renameBtn = h('button', {
     class: 'icon-btn rename-btn', type: 'button', title: 'Rename this video', 'aria-label': 'Rename this video',
     onclick: async () => {
-      const v = await renameVideoDialog(video);
+      const v = await (video.kind ? editFileDialog(video) : renameVideoDialog(video));
       if (!v) return;
       video.title = v.title;
       titleText.textContent = v.title;
+      if (!video.kind) return;
+      Object.assign(video, { about: v.about, file: v.file });
+      showAbout();
     },
   }, '✎');
   const title = h('h1', { class: 'watch-title' }, titleText, renameBtn);
+  const aboutText = h('p', { class: 'file-about' }); // the note of an audio file
+  const showAbout = () => { aboutText.textContent = video.about || ''; aboutText.hidden = !video.about; };
+  showAbout();
   const meta = h(
     'div',
     { class: 'watch-meta' },
-    sourceBadge(video.source),
+    typeBadges(video),
     video.language ? h('span', { class: 'lang' }, video.language) : null,
     video.author ? h('span', {}, video.author) : null,
     playlist ? h('span', {}, `${index + 1} of ${queue.length} in `, h('a', { href: `#/playlist/${playlist.id}` }, playlist.name)) : h('span', {}, `${index + 1} of ${queue.length} in library`),
@@ -224,7 +240,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   let pinned = false; // floated by the button, not by scrolling
   let dismissed = false; // closed with ✕ until the video is back in view
   let outOfView = false;
-  const nativePip = video.source === 'upload' && document.pictureInPictureEnabled;
+  const nativePip = video.source === 'upload' && !video.kind && document.pictureInPictureEnabled;
   const pipBtn = h(
     'button',
     { class: 'btn', type: 'button', 'aria-pressed': 'false', title: nativePip ? 'Picture-in-picture: keep the video in a small window (I)' : 'Float the video in a corner while you use the page (I)', onclick: () => togglePip() },
@@ -239,7 +255,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       pinned = false;
       updateDock();
       slot.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } }, '↑ Back to video'),
+    } }, video.kind ? '↑ Back to audio' : '↑ Back to video'),
     h('button', { class: 'mini-btn', type: 'button', title: 'Move to the other side', 'aria-label': 'Move mini player to the other side', onclick: () => { frame.classList.toggle('left'); prefs.set('miniLeft', frame.classList.contains('left')); } }, '⇆'),
     h('button', { class: 'mini-btn', type: 'button', title: 'Close the mini player', 'aria-label': 'Close mini player', onclick: () => {
       if (inBackground) return onClose?.();
@@ -295,7 +311,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     video.source !== 'drive' && (video.source === 'youtube' || video.subtitles.length) ? subsBtn : null,
     subSelect,
     pipBtn,
-    shapeBtn,
+    video.kind ? null : shapeBtn,
     h('span', { class: 'spacer' }),
     h('label', { class: 'switch' }, miniBox, 'Mini player when scrolling'),
     h('label', { class: 'switch', title: 'Keep the video playing in a corner when you open the library, a playlist or settings' }, miniPagesBox, 'Mini player on other pages'),
@@ -318,7 +334,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       ? h(
           'div',
           { class: 'notice' },
-          h('p', {}, h('b', {}, 'Google Drive player. '), 'Drive doesn’t let other apps control its player, so speed, A-B loop, notes at the current time and auto-advance are not available here. Use Next when you’re done.'),
+          h('p', {}, h('b', {}, 'Google Drive player. '), 'Drive doesn’t let other apps control its player, so speed, A-B loop, notes at the current time and auto-advance are not available here. Use Next when you’re done.', video.kind ? ' To get them, download the file from Drive and upload it to the playlist instead.' : ''),
           h('p', {}, 'Seeing “You need access”, a sign-in page, or “No preview available”? In Drive choose ', h('b', {}, 'Share › General access › Anyone with the link'), '. If Drive says the video is still processing, wait and reload. Very large or unusual files may never preview; upload them here instead.'),
         )
       : null;
@@ -437,7 +453,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     const { fr, en, sure } = lineLoop ? captionOf(lineLoop) : { fr: '', en: '' };
     const secret = !halfPanel.hidden && !revealed; // the answer must not be on the page
     const some = video.loops.some((x) => captionOf(x).fr);
-    linePanel.hidden = !halfPanel.hidden || !(some || isAdmin());
+    linePanel.hidden = !halfPanel.hidden || !(some || (isAdmin() && !video.kind));
     const shown = secret ? '' : JSON.stringify([fr, en, sure, some, Boolean(lineLoop), video.loops.length > 0]);
     if (explained && lineLoop) explained.follow(lineLoop.id, { fr, en }, secret);
     markExplained();
@@ -592,7 +608,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('button', { class: 'btn small icon', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
         video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
-        verifyBtn, canTest() ? eligibleBtn : null, textMark,
+        verifyBtn, canTest() && !video.kind ? eligibleBtn : null, textMark,
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
       ),
     ),
@@ -1761,7 +1777,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     );
     heatPanel.hidden = false;
   }
-  if (video.source !== 'drive') api.heatmap(video.id).then(showHeat).catch(() => {});
+  if (video.source !== 'drive' && !video.kind) api.heatmap(video.id).then(showHeat).catch(() => {});
 
   // ---------- notes ----------
   const timeInput = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'm:ss', 'aria-label': 'Note time', maxlength: 9 });
@@ -1835,11 +1851,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (!video.notes.length) notesList.append(h('li', { class: 'muted' }, 'No notes yet.'));
   }
   renderNotes();
-  const notesPanel = h('section', { class: 'panel', 'aria-label': 'Notes' }, h('h2', {}, 'Notes ', h('span', { class: 'muted' }, '· saved with this video')), noteForm, notesList);
+  const notesPanel = h('section', { class: 'panel', 'aria-label': 'Notes' }, h('h2', {}, 'Notes ', h('span', { class: 'muted' }, video.kind ? '· saved with this audio' : '· saved with this video')), noteForm, notesList);
 
   // ---------- subtitles manager (uploads) ----------
   let subsPanel = null;
-  if (video.source === 'upload' && state.me?.role !== 'child') { // children can't upload files
+  if (video.source === 'upload' && !video.kind && state.me?.role !== 'child') { // children can't upload files
     const fileInput = h('input', { type: 'file', accept: '.srt,.vtt', 'aria-label': 'Subtitle file' });
     const list = h(
       'ul',
@@ -1906,57 +1922,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     );
   }
 
-  // ---------- queue ----------
-  const queueList = h(
-    'ol',
-    { class: 'queue-list' },
-    queue.map((v, i) =>
-      h(
-        'li',
-        {},
-        h(
-          'a',
-          { class: `queue-item${v.id === video.id ? ' current' : ''}`, href: link(v), 'aria-current': v.id === video.id ? 'true' : null },
-          h('span', { class: 'index' }, v.id === video.id ? '▶' : String(i + 1)),
-          thumbnail(v, { badge: false }),
-          h('span', { class: 'q-title' }, v.title),
-        ),
-      ),
-    ),
-  );
-  const queuePanel = h(
-    'aside',
-    { class: 'queue' },
-    h('section', { class: 'panel' }, h('h2', {}, playlist ? playlist.name : 'Library', h('span', { class: 'muted' }, ` · ${queue.length}`)), queueList),
-  );
-
-  // ---------- previous / next ----------
-  // At the top of the right-hand column, above the study tools and saved loops
-  // (on a phone that column comes right under the video).
-  const stepBtn = (v, dir) =>
-    h(
-      'button',
-      {
-        class: `btn step-btn ${dir}`,
-        type: 'button',
-        disabled: !v,
-        title: dir === 'prev' ? 'Previous video (P)' : 'Next video (N)',
-        onclick: () => go(v),
-      },
-      h('span', { class: 'step-label' }, dir === 'prev' ? '⏮ Previous' : 'Next ⏭'),
-      h('span', { class: 'step-title' }, v ? v.title : dir === 'prev' ? 'This is the first video' : 'This is the last video'),
-    );
-  const navPanel = h(
-    'section',
-    { class: 'panel step-panel', 'aria-label': 'Previous and next video' },
-    h(
-      'div',
-      { class: 'step-head' },
-      h('h2', {}, playlist ? playlist.name : 'Library'),
-      h('span', { class: 'muted' }, `${index + 1} of ${queue.length}`),
-    ),
-    h('div', { class: 'step-btns' }, stepBtn(prev, 'prev'), stepBtn(next, 'next')),
-  );
+  // ---------- previous / next, and the queue ----------
+  // Previous / Next sit at the top of the right-hand column, above the study tools
+  // and saved loops (on a phone that column comes right under the video).
+  const { navPanel, queuePanel } = queuePanels({ queue, item: video, name: playlist ? playlist.name : 'Library', link, go });
 
   // ---------- focus: hide or pin the side panes, text brightness ----------
   // Saved with your account (js/settings.js); a hidden pane opens over the
@@ -1979,13 +1948,13 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   cleanups.push(onLook(updateFocusUi));
   updateFocusUi();
-  if (canTest()) controls.querySelector('.spacer').before(testBtn);
+  if (canTest() && !video.kind) controls.querySelector('.spacer').before(testBtn);
   controls.querySelector('.spacer').before(toolsBtn, focusBtn);
 
   const root = h(
       'div',
       { class: 'watch' },
-      h('div', { class: 'watch-main' }, slot, linePanel, halfPanel, ytBar, loopBar, markBar, explained?.el || '', title, meta, controls, driveNotice, heatPanel),
+      h('div', { class: 'watch-main' }, slot, linePanel, halfPanel, ytBar, loopBar, markBar, explained?.el || '', title, meta, aboutText, controls, driveNotice, heatPanel),
       h('div', { class: 'watch-side', id: 'watch-side' }, pinRightBtn, navPanel, study, notesPanel, subsPanel),
       queuePanel,
     );
@@ -2031,7 +2000,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       // "Still there?" checks for children. Not for fun-time videos: those spend
       // minutes instead of earning them.
       const rules = myPresenceRules();
-      if (rules && !video.earned) {
+      if (rules && !video.earned && !video.kind) {
         cleanups.push(
           watchPresence(player, {
             name: `“${video.title}”`,
@@ -2100,7 +2069,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       e.preventDefault();
       return clearSelection();
     }
-    const onVideo = tag === 'VIDEO';
+    const onVideo = tag === 'VIDEO' || tag === 'AUDIO';
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     // Keep what the browser does with Space on a button or link, and with
     // Space and the arrows on an uploaded video's own controls.

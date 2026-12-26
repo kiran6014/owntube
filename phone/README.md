@@ -11,6 +11,7 @@ It has its own server and its own address. It keeps no data: it logs in to the O
 - **Only the list of loops scrolls**: the picture, subtitles, settings and controls stay in place.
 - **Subtitles** under a small picture: the loop's French and English in big letters. Tap the English to hide or show it, **A−** and **A+** change the size, **Only text** shrinks the picture to a strip. The texts are the ones saved with the loops, or the loop's name; a message says so when there is no text, or no English, yet. **Explain** (parent only) pauses and opens Google AI Mode in a new tab with a French tutor prompt and the line.
 - **Videos without loops** (Facebook reels, for example) fill the screen. The controls go away while they play; tap the picture (or, for Facebook, the small button at the top) to bring them back.
+- **Pictures, PDFs and audio** of a playlist: pictures and PDFs open with zoom, pages and previous/next; uploaded audio plays with its loops and speed. Adding them is on the website.
 - **Home** (the house) on the player goes back to the list of videos.
 - **Updates load by themselves** when you come back to the app, never in the middle of a video or a test. Your account (top right on Play) shows the version and has **Clear cache and reload**, which keeps you logged in.
 - **Dark screen** (the moon): a black page with the subtitles in dim letters, for listening at night. Tap to pause or play, tap twice to leave.

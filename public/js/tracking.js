@@ -11,6 +11,7 @@ export const today = () => {
 };
 
 export function trackWatching(player, video) {
+  if (video.kind) return { loop() {}, stop() {} }; // audio files don't count as watch or practice time
   let segments = [];
   let current = null; // [from, to] of the stretch being watched now
   let seconds = 0;

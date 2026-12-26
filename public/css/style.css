@@ -1064,3 +1064,39 @@ body.loop-helper { padding: 16px; max-width: 760px; margin: 0 auto; }
 /* The dialog is a flex column: without a width of its own the picture shrank to nothing. */
 .test-texts .test-frame { width: min(100%, calc(34vh * 16 / 9)); max-height: none; flex: none; }
 .ocr-mark { width: 24px; height: 12px; background: #000; }
+
+/* ---------- pictures, PDFs and audio in playlists ---------- */
+.badge.kind { color: var(--accent-2); }
+.row-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.file-about { margin: 10px 0 0; padding: 10px 14px; border-left: 3px solid var(--accent-2); background: var(--surface); border-radius: 0 8px 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.page-host.drop-here { outline: 3px dashed var(--accent-2); outline-offset: 6px; border-radius: var(--radius); }
+.drop-zone { display: block; padding: 22px 16px; text-align: center; border: 2px dashed var(--border); border-radius: var(--radius); cursor: pointer; }
+.drop-zone:hover, .drop-zone.over, .drop-zone:focus-within { border-color: var(--accent-2); }
+.drop-zone { position: relative; }
+.drop-zone input { position: absolute; inset: 0; opacity: 0; pointer-events: none; } /* the whole box is its button */
+.file-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; max-height: 34vh; overflow-y: auto; }
+.file-list li { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; background: var(--surface-2); border-radius: 8px; }
+.file-list .file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-list .file-status { max-width: 50%; color: var(--muted); font-size: 0.85rem; text-align: right; }
+.file-list .bad .file-status { color: var(--error); }
+.file-view { position: relative; background: var(--surface-2); border-radius: var(--radius); overflow: hidden; height: calc(100vh - var(--topbar) - 150px); min-height: 320px; }
+.file-view.drive iframe { width: 100%; height: 100%; border: 0; display: block; }
+.file-image { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; overflow: auto; }
+.file-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.file-view.large .file-image { cursor: zoom-out; }
+.file-view.large .file-image img { width: 220%; max-width: none; height: auto; min-height: 100%; }
+.file-view.pdf { display: flex; flex-direction: column; }
+.pdf-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.pdf-count { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.pdf-bar .btn { min-width: 40px; justify-content: center; white-space: nowrap; }
+.pdf-gap { flex: 1; }
+.pdf-sheet { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.pdf-sheet canvas { display: block; margin: 0 auto; }
+.file-error { position: absolute; inset: 60px 0 auto; margin: 0; padding: 24px; text-align: center; color: var(--muted); }
+/* An audio file on the watch page: a low frame, no black picture. */
+.player-slot.audio { aspect-ratio: auto; height: 150px; }
+.player-frame.audio { background: var(--surface-2); }
+.player-holder > audio { position: absolute; inset: auto 12px 14px; width: calc(100% - 24px); }
+.audio-face { position: absolute; inset: 16px 16px auto; text-align: center; font-size: 1.15rem; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.player-frame.docked.audio { aspect-ratio: auto; height: 120px; }
+.player-frame.docked .audio-face { font-size: 0.95rem; -webkit-line-clamp: 1; }

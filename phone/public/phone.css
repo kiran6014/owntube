@@ -305,3 +305,26 @@ a.tool { display: grid; place-items: center; color: inherit; text-decoration: no
   .watch .big { width: 48px; height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- pictures, PDFs and audio of a playlist ---------- */
+.audio-face { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 16px 24px; text-align: center; font-weight: 600; font-size: 1.1rem; background: #15151a; overflow: hidden; }
+.audio-face span { font-size: 2.2rem; }
+.audio-face small { font-weight: 400; color: var(--muted); white-space: pre-wrap; }
+.file-screen { position: fixed; inset: 0; display: flex; flex-direction: column; padding-top: var(--top); background: var(--bg); }
+.file-screen .top { flex: none; min-height: 50px; margin: 0; padding: 5px 16px; }
+.file-screen h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-view { position: relative; flex: 1 1 0; min-height: 0; background: #15151a; overflow: hidden; }
+.file-view iframe { width: 100%; height: 100%; border: 0; display: block; }
+.file-image { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; overflow: auto; }
+.file-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.file-view.large .file-image img { width: 250%; max-width: none; height: auto; min-height: 100%; }
+.file-view.pdf { display: flex; flex-direction: column; }
+.pdf-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px; }
+.pdf-bar .btn { min-width: 44px; padding: 4px 10px; white-space: nowrap; }
+.pdf-count { min-width: 3.6em; text-align: center; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.pdf-gap { flex: 1; }
+.pdf-sheet { flex: 1; min-height: 0; overflow: auto; }
+.pdf-sheet canvas { display: block; margin: 0 auto; }
+.file-error { position: absolute; inset: 60px 0 auto; padding: 24px; text-align: center; color: var(--muted); }
+.file-about { flex: none; max-height: 22dvh; overflow-y: auto; padding: 10px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-nav { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 18px calc(8px + var(--bottom)); }

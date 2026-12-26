@@ -122,7 +122,7 @@ export function renderDashboard(view, header) {
     }
     // Fun-time videos are rewards, not tasks.
     const lists = lib.playlists.filter((x) => !x.earned && x.videoIds.length);
-    const videos = lib.videos.filter((x) => !x.earned);
+    const videos = lib.videos.filter((x) => !x.earned && !x.kind); // pictures, PDFs and audio aren't tasks
     if (!videos.length) return toast(`${u.name}’s library is empty. Add videos to it on the website first.`, 'warn');
     const what = h('select', {}, lists.length ? h('optgroup', { label: 'Playlists' }, lists.map((x) => h('option', { value: `playlist:${x.id}` }, `${x.name} (${x.videoIds.length})`))) : null, h('optgroup', { label: 'Videos' }, videos.map((x) => h('option', { value: `video:${x.id}` }, x.title))));
     const often = h('select', {}, Object.entries(EVERY).map(([v, t]) => h('option', { value: v }, t)));

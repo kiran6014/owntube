@@ -1,12 +1,13 @@
 // Owntube Phone: signing in, the three tabs and moving between screens.
-import { state, refresh, onChange, watchForChanges, isAdmin } from '/js/state.js';
+import { state, refresh, onChange, videoById, watchForChanges, isAdmin } from '/js/state.js';
 import { setViewingAs } from '/js/api.js';
-import { h, toast, openModal, prefs } from '/js/ui.js';
+import { h, toast, openModal, prefs, isPage } from '/js/ui.js';
 import { renderTest, leaveTest, canTest } from '/js/test.js';
 import { loopsFor } from '/js/test-core.js';
 import { icon } from './icons.js';
 import { renderLists, renderPlaylist } from './lists.js';
 import { renderPlayer } from './player-screen.js';
+import { renderFile } from './file-screen.js';
 import { renderDashboard } from './dashboard.js';
 import { clearAndReload, isOutdated, runningVersion, watchVersion } from './version.js';
 
@@ -125,7 +126,7 @@ function show() {
   drawTabs(name === 'v' ? 'play' : name);
   const header = (title) => h('header', { class: 'top' }, h('h1', {}, title), h('button', { class: 'round', type: 'button', 'aria-label': 'Your account', onclick: account }, icon('more')));
   document.body.dataset.screen = name === 'v' ? 'player' : name === 'play' ? 'lists' : name;
-  if (name === 'v') leave = renderPlayer(view, id, new URLSearchParams(query).get('list'));
+  if (name === 'v') leave = (isPage(videoById(id)) ? renderFile : renderPlayer)(view, id, new URLSearchParams(query).get('list'));
   else if (name === 'test') {
     const body = h('div', { class: 'test' });
     view.replaceChildren(body);

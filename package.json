@@ -20,6 +20,7 @@
     "@tesseract.js-data/fra": "^1.0.0",
     "express": "^5.3.0",
     "multer": "^2.5.0",
+    "pdfjs-dist": "^6.5.438",
     "sortablejs": "^1.15.7",
     "tesseract.js": "^7.0.0"
   }
