@@ -1,8 +1,9 @@
 // What 💡 Explain asks, and whom: your tutor prompt and one line. Used by the
 // website, the phone app and the server.
 
-/** The three you can choose from; the first is the default. */
-export const ENGINES = { google: 'Google window', gemini: 'Gemini', readyserver: 'ReadyServer' };
+/** The three you can choose from. The Google window is the backup, Gemini needs a key. */
+export const ENGINES = { readyserver: 'ReadyServer', google: 'Google window', gemini: 'Gemini' };
+export const DEFAULT_ENGINE = 'readyserver';
 /** Who wrote a saved explanation. */
 export const byName = (by) => ENGINES[by] || 'You';
 

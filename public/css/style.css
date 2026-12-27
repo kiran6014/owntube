@@ -880,6 +880,13 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .explain-panel header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .explain-panel h3 { margin: 0; font-size: 1rem; }
 .explain-panel > p { margin: 0 0 10px; }
+.explain-away { margin: 10px 0 0; }
+.explain-line { margin: 0 0 10px; min-height: 0; }
+/* The explanation in its own window (explanation.html). A phone has no second window to put beside it. */
+@media (pointer: coarse) { .explain-own { display: none; } }
+.explain-window { padding: 14px; }
+.explain-window .explain-panel { margin: 0; padding: 0; border: 0; background: none; }
+.explain-window main:not(:empty) + .explain-idle { display: none; }
 .explain-edit { display: grid; gap: 8px; }
 .explain-edit p { margin: 0; }
 .explain-edit textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.45; padding: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }

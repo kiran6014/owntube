@@ -58,6 +58,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   const state = () => page.evaluate(() => window.__p.getPlayerState());
 
   // ---- the first line opens the window, with the prompt and both lines ----
+  await api('PUT', '/api/admin/explain/engine', { engine: 'google' });
   await page.goto(`${base}/#/watch/${video.id}`);
   await page.waitForSelector('.line-panel .muted');
   // Exactly one Explain button, whatever the page shows.
