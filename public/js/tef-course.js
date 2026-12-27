@@ -40,7 +40,34 @@ const GOALS = {
   bqkLrtyKH3I: ['At the police station: say what happened, simply', 'Describe an object you lost', 'Answer questions about yourself'],
   wYshWROOzZE: ['Describe a person: hair, eyes, height', 'avoir or être: il a les cheveux bruns, il est grand', 'Guess who: describe someone you know'],
   '33QqE762tTc': ['French comics and their heroes', 'Describe a character: look and personality', 'Say what you like to read, and why'],
+  '7rHMqnsLdAU': ['The past with avoir: j’ai mangé, tu as mangé…', 'Participles in -é, -i and -u; fait, pris, mis', 'Tell three things you did yesterday'],
+  cIvhqhA1mTA: ['The past with être: je suis allé, elle est partie', 'The ending agrees after être: allé, allée, allés, allées', 'The negative: je n’ai pas mangé, je ne suis pas allé'],
+  lDyvZHGsTzc: ['Rules: il faut, on doit, on peut', 'What is not allowed: il est interdit de + infinitive', 'Say five rules of your home or your work'],
+  JoqyUK23iSI: ['le, la, l’, les in place of a noun: je le vois, je la prends', 'The pronoun stands before the verb', 'The negative: je ne le vois pas'],
+  nQhqfVjGigA: ['Words for moving house: boxes, a truck, the keys', 'Rooms and furniture', 'Say where things go: dans, sur, sous, à côté de'],
+  Zkbf2_3WT_w: ['Tell what happened, in the past', 'Order: d’abord, ensuite, après, enfin', 'Use le, la, les for the things you moved'],
+  'WG-VcklHJCo': ['Parts of the body', 'j’ai mal à la tête, au dos, aux pieds', 'Say how you feel: je suis malade, j’ai de la fièvre'],
+  IiNkWRThDEg: ['Tell the doctor your symptoms, and since when: depuis', 'Understand the questions and the advice', 'Play the whole visit, both persons'],
+  'Tn_-TaxpqEI': ['Ask for medicine: je voudrais quelque chose pour…', 'How often to take it: trois fois par jour, avant le repas', 'Understand a prescription'],
+  kYSv12Yqi9o: ['Sports: faire du, de la, de l’; jouer au', 'Simple instructions: levez, pliez, respirez', 'Say how often you do sport'],
+  A9LmEf0AXac: ['Healthy food, and what to avoid', 'trop de, assez de, peu de, beaucoup de', 'Say what you eat on a normal day'],
+  D6BhaX6Vd3k: ['Give advice: tu devrais, vous devriez + infinitive', 'The imperative: mange, dors, bois; ne fume pas', 'Give a friend five pieces of advice'],
+  '4A9IFEZOAJY': ['Holidays: where, when, with whom', 'Places: à la mer, à la montagne, à la campagne', 'Say what you do there, and what you did last time'],
+  PphxLIExi5o: ['Book a room: dates, persons, price', 'Words of the hotel: la clé, la réception, le petit déjeuner', 'Report a problem: il n’y a pas de…, … ne marche pas'],
+  v0uNBzgVv9Y: ['Buy a ticket: un aller simple, un aller-retour', 'Times, platforms and delays', 'Understand a station announcement'],
+  TO4D3HMJKkY: ['Words for art and for nature', 'Describe a place or a picture', 'Give an opinion: je trouve que, à mon avis'],
+  ZRrvuJjuatY: ['The imparfait: j’étais, j’avais, il faisait', 'Habits: quand j’étais petit, je jouais…', 'Descriptions in the past: weather, people, places'],
+  Yhfimked8pU: ['Tell a trip with both past tenses', 'Event or background: il pleuvait, puis nous sommes partis', 'Words of time: hier, l’année dernière, il y a'],
+  lRWat7O9hrQ: ['School subjects and diplomas', 'Say what you studied, where and when', 'Ask someone about their studies'],
+  'vFeWH7zur_Y': ['Describe a university: buildings, courses, students', 'A student’s day, with the times', 'Compare it with a school you know'],
+  NTdMBpeATHM: ['A year off between two studies: l’année de césure', 'Plans: je vais, je voudrais, j’ai envie de + infinitive', 'Give reasons: parce que, pour'],
+  EOEwyzDif5U: ['Jobs, masculine and feminine', 'What people do in their job', 'Say what you would like to do: j’aimerais devenir…'],
+  S2alNfQlBmY: ['Words of the office: colleagues, meetings, tasks', 'Say who does what in a company', 'Write a short message to a colleague'],
 };
+
+/** Chapters that need two days, their homework included: the minute of the video to stop at on the first day. */
+const TWO_DAYS = { fw0wTgn_CDs: 45, 'zMYi-vedT2E': 55, UIl1pLLsxqw: 45, Zmpea6IlKE8: 50 };
+export const stopAt = (lesson) => TWO_DAYS[lesson.main.youtubeId] || 0;
 
 const HOMEWORK = /homework|devoirs/i;
 const PRACTICE = /sentences/i;
@@ -75,9 +102,17 @@ export const lessonName = (title) => {
   return m ? m[0] : title;
 };
 
+/** "Unité 7, Chap. 3 : Le règlement" → "7.3", the exam of a unit → "exam 7"; else the name. */
+export function lessonNumber(lesson) {
+  const unit = /unité\s*(\d+)/i.exec(lesson.main.title)?.[1];
+  const chapter = /(?:lesson|leçon|chapitre|chap\.?)\s*(\d+)/i.exec(lesson.main.title)?.[1];
+  return unit && chapter ? `${unit}.${chapter}` : unit && lesson.exam ? `exam ${unit}` : lessonName(lesson.main.title);
+}
+
 /** What to learn in a lesson: { points, known }. known: written for this very lesson. */
 export function goalsOf(lesson) {
   const own = GOALS[lesson.main.youtubeId];
+  if (/delf/i.test(lesson.main.title)) return { known: true, points: ['The whole course: do it without your notes, and keep to the time', 'Write down what you got wrong', 'Watch the lessons about it again on the next days'] };
   if (lesson.exam) return { known: true, points: ['Everything of this unit: do it without your notes', 'Write down what you got wrong', 'Watch those parts of the unit again before you go on'] };
   if (own?.length) return { known: true, points: own };
   const about = lessonName(lesson.main.title).split(/\s[:–-]\s/).slice(1).join(' ').trim();

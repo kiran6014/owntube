@@ -9,8 +9,8 @@ import { h, toast, openModal, confirmDialog, formDialog, prefs } from './ui.js';
 import { today } from './tracking.js';
 import { historyOf } from './test-core.js';
 import { setGuidedTest, GUIDED } from './test.js';
-import { HOW, PLAN, PRESETS, TASKS, TEST_OF, WEEKS, addDays, lessonTitle, lessonsOf, loopVideos, mondayOf, nextLevel, nextLesson, planOf, stepsFor, tasksFor, weekOf, weekOne } from './tef-plan.js';
-import { goalsOf } from './tef-course.js';
+import { HOW, PRESETS, TASKS, TEST_OF, WEEKS, addDays, forecast, lessonTitle, lessonsOf, loopVideos, mondayOf, nextLevel, nextLesson, planOf, stepsFor, tasksFor, weekOf } from './tef-plan.js';
+import { goalsOf, stopAt } from './tef-course.js';
 
 const PAGE = '#/tef';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -73,7 +73,7 @@ async function startTask(date, id) {
   if (again) {
     const { results } = await api.testResults();
     const steps = stepsFor(t, {
-      day: date, week: weekOf(data.start, date, data.repeats), videos: ownVideos(), course: course(), lessons: data.lessons, learnt: data.learnt, videoId: data.videoId,
+      day: date, week: weekOf(data.start, date, data.repeats), videos: ownVideos(), course: course(), lessons: data.lessons, half: data.half, learnt: data.learnt, videoId: data.videoId,
       tested: historyOf(results), fr: historyOf(results, 'fr'), gap: historyOf(results, 'gap'),
     });
     await patch(date, id, { status: 'doing', steps, step: 0 });
@@ -114,7 +114,7 @@ async function beginStep({ silent = false } = {}) {
 
 /** The page a step opens, for steps that only open one. */
 function toolOf(step) {
-  if (['course.watch', 'course.homework', 'course.exam'].includes(step.key)) return `#/watch/${step.videoId}${data.courseId ? `?list=${data.courseId}` : ''}`;
+  if (['course.watch', 'course.first', 'course.rest', 'course.homework', 'course.exam'].includes(step.key)) return `#/watch/${step.videoId}${data.courseId ? `?list=${data.courseId}` : ''}`;
   return HOW[step.key].page || '';
 }
 function goTo(hash) {
@@ -193,6 +193,7 @@ async function finishTask({ lesson = true } = {}) {
   await flush();
   await saveDraft(date, id);
   if (lesson && step?.key === 'course.recall') await call(() => api.tefLearnt(today(), { lesson: step.lesson }));
+  if (step?.key === 'course.first') await call(() => api.tefLearnt(today(), { half: step.lesson }));
   await patch(date, id, { status: 'done' });
   closeRun();
   toast(`✓ Done: ${nameOf(t)}`);
@@ -268,10 +269,16 @@ function hideBox(key) {
     onchange: (e) => change(e.target.checked ? { hide: key } : { show: key }).catch((err) => toast(err.message, 'error')),
   }), 'Don’t show this again');
 }
+/** The minute at which a long lesson is cut in two. */
+function minuteOf(step) {
+  if (step.key !== 'course.first' && step.key !== 'course.rest') return '';
+  const stop = stopAt({ main: videoById(step.videoId) });
+  return step.key === 'course.first' ? `up to minute ${stop}` : `from minute ${stop}`;
+}
 /** Where the step is: "Step 3 of 5 · Une belle journée · 20 loops". */
 function whereText(t, step) {
   const n = step.keys?.length || step.loops?.length;
-  return [`Step ${t.step + 1} of ${t.steps.length}`, step.videoId ? videoById(step.videoId)?.title : '', n ? `${n} loop${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+  return [`Step ${t.step + 1} of ${t.steps.length}`, step.videoId ? videoById(step.videoId)?.title : '', minuteOf(step), n ? `${n} loop${n === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
 }
 /** The instructions of a step in a dialog. Resolves to true when Start is pressed. */
 function instructions(step, { start = false } = {}) {
@@ -313,7 +320,7 @@ function drawBar() {
   bar.replaceChildren(
     h('a', { class: 'tef-now', href: PAGE, title: whereText(t, step) },
       h('b', {}, `${iconOf(t)} ${HOW[step.key].title}`),
-      h('span', { class: 'muted' }, run.over ? '✓ This step is finished' : run.paused ? 'Paused' : `Step ${t.step + 1} of ${t.steps.length} · ${nameOf(t)}`)),
+      h('span', { class: 'muted' }, run.over ? '✓ This step is finished' : run.paused ? 'Paused' : [`Step ${t.step + 1} of ${t.steps.length}`, minuteOf(step) || nameOf(t)].join(' · '))),
     clockText,
     icon(run.paused ? '▶' : '⏸', run.paused ? 'Go on with this step' : 'Pause the clock', () => pause()),
     icon('?', 'What to do in this step', () => instructions(step)),
@@ -364,7 +371,7 @@ function draw() {
     h('div', { class: 'page-header' },
       h('h1', {}, `Today, ${dateText(day)}`),
       h('button', { class: 'btn small', type: 'button', onclick: () => leave() }, 'Leave TEF mode'),
-      h('p', { class: 'sub' }, n ? `Week ${n} of ${WEEKS} · ${planOf(n).output}` : `First day. Week 1 starts on ${dateText(data.weekOne)}.`)),
+      h('p', { class: 'sub' }, n ? `Week ${n} of ${WEEKS} · ${planOf(n, data.days[data.day]?.some((t) => t.type === 'course')).output}` : `First day. Week 1 starts on ${dateText(data.weekOne)}.`)),
     run && run.date === day && isPageStep() ? stepCard() : nextCard(tasks),
     dayPanel(day),
     weekPanel(),
@@ -560,15 +567,13 @@ function progressPanel() {
 }
 
 function planPanel() {
-  const one = weekOne(data.start);
-  const rows = PLAN.map((w, i) => {
-    let monday = addDays(one, 7 * i);
-    while (weekOf(data.start, monday, data.repeats) < i + 1) monday = addDays(monday, 7);
-    return h('tr', { class: data.week === i + 1 ? 'now' : '' }, h('td', {}, String(i + 1)), h('td', {}, shortDate(monday)), h('td', {}, w.loops ? String(w.loops * 5) : '–'), h('td', {}, w.grammar), h('td', {}, w.output, w.check ? h('div', { class: 'muted small' }, w.check) : null));
-  });
+  const lessons = lessonsOf(ownVideos(), course());
+  const rows = forecast(data, data.day, lessons).map((w) => h('tr', { class: data.week === w.n ? 'now' : '' }, h('td', {}, String(w.n)), h('td', {}, shortDate(w.monday)), h('td', {}, w.loops ? String(w.loops) : '–'),
+    h('td', {}, [w.lessons.length > 1 ? `Lessons ${w.lessons[0]} to ${w.lessons.at(-1)}` : w.lessons.length ? `Lesson ${w.lessons[0]}` : '', ...w.grammar].filter(Boolean).join('; ')),
+    h('td', {}, w.output, w.check ? h('div', { class: 'muted small' }, w.check) : null)));
   return h('details', { class: 'panel tef-more' }, h('summary', {}, 'The whole plan, week by week'),
-    h('div', { class: 'tef-scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Week', 'Starts', 'New loops', 'Grammar', 'Speaking, writing and exam practice'].map((x) => h('th', {}, x)))), h('tbody', {}, rows))),
-    h('p', { class: 'muted small' }, 'While your course has lessons left, the course teaches the grammar. The grammar topics start after its last lesson.'));
+    h('div', { class: 'tef-scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Week', 'Starts', 'New loops', lessons.length ? 'Course, then grammar' : 'Grammar', 'Speaking, writing and exam practice'].map((x) => h('th', {}, x)))), h('tbody', {}, rows))),
+    lessons.length ? h('p', { class: 'muted small' }, 'This is how it goes with a lesson every day from now on; long lessons take two days. While the course runs, it teaches the grammar. The grammar topics start after its last lesson.') : null);
 }
 
 function choicesPanel() {

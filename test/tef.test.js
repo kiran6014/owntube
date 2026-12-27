@@ -7,7 +7,7 @@ import { createApp } from '../server.js';
 import { cleanTef } from '../lib/tef.js';
 import { serverDay } from '../lib/tracking.js';
 import { ADMIN, login } from './helpers.js';
-import { HOW, PLAN, PRESETS, TASKS, TEST_OF, WEEKS, addDays, mondayOf, nextLevel, stepsFor, tasksFor, weekOf, weekOne, weekday } from '../public/js/tef-plan.js';
+import { HOW, PLAN, PRESETS, TASKS, TEST_OF, WEEKS, aboutOf, addDays, forecast, lessonAbout, mondayOf, nextLevel, stepsFor, tasksFor, weekOf, weekOne, weekday } from '../public/js/tef-plan.js';
 import { ROAD_TO_A1, courseLessons, goalsOf, lessonName } from '../public/js/tef-course.js';
 
 const sum = (tasks) => tasks.reduce((n, t) => n + t.minutes, 0);
@@ -111,6 +111,38 @@ test('tef: the steps of new loops and of the review', () => {
   assert.deepEqual(steps('review', {}), [{ key: 'review.free' }]);
 });
 
+test('tef: a long lesson takes two days, and the plan shows when each comes', () => {
+  const list = [['a', 'Unité 2, Chapitre 6 : Parler de son Amoureux'], ['b', 'Unité 2 : Examen Final !'], ['c', 'Unité 3, Chapitre 1 : Le Marché Parisien', 'fw0wTgn_CDs'], ['d', 'NLF French Course for Beginners, Unité 3.1 : Devoirs'], ['e', 'Unité 7, Chap. 3 : Le règlement']];
+  const videos = list.map(([id, title, youtubeId = id]) => ({ id, title, youtubeId }));
+  const course = { videoIds: ['a', 'b', 'c', 'd', 'e'] };
+  const lessons = courseLessons(videos);
+  const done = { a: '2027-01-05', b: '2027-01-06' };
+  const steps = (half) => stepsFor({ type: 'course' }, { day: '2027-01-07', week: 2, videos, course, lessons: done, half }).map((s) => [s.key, s.videoId]);
+  assert.deepEqual(steps({}), [['course.goals', 'c'], ['course.first', 'c']]);
+  assert.deepEqual(steps({ c: '2027-01-07' }), [['course.rest', 'c'], ['course.homework', 'd'], ['course.recall', 'c']]);
+  assert.match(lessonAbout(lessons[2]), /Marché Parisien\. Day 1 of 2: up to minute 45$/);
+  assert.match(lessonAbout(lessons[2], { c: '2027-01-07' }), /Day 2 of 2/);
+  assert.equal(lessonAbout(lessons[0]), 'Unité 2, Chapitre 6 : Parler de son Amoureux');
+
+  const state = { start: '2026-12-27', repeats: [], days: {}, lessons: done, half: {} };
+  // Friday: the first half today, the rest on Saturday, the next lesson on Sunday.
+  let weeks = forecast(state, '2027-01-08', lessons);
+  assert.deepEqual([weeks[1].monday, weeks[1].lessons, weeks[2].lessons], ['2027-01-04', ['2.6', 'exam 2', '3.1', '7.3'], []]);
+  assert.equal(weeks[2].grammar[0], PLAN[2].grammar, 'after the course, grammar goes on with the past');
+  weeks = forecast(state, '2027-01-09', lessons);
+  assert.deepEqual([weeks[1].lessons, weeks[2].lessons], [['2.6', 'exam 2', '3.1'], ['7.3']], 'a day later, the last lesson moves to Monday');
+  assert.deepEqual(forecast({ ...state, half: { c: '2027-01-08' } }, '2027-01-09', lessons)[1].lessons.at(-1), '7.3');
+  // Without a course, grammar is there from the first week.
+  assert.equal(forecast({ ...state, lessons: {} }, '2026-12-27')[0].grammar[0], PLAN[0].grammar);
+});
+
+test('tef: the checks are in weeks 5, 8, 11 and 17', () => {
+  assert.deepEqual(PLAN.map((w, i) => (w.check ? i + 1 : 0)).filter(Boolean), [5, 8, 11, 17]);
+  assert.match(aboutOf('exam', 5, 6, true), /^First check.*Unités 1 to 5/);
+  assert.match(aboutOf('exam', 8, 6, true), /^A2 check/);
+  assert.match(aboutOf('exam', 3, 6, true), /your day and your family/);
+});
+
 test('tef: a damaged file is made valid', () => {
   const d = cleanTef({ on: 'yes', start: 'soon', courseId: 7, hidden: ['nope', 'loops.learn'], learnt: { 'a/b': '2027-01-01', 'a/c': 'x', '../': '2027-01-01' }, days: { '2027-01-01': [{ id: 'review', type: 'review', status: 'odd', seconds: -5, steps: [{ key: '<b>' }] }, { type: 'x' }], bad: [] } });
   assert.deepEqual([d.on, d.start, d.courseId, d.hidden, d.learnt, Object.keys(d.days)], [false, '', null, ['loops.learn'], { 'a/b': '2027-01-01' }, ['2027-01-01']]);
@@ -188,6 +220,9 @@ test('tef: a day is planned, recorded and kept', async () => {
   assert.ok(d.days[day].some((x) => x.id === 'course'), 'it was started, so it stays');
   assert.ok(d.days[day].some((x) => x.id === own.id));
   assert.equal((await call('PUT', at, { courseId: 'gone' })).status, 404);
+
+  await call('POST', `/api/admin/tef/learnt?day=${day}`, { half: ids[8] });
+  assert.deepEqual((await call('GET', at)).body.half, { [ids[8]]: day });
 
   // Instructions, and a repeated week.
   d = (await call('PUT', at, { hide: 'loops.learn' })).body;
