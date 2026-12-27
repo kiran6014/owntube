@@ -14,7 +14,7 @@ A private video library for a family that runs on your own computer or server. I
 - **Study tools** (YouTube, uploads and, except speed, Facebook):
   - speed from 0.5× to 2×, in steps of 0.1 (**−** and **+**)
   - jump back or forward 3 seconds
-  - **A-B loop** with a repeat count (2× to 10×, or forever) and an optional pause between repeats for shadowing
+  - **A-B loop** with a repeat count (1, 2, 5, 7 or 10×, or forever) and an optional pause between repeats for shadowing
   - **saved loops**: keep as many A-B loops per video as you like, name them, and play them one after another
   - subtitles on/off
   - timestamped notes per video (click a time to jump back)
@@ -453,7 +453,7 @@ TELEGRAM_PLAYLIST=Tinbox
 
 These are the default keys. **Change them in ⚙ Settings › Keyboard shortcuts**: click a key, then press the new one (Esc cancels). Each action can have two keys, ✕ removes a key and **Reset all to the defaults** brings the original keys back. If the key you press already belongs to another action, Owntube says so and asks whether to move it; keys used twice are marked in red. Tab, Enter and Esc can't be shortcuts. Your keys are saved with your account (in your `library.json`), so they are the same on every computer you log in on; each child has their own.
 
-A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Under *Repeats* set **🔁** to **3×** (with **−** and **+**, or click it for the list) and **⏸ › Pause 3s between**, then repeat the sentence aloud during each pause.
+A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Under *Repeats* set **🔁** to **5×** (with **−** and **+**, or click it for the list) and press **⏸** until it says **3s** (each press goes on: 1, 2, 3, 5 seconds, no pause), then repeat the sentence aloud during each pause.
 
 ### Mark sentences (tap-to-mark loops)
 
@@ -511,6 +511,10 @@ When ReadyServer can't answer, the panel says why and has **Ask in a Google wind
 
 **On a second screen.** **⧉ Own window** in the explanation moves it to its own browser window; drag that to your other screen. It shows the line and its explanation, goes along with the loops and with the next video, and **💡 Explain** answers there. Everything in the panel works there too. While you guess half of a loop it hides the answer. It closes together with Owntube, and the next time you press **💡 Explain** it opens again by itself, with the same size and, where the browser allows it, in the same place (Chrome may put a new window on the screen Owntube is on). **⇲ Back under the video**, or closing the window yourself, puts it back for good. If nothing opens, allow pop-ups for Owntube.
 
+**Brightness.** The window has its own **🔆 Brightness** slider at the top, remembered in this browser. The slider in Owntube's top bar does not change this window.
+
+**Learn and Test mode.** **L** and **T** in the *Saved loops* buttons (parent only, like the explanations). In **Learn mode** the open explanation, in its own window or under the video, shows the saved explanation of each loop as it starts. A line without one is not asked by itself: press **💡 Explain**, or **Explain all loops** beforehand. In **Test mode** the explanation of each loop is hidden until you press **👁 Show explanation** (or **💡 Explain**); **🙈 Hide** puts it away, and the next loop starts hidden again. The French and English line under the video stays; to hide half of that too, use **◐ French** or **◑ English** under *Play*.
+
 **Comparing them.** Press **↻ Ask again** with another one: the last answer of each is kept. The buttons above the text switch between them and show how many seconds Gemini and ReadyServer took. **✓ Keep only this one** deletes the others.
 
 - **Google window with the extension** (see below, version 1.6.0): the first line opens the window and starts the conversation. For the next line the extension brings the window to the front and puts the line in its box: press **Enter** there. Each answer is saved on its own loop. Your own questions in that window are not saved.
@@ -543,7 +547,7 @@ When ReadyServer can't answer, the panel says why and has **Ask in a Google wind
 
 Without a child's token the extension records nothing on your computer. A child's copy never gets access to google.com: Chrome only gives it when you allow it on that settings page.
 
-**Whole videos, overnight, with the extension.** On **💡 Explanations** tick the videos and press **💡 Explain … lines**. Within a minute the extension opens one Google window and asks line by line, with a random pause of 1 to 10 seconds in between. Lines that already have an explanation are skipped, and each French line is asked once. Leave Chrome open, the laptop's lid open and the charger in; the screen may go dark. The page shows how far it is, and in the morning which lines failed and why, with **Try the failed again**. The list is kept by Owntube, so a run goes on by itself after Chrome or the server was restarted. **Stop** and **Go on** work at any time.
+**Whole videos, overnight, with the extension.** On **💡 Explanations** tick the videos and press **💡 Explain … lines**. The list has three parts: videos marked 💬 (subtitles ready) first, then those not ready yet, then those that are all explained. The buttons above it show just one part (ticks on videos that are then hidden are taken off), and **⇅** changes the order: newest, title, or most lines to explain. Within a minute the extension opens one Google window and asks line by line, with a random pause of 1 to 10 seconds in between. Lines that already have an explanation are skipped, and each French line is asked once. Leave Chrome open, the laptop's lid open and the charger in; the screen may go dark. The page shows how far it is, and in the morning which lines failed and why, with **Try the failed again**. The list is kept by Owntube, so a run goes on by itself after Chrome or the server was restarted. **Stop** and **Go on** work at any time.
 
 **When the extension stops by itself.** If Google shows a sign-in page or its *unusual traffic* check, the run stops at once and says so; Owntube does not answer such a page. It also stops after five failed lines in a row, because then Google's page has probably changed. Only `extension/google-answer.js` knows how to read that page.
 
@@ -906,6 +910,15 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-27: Learn and Test mode, brightness, simpler repeats
+
+- **L** and **T** in the *Saved loops* buttons: **Learn mode** shows the explanation of each loop by itself, **Test mode** hides it until you ask (see *Explain a subtitle*). Learn mode is on at first.
+- While a line is being asked, the explanation now goes along with the next loops instead of waiting for the answer.
+- **🔆 Brightness** in the explanation's own window, separate from the main page. At 100% its text is stronger than before.
+- **Repeats**: 1, 2, 5, 7, 10 or forever. **⏸ Pause** changes with each press (1, 2, 3, 5 seconds, no pause) instead of opening a list. A number you had chosen that is gone becomes the closest one. The phone app keeps its own choices.
+- **💡 Explanations**: videos with subtitles ready (💬) come first, apart from those not ready and those already explained, with filter buttons and a sort button.
+- Check: `node test/browser/learn-test.cjs`.
 
 ### 2026-12-27: ReadyServer is the default, explanation in its own window
 

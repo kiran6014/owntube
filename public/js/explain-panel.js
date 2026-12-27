@@ -4,6 +4,8 @@
 // Chrome extension saves its answers here, and without the extension you paste
 // them. Gemini and ReadyServer are asked by the server, and the answer comes back
 // here. The last answer of each is kept, so you can compare them and keep the best.
+// Learn mode shows the explanation of every loop that plays; Test mode hides each
+// one until you ask for it.
 // ⧉ moves the panel to a window of its own (explain-window.js).
 import { api } from './api.js';
 import { h, toast } from './ui.js';
@@ -15,7 +17,7 @@ const LOOK_EVERY_MS = 2000;
 const WAIT_MS = 200_000; // the extension gives up after 180 s
 
 /** onChange() is called when the saved explanations were loaded again. */
-export function explainPanel(video, { onChange = () => {} } = {}) {
+export function explainPanel(video, { onChange = () => {}, test = false } = {}) {
   let texts = {};
   let online = false; // the extension is there to save the answer
   let trouble = null; // why the extension saved no answer
@@ -24,13 +26,14 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
   let engine = DEFAULT_ENGINE; // the one you chose
   let answering = ''; // who is being asked, and since when
   let since = 0;
+  let askingId = null; // the loop the server is being asked about, also while you look at another
   let pasteBy; // whose answer you paste: 'google', or nobody's when you correct a saved one
   let filling = false; // you started a run for this video: look for new texts
   let problem = ''; // why the server got no answer
   let loop = null; // { id, text: { fr, en } } the panel is about
   let mode = 'closed'; // closed, view, wait (for the window), asking (the server), failed, edit, remove (sure?)
   let inWindow = false; // the panel is in its own window
-  let hidden = false; // guessing: the explanation would give the answer
+  let hidden = false; // guessing, or Test mode: the explanation would give the answer
   let wasSecret = false;
   let timer = null;
   let asked = null; // when the last answer of Google was saved, before it was asked again
@@ -75,13 +78,13 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     const head = h('header', {},
       h('h3', {}, '💡 Explanation'),
       h('span', { class: 'controls' },
-        mode === 'view' && saved && !hidden ? [btn('✎ Edit', () => paste()), btn('🗑 Delete', () => show('remove')), btn('↻ Ask again', ask, 'btn small', 'The answers of the others stay, so you can compare them'), chooser(), all()] : null,
+        mode === 'view' && saved && !hidden ? [test && btn('🙈 Hide', () => hide(true)), btn('✎ Edit', () => paste()), btn('🗑 Delete', () => show('remove')), btn('↻ Ask again', ask, 'btn small', 'The answers of the others stay, so you can compare them'), chooser(), all()] : null,
         move,
         !inWindow && h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the explanation', title: 'Close', onclick: () => show('closed') }, '✕')));
     let body;
     if (mode === 'edit') body = editor(pasteBy ? '' : saved?.text || '');
     else if (mode === 'remove') body = [h('p', {}, 'Delete this explanation?'), h('span', { class: 'controls' }, btn('Delete', remove, 'btn small danger'), btn('Cancel', () => show('view')))];
-    else if (hidden) body = h('p', { class: 'muted' }, 'Hidden while you guess. Press Explain to see it anyway.');
+    else if (hidden && saved) body = [h('p', { class: 'muted' }, wasSecret ? 'Hidden while you guess.' : 'Test mode: the explanation is hidden.'), btn('👁 Show explanation', () => hide(false), 'btn small primary')];
     else if (mode === 'asking') body = [
       h('p', { role: 'status' }, `⏳ Asking ${ENGINES[answering]}. This can take half a minute, or longer when it is busy. `, h('span', { class: 'explain-secs muted' }, seconds())),
       h('p', { class: 'muted small' }, 'You can go on meanwhile: the answer is saved on this line.'),
@@ -93,6 +96,11 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     // On another screen you don't see the line under the video.
     const line = inWindow && mode !== 'edit' && !hidden ? h('div', { class: 'line-text explain-line' }, h('p', { class: 'line-fr', lang: 'fr' }, loop.text.fr), loop.text.en ? h('p', { class: 'line-en' }, loop.text.en) : null) : null;
     el.replaceChildren(...[head, line, body].flat().filter(Boolean));
+  }
+
+  function hide(on) {
+    hidden = on;
+    draw();
   }
 
   const seconds = () => `${Math.round((Date.now() - since) / 1000)} s`;
@@ -191,16 +199,21 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     return engine === 'google' ? askWindow() : askServer(engine);
   }
 
-  async function askServer(who) {
-    const about = loop;
-    answering = who;
-    const mine = (since = Date.now());
+  function showAsking() {
     stopWaiting();
-    timer = setInterval(() => { 
+    timer = setInterval(() => {
       const shown = el.querySelector('.explain-secs');
       if (shown) shown.textContent = seconds();
     }, 1000);
     show('asking');
+  }
+
+  async function askServer(who) {
+    const about = loop;
+    answering = who;
+    const mine = (since = Date.now());
+    askingId = about.id;
+    showAsking();
     let failed = '';
     try {
       await api.explainAsk(video.id, about.id, who);
@@ -208,8 +221,13 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     } catch (err) {
       failed = err.message;
     }
-    // Closed, or another line was asked in the meantime: the answer is saved all the same.
-    if (mode !== 'asking' || loop !== about || since !== mine) return;
+    if (since !== mine) return; // another line was asked in the meantime: the answer is saved all the same
+    askingId = null;
+    if (mode !== 'asking') { // closed, or the video moved on to another loop
+      if (failed) say(failed, 'warn', 7000);
+      else if (mode === 'view' && loop.id === about.id) draw();
+      return;
+    }
     problem = failed;
     show(failed ? 'failed' : 'view');
   }
@@ -262,7 +280,7 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     has: (id) => Boolean(texts[id]),
     /** The 💡 button: the saved text at once, else the one you chose is asked. */
     async press(id, text) {
-      if (mode === 'view' && !hidden && loop?.id === id && texts[id]) return inWindow ? openExplainWindow() : show('closed');
+      if (mode === 'view' && !hidden && loop?.id === id && texts[id]) return !inWindow ? show('closed') : test ? hide(true) : openExplainWindow();
       // A click may open one window: Google's goes first.
       if (wantsExplainWindow() && (texts[id] || engine !== 'google' || online)) openExplainWindow();
       if (mode === 'asking' && loop?.id === id) return; // on its way
@@ -277,14 +295,22 @@ export function explainPanel(video, { onChange = () => {} } = {}) {
     follow(id, text, secret) {
       const guessAgain = secret && !wasSecret;
       wasSecret = secret;
-      if (mode === 'closed' || mode === 'wait' || mode === 'asking' || mode === 'remove' || (id === loop?.id && !guessAgain && !(hidden && !secret))) return;
+      const same = id === loop?.id;
+      if (mode === 'closed' || mode === 'wait' || mode === 'remove' || (same && (mode === 'asking' || (!guessAgain && !(hidden && !secret && !test))))) return;
       // An empty box goes away; what you typed or pasted stays.
       if (mode === 'edit') return typed() ? undefined : show('closed');
-      if (mode === 'failed') mode = 'view';
       loop = { id, text };
-      hidden = secret;
-      draw();
-      if (filling && !texts[id]) load().then(() => { if (mode === 'view' && loop.id === id) draw(); }).catch(() => {});
+      hidden = secret || test;
+      if (id === askingId) return showAsking();
+      show('view');
+      // Learn mode: it may have been saved since this page was opened.
+      if ((filling || !test) && !texts[id]) load().then(() => { if (mode === 'view' && loop.id === id) draw(); }).catch(() => {});
+    },
+    /** Test mode on or off (off: Learn mode). */
+    setTest(on) {
+      test = on;
+      hidden = on || wasSecret;
+      if (!typed()) draw();
     },
     destroy() {
       stopWaiting();

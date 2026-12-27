@@ -352,7 +352,12 @@ select.chip { padding-right: 26px; }
 /* Icon-only buttons (the name shows on hover). */
 .study .btn.small.icon { min-width: 32px; padding: 4px 6px; justify-content: center; }
 .study .btn.icon[aria-pressed='true'] { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 22%, var(--surface-2)); }
-.study .saved-loops-actions .btn.icon { flex: 0 1 32px; min-width: 25px; padding: 4px 2px; }
+.study .saved-loops-actions .btn.icon { flex: 0 1 32px; min-width: 22px; padding: 4px 2px; }
+.mode-pair { display: inline-flex; flex: 0 1 60px; min-width: 42px; }
+.study .mode-pair .mode-btn { font-weight: 700; color: var(--text); }
+.mode-pair .mode-btn:first-child { border-radius: 10px 0 0 10px; }
+.mode-pair .mode-btn:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
+.study .cycle-btn { min-width: 6.6em; }
 .saved-loops-actions .study-sep { margin: 2px 1px; }
 .saved-loops-head h3 .muted { font-weight: 400; }
 .loops { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
@@ -920,6 +925,16 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .explain-window { padding: 14px; }
 .explain-window .explain-panel { margin: 0; padding: 0; border: 0; background: none; }
 .explain-window main:not(:empty) + .explain-idle { display: none; }
+/* Its own brightness: at 100% stronger than the page's text. */
+html.explain-page { --text-full: #ffffff; --muted-full: #c6cdd9; }
+@media (prefers-color-scheme: light) { html.explain-page { --text-full: #000000; --muted-full: #3a4250; } }
+.explain-window .explain-dim { display: flex; justify-content: flex-end; padding: 0 24px; }
+.explain-dim .dim-slider { width: 130px; accent-color: var(--accent-2); }
+.explain-dim output { min-width: 3em; text-align: right; }
+.explain-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
+.explain-list h3 { margin: 18px 0 2px; font-size: .95rem; }
+.explain-list p { margin: 0; }
+.explain-list .subs-list { margin: 4px 0 0; }
 .explain-edit { display: grid; gap: 8px; }
 .explain-edit p { margin: 0; }
 .explain-edit textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.45; padding: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }

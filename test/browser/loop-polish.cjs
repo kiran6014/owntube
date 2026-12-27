@@ -107,19 +107,26 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   await page.click('button.pick-btn[aria-label^="Loop repeats"]');
   assert.equal(await page.isVisible('.pick-list[aria-label="Loop repeats"]'), true);
   if (shots) await page.locator('.panel.study').screenshot({ path: path.join(shots, 'repeats-menu.png') });
-  await page.getByRole('menuitemradio', { name: 'Play 3×' }).click();
+  assert.deepEqual(await page.$$eval('.pick-list[aria-label="Loop repeats"] button', (b) => b.map((x) => x.textContent.replace('✓', ''))), ['Play once', 'Play 2×', 'Play 5×', 'Play 7×', 'Play 10×', 'Repeat forever']);
+  await page.getByRole('menuitemradio', { name: 'Play 2×' }).click();
   assert.equal(await page.isVisible('.pick-list[aria-label="Loop repeats"]'), false, 'menu closes');
-  assert.equal((await page.textContent('button.pick-btn[aria-label^="Loop repeats"]')).trim(), '🔁 3×');
+  assert.equal((await page.textContent('button.pick-btn[aria-label^="Loop repeats"]')).trim(), '🔁 2×');
   // − and + beside it: one repeat fewer or more, forever after 10×.
   const repeats = async () => (await page.textContent('button.pick-btn[aria-label^="Loop repeats"]')).trim();
   await page.getByRole('button', { name: 'More repeats' }).click();
-  assert.equal(await repeats(), '🔁 4×');
-  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'More repeats' }).click();
+  assert.equal(await repeats(), '🔁 5×');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'More repeats' }).click();
   assert.equal(await repeats(), '🔁 ∞');
   assert.equal(await page.getByRole('button', { name: 'More repeats' }).isDisabled(), true);
   assert.equal(await page.evaluate(() => localStorage.getItem('owntube:loopRepeat')), 'null', 'forever is remembered');
-  for (let i = 0; i < 8; i++) await page.getByRole('button', { name: 'Fewer repeats' }).click();
-  assert.equal(await repeats(), '🔁 3×');
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Fewer repeats' }).click();
+  assert.equal(await repeats(), '🔁 1×');
+  assert.equal(await page.getByRole('button', { name: 'Fewer repeats' }).isDisabled(), true);
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'More repeats' }).click(); // forever, for the checks below
+  // The pause has no list: each press is the next one.
+  const pauses = [(await page.textContent('.cycle-btn')).trim()];
+  for (let i = 0; i < 5; i++) { await page.click('.cycle-btn'); pauses.push((await page.textContent('.cycle-btn')).trim()); }
+  assert.deepEqual(pauses, ['⏸ No pause', '⏸ 1s', '⏸ 2s', '⏸ 3s', '⏸ 5s', '⏸ No pause']);
   // ‹ and › beside Whole go round: French, English, whole.
   const part = async () => (await page.textContent('button.pick-btn[aria-label^="Part of the loop"]')).trim();
   const next = page.getByRole('button', { name: /^Next: whole loop/ });
@@ -218,7 +225,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
   // ---- loops verified: one click on the watch page, shown and filterable in the library ----
   await page.click('.saved-loops-actions button[aria-label^="Mark these loops"]');
-  await page.waitForSelector('.saved-loops-actions button[aria-pressed="true"]');
+  await page.waitForSelector('.saved-loops-actions button[aria-label^="Loops verified"]');
   await page.goto(`${base}/#/library`);
   await page.waitForSelector('.card');
   assert.match(await page.$eval('.card:has(a[aria-label="Play Une leçon de français"]) .loops-badge', (e) => e.textContent), /^🔁 \d+ ✓$/);

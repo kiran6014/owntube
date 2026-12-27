@@ -97,7 +97,12 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
     await page.click(`button.pick-btn[aria-label^="${menu}"]`);
     await page.getByRole('menuitemradio', { name, exact: true }).click();
   };
-  await pick('Pause between repeats', 'Pause 2s between');
+  const pressPause = async (to) => {
+    const btn = page.locator('.cycle-btn');
+    for (let i = 0; i < 5 && !(await btn.getAttribute('aria-label')).endsWith(`: ${to}`); i++) await btn.click();
+    assert.ok((await btn.getAttribute('aria-label')).endsWith(`: ${to}`));
+  };
+  await pressPause('2 s');
   await page.evaluate(() => window.__p.playVideo());
   await page.evaluate(() => window.__p.seekTo(12.8));
   await page.waitForTimeout(700);
