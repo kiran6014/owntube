@@ -15,17 +15,17 @@ import { explainUrl, nextQuestion } from './explain-prompt.js';
 
 export { explainUrl, nextQuestion };
 
-async function copy(text) {
+async function copy(text, w) {
   try {
-    await navigator.clipboard.writeText(text);
+    await w.navigator.clipboard.writeText(text);
     return true;
   } catch {
     // Not there on a plain http address (your home network).
     const box = h('textarea', { 'aria-hidden': 'true', style: 'position:fixed;opacity:0' });
     box.value = text;
-    document.body.append(box);
+    w.document.body.append(box);
     box.select();
-    const done = document.execCommand('copy');
+    const done = w.document.execCommand('copy');
     box.remove();
     return done;
   }
@@ -34,12 +34,13 @@ async function copy(text) {
 let win = null;
 let asked = false; // a conversation was started since this page was loaded
 
-function openWindow(text) {
+function openWindow(text, w) {
+  const { screen } = w;
   const width = Math.min(480, screen.availWidth);
   const left = (screen.availLeft || 0) + screen.availWidth - width;
-  win = window.open(explainUrl(text), 'owntube-explain', `popup,width=${width},height=${screen.availHeight},left=${left},top=${screen.availTop || 0}`);
+  win = w.open(explainUrl(text), 'owntube-explain', `popup,width=${width},height=${screen.availHeight},left=${left},top=${screen.availTop || 0}`);
   asked = Boolean(win);
-  if (!win) toast('The browser blocked the Google window. Allow pop-ups for Owntube, then press Explain again.', 'warn', 7000);
+  if (!win) toast('The browser blocked the Google window. Allow pop-ups for Owntube, then press Explain again.', 'warn', 7000, w.document);
 }
 
 /** Tells the extension which line to ask: it sees the address of this page, so the address says so for a moment. */
@@ -52,17 +53,18 @@ export function askExtension(videoId, loopId) {
   }, 500);
 }
 
-/** Explains one line, { fr, en }. Call it from a click. */
-export async function explainLine(text) {
-  if (!asked) return openWindow(text);
-  const copied = await copy(nextQuestion(text));
+/** Explains one line, { fr, en }. Call it from a click; `w` is the window that was clicked in. */
+export async function explainLine(text, w = window) {
+  if (!asked) return openWindow(text, w);
+  const copied = await copy(nextQuestion(text), w);
   if (win && !win.closed) win.focus(); // only while Google has not cut the tie
   toast(
     h('span', {},
       copied ? 'Line copied. In the Google window press Ctrl+V, then Enter (Alt+Tab brings it to the front). ' : 'The line could not be copied. ',
-      h('button', { class: 'toast-btn', type: 'button', onclick: (e) => { e.currentTarget.closest('.toast').remove(); openWindow(text); } }, 'Closed it? Open a new one')),
+      h('button', { class: 'toast-btn', type: 'button', onclick: (e) => { e.currentTarget.closest('.toast').remove(); openWindow(text, w); } }, 'Closed it? Open a new one')),
     copied ? 'info' : 'warn',
     9000,
+    w.document,
   );
 }
 

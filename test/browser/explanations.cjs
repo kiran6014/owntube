@@ -126,6 +126,7 @@ const until = async (what, fn, ms = 60_000) => {
   const saved = async () => (await api('GET', `/api/admin/explain/videos/${video.id}`)).texts;
 
   // ---- without the extension: Google opens, and the answer is pasted ----
+  await api('PUT', '/api/admin/explain/engine', { engine: 'google' });
   await page.goto(`${base}/#/watch/${video.id}`);
   await page.click('.loops li:nth-child(2) .loop-play');
   await page.waitForSelector('.line-fr:has-text("Je prends")');
@@ -144,7 +145,7 @@ const until = async (what, fn, ms = 60_000) => {
   await page.click('.explain-edit button:has-text("Save")');
   await page.waitForSelector('.explanation:has-text("corrected")');
   await page.click('.explain-panel button:has-text("Delete")');
-  await page.click('dialog button:has-text("Delete")');
+  await page.click('.explain-panel .btn.danger');
   await page.waitForSelector('.explain-panel', { state: 'hidden' });
   assert.deepEqual(await saved(), {});
   console.log('paste, edit, delete: ok');

@@ -485,7 +485,7 @@ Under **Study tools › Saved loops**, press the red **＋** in the *A-B loop* r
 
 Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sentences join the next one, and a stretch without punctuation is cut after about 20 seconds. Each loop is named after its sentence. Auto loops sit next to your own loops; **Replace the auto loops made before** swaps only the automatic ones. Not available for Google Drive videos (their player can't be controlled).
 
-### Explain a subtitle (Google window, Gemini or ReadyServer)
+### Explain a subtitle (ReadyServer, Google window or Gemini)
 
 When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it asks with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`.
 
@@ -493,9 +493,13 @@ When a video's loops have French text, the line of the current loop shows under 
 
 | | How | Needs |
 |---|---|---|
-| **Google window** (default) | Google AI Mode opens beside the video and stays open. The next lines go on in the same conversation, and you can ask your own questions there. | Nothing. With the Chrome extension the answers are saved for you |
+| **ReadyServer** (default) | The server asks the AI that ReadyServer offers free with its servers. When it is busy, it tries again up to three times. A slow answer is waited for, up to four minutes. | Owntube running on a server rented at [ReadyServer](https://readyserver.ai/) |
+| **Google window** (backup) | Google AI Mode opens beside the video and stays open. The next lines go on in the same conversation, and you can ask your own questions there. | Nothing. With the Chrome extension the answers are saved for you |
 | **Gemini** | The server asks Google's Gemini API. When it is busy, it tries again up to three times within a minute, then says what is wrong. | A free key in `.env` |
-| **ReadyServer** | The server asks the AI that ReadyServer offers free with its servers. When it is busy, it tries again up to three times. A slow answer is waited for, up to four minutes. | Owntube running on a server rented at [ReadyServer](https://readyserver.ai/) |
+
+When ReadyServer can't answer, the panel says why and has **Ask in a Google window**.
+
+**On a second screen.** **⧉ Own window** in the explanation moves it to its own browser window; drag that to your other screen. It shows the line and its explanation, goes along with the loops and with the next video, and **💡 Explain** answers there. Everything in the panel works there too. While you guess half of a loop it hides the answer. It closes together with Owntube, and the next time you press **💡 Explain** it opens again by itself, with the same size and, where the browser allows it, in the same place (Chrome may put a new window on the screen Owntube is on). **⇲ Back under the video**, or closing the window yourself, puts it back for good. If nothing opens, allow pop-ups for Owntube.
 
 **Comparing them.** Press **↻ Ask again** with another one: the last answer of each is kept. The buttons above the text switch between them and show how many seconds Gemini and ReadyServer took. **✓ Keep only this one** deletes the others.
 
@@ -504,7 +508,7 @@ When a video's loops have French text, the line of the current loop shows under 
 - **✎ Edit**, **🗑 Delete** (all answers to that line) and **↻ Ask again** are above a saved explanation. If you correct a loop's French later, the explanation is kept with a note. The same French line elsewhere in the video, and loops that are made again, use the same explanation.
 - **Phone app**: with Gemini or ReadyServer the answer appears in the app. With the Google window, Google opens and nothing is saved.
 
-**ReadyServer.** Nothing to set up: choose it on **💡 Explanations** and press **Test the connection**. It has no key and no limit per day; requests wait in a queue when it is busy. `qwen3.6-27b` answers directly, `qwen3.8-27b` thinks first and is slower. It answers only on ReadyServer's private network, so not when Owntube runs at home. ReadyServer says that it logs the time, model and size of requests, but not what is asked or answered ([FAQ](https://readyserver.ai/faq/)).
+**ReadyServer.** Nothing to set up. To check it, open **💡 Explanations** and press **Test the connection**. It has no key and no limit per day; requests wait in a queue when it is busy. `qwen3.6-27b` answers directly, `qwen3.8-27b` thinks first and is slower. It answers only on ReadyServer's private network, so not when Owntube runs at home. ReadyServer says that it logs the time, model and size of requests, but not what is asked or answered ([FAQ](https://readyserver.ai/faq/)).
 
 **Setting up the Gemini key (once).**
 
@@ -877,6 +881,7 @@ public/js/family.js  Family page (Admin): children, tasks, pages, sharing
 public/js/home.js    My tasks (children): To do and Done
 public/js/dashboard.js Dashboard (Admin): everyone's numbers and the feed
 public/js/telegram-page.js Telegram page (Admin): bots for the parent and each child
+public/js/explain-window.js, explain-window-page.js The explanation in its own window (public/explanation.html)
 public/js/tracking.js Sends what was watched to the server
 tools/extension-package.mjs Packaging helper for force-installing the Chrome extension (docs/extension-windows-forceinstall.md)
 test/                Automated tests (node --test)
@@ -891,6 +896,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-27: ReadyServer is the default, explanation in its own window
+
+- **💡 Explain asks ReadyServer** unless you choose another one. What was chosen before this update is set to ReadyServer once; a choice you make afterwards stays. The **Google window** is the backup, **Gemini** stays optional.
+- **⧉ Own window** in the explanation: keep it on a second screen while you study. It goes along with the loops (see *Explain a subtitle*).
+- **🗑 Delete** asks in the panel itself instead of in a dialog.
+- Nothing new in `.env`, and the Chrome extension stays 1.6.0.
+- Checks: `node --test test/readyserver.test.js`, `node test/browser/explain-window.cjs`.
 
 ### 2026-12-26: choose whom 💡 Explain asks, and compare
 

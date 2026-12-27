@@ -93,9 +93,10 @@ export function thumbnail(video, { badge = true, tag = 'div', ...props } = {}) {
   return wrap;
 }
 
-export function toast(message, kind = 'info', ms = 4500) {
+/** `doc`: the page it shows on, when that is not this one (the explanation's own window). */
+export function toast(message, kind = 'info', ms = 4500, doc = document) {
   const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, message);
-  document.getElementById('toasts').append(el);
+  doc.getElementById('toasts').append(el);
   setTimeout(() => el.remove(), kind === 'error' ? ms * 2 : ms);
 }
 

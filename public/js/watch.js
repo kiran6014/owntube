@@ -421,13 +421,13 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const revealBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => { revealed = true; updateHalfUi(); fullBtn.focus(); } });
   const fullBtn = h('button', { class: 'btn', type: 'button', onclick: () => playFullLoop() }, '▶ Play the full loop');
   /**
-   * 💡 on a subtitle line: its saved explanation, or else Google explains it in a
-   * window beside the video (explain-panel.js). The parent always has this button,
+   * 💡 on a subtitle line: its saved explanation, or else a new one is asked
+   * (explain-panel.js). The parent always has this button,
    * also while guessing; without a French line it says why.
    */
   const explained = isAdmin() ? explainPanel(video, { onChange: () => markExplained() }) : null;
   if (explained) cleanups.push(() => explained.destroy());
-  const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Explain this line: the saved explanation, or else Google is asked', onclick: () => {
+  const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Explain this line: the saved explanation, or else a new one is asked', onclick: () => {
     updateLine();
     const text = lineLoop && captionOf(lineLoop);
     if (!text?.fr) return toast(video.loops.some((x) => captionOf(x).fr) && !lineLoop ? 'Play a loop first, then press Explain.' : `Nothing to explain yet: this ${lineLoop ? 'loop' : 'video'} has no French text. ${video.loops.length ? 'Read or type it under 💬 Subtitles.' : 'Save loops first, then read or type their text under 💬 Subtitles.'}`, 'info', 6000);

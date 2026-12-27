@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server.js';
+import { Explanations } from '../lib/explanations.js';
 import { login } from './helpers.js';
 
 // A stand-in for http://api.readyserver.ai/v1, after its documentation of
@@ -72,16 +73,30 @@ beforeEach(() => {
   reply = (res) => stream(res, '**Full Translation:** Été à la plage');
 });
 
-test('the Google window is the default; only the parent chooses, and only what exists', async () => {
+test('ReadyServer is the default; only the parent chooses, and only what exists', async () => {
   const state = (await call(admin, 'GET', '/api/admin/explain')).body;
-  assert.equal(state.engine, 'google');
+  assert.equal(state.engine, 'readyserver');
   assert.deepEqual(state.readyserver, { model: 'qwen3.6-27b', models: ['qwen3.6-27b', 'qwen3.8-27b'] });
   const v = await addVideo(['Bonjour.']);
+  assert.equal((await call(admin, 'PUT', '/api/admin/explain/engine', { engine: 'google' })).body.engine, 'google');
   assert.equal((await ask(v)).status, 400, 'the server does not open windows');
   assert.equal((await call(kid, 'PUT', '/api/admin/explain/engine', { engine: 'gemini' })).status, 403);
   for (const bad of [{ engine: 'other' }, { engine: 'constructor' }, { readyModel: 'gpt' }]) assert.equal((await call(admin, 'PUT', '/api/admin/explain/engine', bad)).status, 400);
   assert.equal((await call(admin, 'PUT', '/api/admin/explain/engine', { engine: 'readyserver' })).body.engine, 'readyserver');
   assert.equal(JSON.parse(await fs.readFile(path.join(dataDir, 'explain-run.json'), 'utf8')).engine, 'readyserver');
+});
+
+test('an engine saved before ReadyServer became the default is replaced once, a later choice stays', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-default-'));
+  const link = { tokenHash: 'a'.repeat(64), tokenHint: 'aaaa', createdAt: '2026-12-26T00:00:00.000Z' };
+  await fs.writeFile(path.join(dir, 'explain-run.json'), JSON.stringify({ engine: 'google', readyModel: 'qwen3.8-27b', link, run: null }));
+  const old = await new Explanations(dir).load();
+  assert.equal(old.engine, 'readyserver');
+  assert.equal(old.readyModel, 'qwen3.8-27b');
+  assert.equal(old.extension().linked, true, 'the extension stays connected');
+  await old.choose({ engine: 'google' });
+  assert.equal((await new Explanations(dir).load()).engine, 'google');
+  await fs.rm(dir, { recursive: true, force: true });
 });
 
 test('one line: streamed, with max_tokens, without the thinking, and nothing but the line', async () => {

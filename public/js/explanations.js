@@ -4,7 +4,7 @@
 import { api } from './api.js';
 import { h, toast, confirmDialog, openModal, formatTime } from './ui.js';
 import { state } from './state.js';
-import { ENGINES } from './explain-prompt.js';
+import { DEFAULT_ENGINE, ENGINES } from './explain-prompt.js';
 
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
 const when = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -134,7 +134,7 @@ export function renderExplanations(host, picked) {
       Object.entries(ENGINES).map(([id, name]) => h('div', { class: 'explain-engine' },
         h('label', {},
           h('input', { type: 'radio', name: 'explain-engine', value: id, checked: id === engine, disabled: id === 'gemini' && !gemini.on && engine !== id, onchange: () => choose({ engine: id }, `💡 Explain now asks: ${name}.`) }),
-          h('span', {}, h('b', {}, name), id === 'google' ? h('span', { class: 'muted small' }, ' (default)') : null, h('span', { class: 'muted small explain-about' }, about[id]))),
+          h('span', {}, h('b', {}, name), id === DEFAULT_ENGINE || id === 'google' ? h('span', { class: 'muted small' }, id === 'google' ? ' (backup)' : ' (default)') : null, h('span', { class: 'muted small explain-about' }, about[id]))),
         id === 'readyserver' ? h('div', { class: 'controls' }, h('label', { class: 'explain-with' }, 'Model ', model), checkBtn('readyserver', 'Test the connection', 'ReadyServer’s AI answers and has the model.')) : null)),
       h('p', { class: 'muted small' }, 'Each of them gets only the French and English line and the tutor prompt. ReadyServer says it does not log what is asked or answered.'));
   }
