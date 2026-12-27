@@ -325,8 +325,19 @@ select.chip { padding-right: 26px; }
 .pick-list button { display: flex; gap: 6px; align-items: center; }
 /* The last button is near the edge of the panel: its list opens to the left. */
 .pick:last-child .pick-list { left: auto; right: 0; min-width: 236px; }
+.pick.step-bar .pick-list { left: 0; right: auto; }
 .pick-check { flex: none; width: 1em; color: var(--accent-2); }
 .pick-list .pick-extra { border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
+.pick .step-side, .step-bar .step-side { min-width: 2.2em; font-size: 1.05rem; line-height: 1; }
+/* A bar of three buttons in one: back, the current value, on. */
+.step-bar { display: inline-flex; }
+.step-bar > .btn.small { border-radius: 0; }
+.step-bar > .btn.small + .btn.small { margin-left: -1px; }
+.step-bar > .btn.small:hover, .step-bar > .btn.small:focus-visible { position: relative; z-index: 1; }
+.step-bar > .btn.small:first-child { border-radius: 10px 0 0 10px; }
+.step-bar > .btn.small.step-side:nth-child(3) { border-radius: 0 10px 10px 0; }
+.study .step-bar .pick-btn { min-width: 4em; }
+.study .step-bar[aria-label='Part of the loop'] .pick-btn { min-width: 6.4em; }
 .study .loop-status { flex-basis: 100%; min-width: 0; font-size: 0.82rem; }
 .study .loop-status:empty { display: none; }
 .study-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
@@ -804,8 +815,30 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .feed-clear { flex: 0 0 auto; }
 .feed-body { max-height: 420px; overflow-y: auto; }
 /* playlists in the sidebar can be dragged into a new order */
-#playlist-nav .nav-item { cursor: grab; }
-#playlist-nav .nav-item.sortable-chosen { cursor: grabbing; }
+#playlist-nav .nav-item, #playlist-nav .nav-section-toggle { cursor: grab; }
+#playlist-nav .sortable-chosen, #playlist-nav .sortable-chosen .nav-section-toggle { cursor: grabbing; }
+/* Sections: groups of playlists that open and close. */
+.nav-name { overflow: hidden; text-overflow: ellipsis; }
+.nav-section-head { display: flex; align-items: center; border-radius: 10px; }
+.nav-section-head:hover { background: var(--surface-2); }
+.nav-section-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 10px; border-radius: 10px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.nav-section-toggle .count { margin-left: auto; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.nav-arrow { flex: none; width: 1em; color: var(--muted); }
+.nav-section.has-active .nav-section-toggle { color: var(--accent-2); }
+.nav-section .nav-lists { margin-left: 16px; padding-left: 4px; border-left: 1px solid var(--border); }
+.nav-lists[hidden] { display: none; }
+.dragging-list .nav-lists { min-height: 34px; border-radius: 8px; outline: 1px dashed var(--border); outline-offset: -2px; }
+.nav-heading .icon-btn + .icon-btn { margin-left: 2px; }
+.nav-heading > span { margin-right: auto; }
+.rows-section { margin: 8px 0 0; font-size: 0.85rem; color: var(--muted); }
+.section-moves { display: flex; flex-wrap: wrap; gap: 8px; }
+/* iPad and mobile: the menu is one row, so an open section continues to the right. */
+[data-layout='tablet'] .nav-section, [data-layout='mobile'] .nav-section, [data-layout='tablet'] .nav-lists:not([hidden]), [data-layout='mobile'] .nav-lists:not([hidden]) { display: flex; gap: 6px; flex: 0 0 auto; }
+[data-layout='tablet'] .nav-lists:empty, [data-layout='mobile'] .nav-lists:empty { display: none; }
+[data-layout='tablet'] .dragging-list .nav-lists:empty, [data-layout='mobile'] .dragging-list .nav-lists:empty { display: flex; min-width: 60px; }
+[data-layout='tablet'] .nav-section .nav-lists, [data-layout='mobile'] .nav-section .nav-lists { margin-left: 0; padding: 0 6px 0 0; border-left: 0; border-right: 1px solid var(--border); }
+[data-layout='tablet'] .nav-section-head, [data-layout='mobile'] .nav-section-head { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
+[data-layout='tablet'] .nav-section-toggle, [data-layout='mobile'] .nav-section-toggle { padding: 6px 2px 6px 12px; }
 /* ---------- play page: previous / next in the right column ---------- */
 .step-panel { padding: 12px; }
 .step-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

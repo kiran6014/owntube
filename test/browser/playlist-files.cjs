@@ -109,8 +109,11 @@ const { chromium, devices } = require('playwright');
   await page.click('.step-btn.next');
   await page.waitForSelector('.player-frame audio');
   await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3);
-  await page.selectOption('[aria-label="Playback speed"]', '0.75');
-  assert.equal(await page.evaluate(() => document.querySelector('audio').playbackRate), 0.75);
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: /^Slower by 0.1/ }).click();
+  assert.equal(await page.evaluate(() => document.querySelector('audio').playbackRate), 0.8);
+  // Changed in the browser's own menu: the bar follows.
+  await page.evaluate(() => { document.querySelector('audio').playbackRate = 1.25; });
+  await page.waitForFunction(() => document.querySelector('.speed-bar .pick-btn').textContent === '1.25×');
   await page.evaluate(() => { document.querySelector('audio').currentTime = 5; });
   await page.click('button:text-is("Set A")');
   await page.evaluate(() => { document.querySelector('audio').currentTime = 7; });

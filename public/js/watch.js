@@ -17,25 +17,51 @@ import { revealSettings } from './settings-page.js';
 import { queuePanels } from './play-queue.js';
 import { editFileDialog } from './files.js';
 
-const SPEEDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const SPEED = { min: 0.5, max: 2, step: 0.1 };
 const REPEATS = [
+  ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, `Play ${n}×`]),
   [Infinity, 'Repeat forever'],
-  [2, 'Play 2×'],
-  [3, 'Play 3×'],
-  [5, 'Play 5×'],
-  [10, 'Play 10×'],
 ];
 const GAPS = [0, 1, 2, 3, 5, 8];
+
+/** 1 → "1.0×", 0.75 → "0.75×". */
+const speedText = (r) => `${Number(r.toFixed(2)) === Number(r.toFixed(1)) ? r.toFixed(1) : r.toFixed(2)}×`;
+
+/** The next speed up (1) or down (-1), on whole tenths: 0.75 goes to 0.8 or 0.7. */
+function nextSpeed(rate, dir) {
+  const tenths = rate / SPEED.step;
+  const next = dir > 0 ? Math.floor(tenths + 1e-6) + 1 : Math.ceil(tenths - 1e-6) - 1;
+  return Math.min(SPEED.max, Math.max(SPEED.min, Math.round(next) / 10));
+}
+
+/** A bar of three: a button on each side of the current value, which always shows. */
+function stepBar(middle, { back, forward, onStep }) {
+  const side = ([sign, title], dir) => h('button', { class: 'btn small step-side', type: 'button', title, 'aria-label': title, onclick: () => onStep(dir) }, sign);
+  const minus = side(back, -1);
+  const plus = side(forward, 1);
+  return {
+    parts: [minus, middle, plus],
+    /** Greys a side out at the end of the range. */
+    ends(atStart, atEnd) {
+      minus.disabled = atStart;
+      plus.disabled = atEnd;
+    },
+  };
+}
 
 /**
  * A small button that shows its current setting and opens a list of choices
  * on click (used for the loop repeats, the pause between them and what comes after).
+ * With `step` ({ back, forward: [sign, title], around }) it gets a button on each side that
+ * goes one choice back or on; `around` goes from the last choice to the first.
  */
-function pickMenu({ label, options, value, show, onPick, extra = null }) {
+function pickMenu({ label, options, value, show, onPick, extra = null, step = null }) {
   let current = value;
   const btn = h('button', { class: 'btn small pick-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const list = h('div', { class: 'menu-list pick-list', role: 'menu', 'aria-label': label, hidden: true });
-  const wrap = h('span', { class: 'menu pick' }, btn, list);
+  const bar = step && stepBar(btn, { ...step, onStep: (dir) => pick(options[(at() + dir + options.length) % options.length][0], false) });
+  const at = () => options.findIndex(([v]) => v === current);
+  const wrap = h('span', { class: `menu pick${bar ? ' step-bar' : ''}`, role: bar ? 'group' : null, 'aria-label': bar ? label : null }, ...(bar ? bar.parts : [btn]), list);
   // An on/off choice under the list (extra: { text, on, onToggle }); the menu stays open.
   const extraCheck = h('span', { class: 'pick-check', 'aria-hidden': 'true' });
   const extraBtn = extra && h('button', { class: 'pick-extra', type: 'button', role: 'menuitemcheckbox', onclick: () => { extra.on = !extra.on; drawExtra(); extra.onToggle(extra.on); } }, extraCheck, extra.text);
@@ -47,6 +73,7 @@ function pickMenu({ label, options, value, show, onPick, extra = null }) {
   const textOf = (v) => options.find(([o]) => o === v)?.[1] ?? String(v);
   function update() {
     btn.textContent = show(current);
+    if (bar && !step.around) bar.ends(at() <= 0, at() === options.length - 1);
     btn.title = `${label}: ${textOf(current)}`;
     btn.setAttribute('aria-label', `${label}: ${textOf(current)}`);
     list.replaceChildren(
@@ -56,12 +83,12 @@ function pickMenu({ label, options, value, show, onPick, extra = null }) {
       ...(extra ? [extraBtn] : []),
     );
   }
-  function pick(v) {
+  function pick(v, focus = true) {
     current = v;
     close();
     update();
     onPick(v);
-    btn.focus();
+    if (focus) btn.focus();
   }
   const onDoc = (e) => {
     if (!wrap.contains(e.target)) close();
@@ -343,19 +370,26 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const loop = { a: null, b: null, on: false, repeat: prefs.get('loopRepeat', Infinity), gap: prefs.get('loopGap', 0), done: 0, waiting: null, half: halfFrom(prefs.get('loopHalf', 'all')), full: false };
   const loopStatus = h('span', { class: 'loop-status' });
   const loopBtn = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false', title: 'Loop between A and B (R)', onclick: () => setLoop(!loop.on) }, 'Loop');
-  const speedSelect = h(
-    'select',
-    { class: 'chip', 'aria-label': 'Playback speed', title: 'Speed ([ and ])', onchange: (e) => setRate(Number(e.target.value)) },
-    SPEEDS.map((s) => h('option', { value: s, selected: s === rate }, `${s}×`)),
-  );
+  // Speed: − and + change it by 0.1, the button between them shows it and goes back to normal.
+  const speedBtn = h('button', { class: 'btn small pick-btn', type: 'button', onclick: () => setRate(1) });
+  const speed = stepBar(speedBtn, { back: ['−', 'Slower by 0.1 ([)'], forward: ['+', 'Faster by 0.1 (])'], onStep: (dir) => setRate(nextSpeed(rate, dir)) });
+  const speedBar = h('span', { class: 'step-bar speed-bar', role: 'group', 'aria-label': 'Playback speed' }, speed.parts);
+  function drawSpeed() {
+    speedBtn.textContent = speedText(rate);
+    speedBtn.title = `Speed ${speedText(rate)}${rate === 1 ? '' : '. Click for normal speed'}`;
+    speedBtn.setAttribute('aria-label', speedBtn.title);
+    speed.ends(rate <= SPEED.min, rate >= SPEED.max);
+  }
+  drawSpeed();
   if (loop.repeat === null) loop.repeat = Infinity;
-  // Repeats, pause and "then": three small buttons side by side. Each shows its
-  // setting on the button and opens its choices on click.
+  // Repeats, pause and "then" side by side. Each shows its setting on the button
+  // and opens its choices on click; repeats also has − and +.
   const repeatMenu = pickMenu({
     label: 'Loop repeats',
     options: REPEATS,
     value: loop.repeat,
     show: (n) => `🔁 ${n === Infinity ? '∞' : `${n}×`}`,
+    step: { back: ['−', 'Fewer repeats'], forward: ['+', 'More repeats (after 10×: forever)'] },
     onPick: (n) => {
       loop.repeat = n;
       loop.done = 0;
@@ -389,6 +423,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     ],
     value: loop.half,
     show: (v) => ({ all: '◯ Whole', first: '◐ French', second: '◑ English' })[v],
+    step: { back: ['‹', 'Previous: whole loop, French or English'], forward: ['›', 'Next: whole loop, French or English'], around: true },
     onPick: (v) => {
       loop.half = v;
       prefs.set('loopHalf', v);
@@ -1547,7 +1582,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   updateMarkUi();
   updateSoundUi();
 
-  // Grouped in labelled rows: Playback, A-B loop, Repeats, then the saved loops.
+  // Grouped in labelled rows: Playback, A-B loop, Repeats, Play, then the saved loops.
   const studyRow = (label, ...controls) => h('div', { class: 'study-row' }, h('span', { class: 'study-label' }, label), h('div', { class: 'study-controls' }, ...controls));
   const study =
     video.source !== 'drive'
@@ -1560,7 +1595,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
             { class: 'study-grid' },
             studyRow(
               'Playback',
-              video.source === 'facebook' ? h('span', { class: 'muted small-note' }, 'Speed: not in Facebook’s player') : speedSelect,
+              video.source === 'facebook' ? h('span', { class: 'muted small-note' }, 'Speed: not in Facebook’s player') : speedBar,
               h('button', { class: 'btn small', type: 'button', title: 'Back 3 seconds (←)', onclick: () => jump(-3) }, '⟲ 3s'),
               h('button', { class: 'btn small', type: 'button', title: 'Forward 3 seconds (→)', onclick: () => jump(3) }, '3s ⟳'),
             ),
@@ -1573,7 +1608,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
               h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
               loopStatus,
             ),
-            studyRow('Repeats', repeatMenu, gapMenu, thenMenu, halfMenu),
+            studyRow('Repeats', repeatMenu, gapMenu, thenMenu),
+            studyRow('Play', halfMenu),
           ),
           savedLoopsSection,
         )
@@ -1587,13 +1623,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     rate = r;
     prefs.set('rate', r);
     player?.setRate(r);
-    speedSelect.value = String(r);
+    drawSpeed();
   }
   function stepRate(dir) {
-    const i = SPEEDS.indexOf(rate);
-    const nextRate = SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, (i < 0 ? SPEEDS.indexOf(1) : i) + dir))];
-    setRate(nextRate);
-    toast(`Speed ${nextRate}×`, 'info', 1200);
+    setRate(nextSpeed(rate, dir));
+    toast(`Speed ${speedText(rate)}`, 'info', 1200);
   }
   function setA() {
     if (!player?.controllable) return;
@@ -1971,6 +2005,13 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         if (destroyed) return;
         player.setRate(rate); // also 1×: YouTube may remember another speed
         renderNotes();
+      },
+      // Changed in the player's own menu: the bar shows that speed too.
+      onRate: (r) => {
+        if (destroyed || r === rate) return;
+        rate = r;
+        prefs.set('rate', r);
+        drawSpeed();
       },
       onEnded: () => {
         prefs.set(`pos:${video.id}`, 0);

@@ -1,6 +1,6 @@
 // "Add a video" dialog: YouTube links, Google Drive links, YouTube playlists and file uploads.
 import { api, uploadForm } from './api.js';
-import { state, refresh, languages, playlistById } from './state.js';
+import { state, refresh, languages, playlistById, listLabel } from './state.js';
 import { h, toast, openModal, formDialog, thumbnail, formatBytes, prefs } from './ui.js';
 import { readYouTubePlaylist } from './player.js';
 
@@ -73,7 +73,7 @@ export function openAddDialog({ playlistId, tab = 'link' } = {}) {
   const select = $('add-playlist');
   select.replaceChildren(
     h('option', { value: '' }, '— None —'),
-    ...state.playlists.map((p) => h('option', { value: p.id, selected: p.id === playlistId }, p.name)),
+    ...state.playlists.map((p) => h('option', { value: p.id, selected: p.id === playlistId }, listLabel(p))),
   );
   $('upload-progress').hidden = true;
   $('upload-hint').textContent = `MP4 (H.264 + AAC) plays in every browser. WebM, OGV and MOV also accepted. Up to ${formatBytes(state.maxUploadMb * 1024 * 1024)}.`;
@@ -379,7 +379,7 @@ export async function renameVideoDialog(video) {
   const tinbox = own.find((p) => p.name.trim().toLowerCase() === RENAME_DEFAULT_PLAYLIST.toLowerCase());
   const options = [
     ...(tinbox ? [] : [{ value: `${NEW_PREFIX}${RENAME_DEFAULT_PLAYLIST}`, label: `${RENAME_DEFAULT_PLAYLIST} (new playlist)` }]),
-    ...own.map((p) => ({ value: p.id, label: p.videoIds.includes(video.id) ? `${p.name} (already in it)` : p.name })),
+    ...own.map((p) => ({ value: p.id, label: p.videoIds.includes(video.id) ? `${listLabel(p)} (already in it)` : listLabel(p) })),
     { value: NO_PLAYLIST, label: '— Don’t add to a playlist —' },
   ];
   const values = await formDialog({
