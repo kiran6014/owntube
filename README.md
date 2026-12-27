@@ -497,7 +497,7 @@ Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sente
 
 ### Explain a subtitle (ReadyServer, Google window or Gemini)
 
-When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it asks with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`. ReadyServer and Gemini also get a sample answer to copy, so that they write pronunciations in plain English letters with the stressed syllable in capitals, such as *(ah-PREH)*.
+When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it asks with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`. ReadyServer and Gemini also get rules and four of Google's answers to copy, so that they write pronunciations in plain English letters, such as *(vwah-toor)*, and the same kind of tips.
 
 **Whom it asks** is your choice, on **💡 Explanations** or with **Ask with** in the panel under the video:
 
@@ -910,6 +910,13 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-27: Google's little tips in the explanations
+
+- **ReadyServer and Gemini give the tips Google gives**: silent final letters, words that link (*grand embouteillage*), why it is *je* or *j'*, *le* or *la*, *mon* or *ma*, where a describing word goes, the dictionary form of verbs, and missing accents in the subtitle. The examples say what was swapped.
+- Pronunciations are all in small letters, like Google's: *(vwah-toor)*.
+- They now get four of Google's answers as samples. Your tutor prompt is unchanged. Saved explanations stay as they are until you press **↻ Ask again**.
+- Check: `node --test test/readyserver.test.js`.
 
 ### 2026-12-27: pronunciation like Google's, compact study tools and menu
 
