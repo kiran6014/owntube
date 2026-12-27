@@ -57,7 +57,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
     await page.goto(`${base}/#/watch/${await addVideo(a, b)}`);
     await page.waitForSelector('.loop-seg');
     const pause = page.locator('.cycle-btn');
-    for (let i = 0; i < 5 && (await pause.textContent()) !== (gap === '0' ? '⏸ No pause' : `⏸ ${gap}s`); i++) await pause.click();
+    for (let i = 0; i < 5 && (await pause.textContent()) !== `⏸ ${gap}s`; i++) await pause.click();
     if (repeat !== 'Infinity') {
       await page.click('button.pick-btn[aria-label^="Loop repeats"]');
       await page.getByRole('menuitemradio', { name: `Play ${repeat}×`, exact: true }).click();

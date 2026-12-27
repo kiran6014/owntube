@@ -94,18 +94,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sidebar {
   position: sticky; top: var(--topbar); align-self: start;
   height: calc(100vh - var(--topbar)); overflow-y: auto;
-  padding: 14px 10px; border-right: 1px solid var(--border);
+  padding: 8px; border-right: 1px solid var(--border);
 }
 .nav-item {
-  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px;
+  display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px;
   text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.nav-item > [aria-hidden]:first-child { flex: none; width: 1.5em; text-align: center; }
 .nav-item:hover { background: var(--surface-2); }
 .nav-item.active { background: var(--surface-2); font-weight: 600; }
 .nav-item .count { margin-left: auto; color: var(--muted); font-size: 0.85rem; }
 .nav-heading {
   display: flex; align-items: center; justify-content: space-between;
-  margin: 18px 4px 6px 12px; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em;
+  margin: 8px 4px 2px 10px; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em;
 }
 .nav-empty { color: var(--muted); font-size: 0.9rem; padding: 4px 12px; }
 main { padding: 20px 24px 60px; min-width: 0; }
@@ -313,11 +314,14 @@ select.chip { padding-right: 26px; }
 .panel h2 .muted { font-weight: 400; }
 .muted { color: var(--muted); }
 /* Study tools: one labelled row per group, same-size buttons and menus. */
-.study-grid { display: flex; flex-direction: column; gap: 10px; }
-.study-row { display: grid; grid-template-columns: 4.4em minmax(0, 1fr); align-items: start; gap: 8px; }
-.study-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 8px; }
-.study-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.study .btn.small { min-height: 32px; min-width: 2.8em; padding: 4px 7px; }
+.study { padding: 10px 12px; }
+.study-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.study-head h2 { flex: none; margin: 0; }
+.study-grid { display: flex; flex-direction: column; gap: 5px; }
+.study-row { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); align-items: center; gap: 6px; }
+.study-label { color: var(--muted); font-size: 0.82rem; }
+.study-controls { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.study .btn.small { min-height: 30px; min-width: 2.6em; padding: 2px 7px; }
 .study select.chip { min-height: 32px; border-radius: 8px; padding-top: 4px; padding-bottom: 4px; background: var(--surface-2); }
 /* Repeats: three small buttons that show their setting and open a list of choices. */
 .pick .pick-btn { min-width: 3.2em; font-variant-numeric: tabular-nums; }
@@ -338,13 +342,11 @@ select.chip { padding-right: 26px; }
 .step-bar > .btn.small.step-side:nth-child(3) { border-radius: 0 10px 10px 0; }
 .study .step-bar .pick-btn { min-width: 4em; }
 .study .step-bar[aria-label='Part of the loop'] .pick-btn { min-width: 6.4em; }
-.study .loop-status { flex-basis: 100%; min-width: 0; font-size: 0.82rem; }
-.study .loop-status:empty { display: none; }
+.study .loop-status { min-width: 0; font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .study-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
 .small-note { font-size: 0.85rem; }
 @media (pointer: coarse) { .study .btn.small, .study select.chip { min-height: 38px; } }
-@media (max-width: 420px), (min-width: 1000px) and (max-width: 1299px) { .study-row { grid-template-columns: 1fr; gap: 4px; } .study-label { padding-top: 0; } }
-.saved-loops { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+.saved-loops { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
 .saved-loops-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .saved-loops-head h3 { font-size: 0.95rem; margin: 0; white-space: nowrap; }
 /* Always one line: the buttons give way a little when the panel is narrow. */
@@ -357,15 +359,15 @@ select.chip { padding-right: 26px; }
 .study .mode-pair .mode-btn { font-weight: 700; color: var(--text); }
 .mode-pair .mode-btn:first-child { border-radius: 10px 0 0 10px; }
 .mode-pair .mode-btn:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
-.study .cycle-btn { min-width: 6.6em; }
+.study .cycle-btn { min-width: 4.6em; font-variant-numeric: tabular-nums; }
 .saved-loops-actions .study-sep { margin: 2px 1px; }
 .saved-loops-head h3 .muted { font-weight: 400; }
-.loops { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; }
+.loops { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
 .loop-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 2px; border-radius: 8px; }
 .loop-item.active { background: color-mix(in srgb, var(--accent-2) 16%, transparent); }
 .loop-play {
   display: grid; grid-template-columns: 1.8em auto; gap: 6px; align-items: center; text-align: left;
-  background: none; border: 0; padding: 6px 6px; border-radius: 8px; cursor: pointer; min-width: 0;
+  background: none; border: 0; padding: 3px 6px; border-radius: 8px; cursor: pointer; min-width: 0;
 }
 .loop-play:hover { background: var(--surface-2); }
 .loop-num { color: var(--muted); font-size: 0.85rem; text-align: center; }
@@ -489,7 +491,7 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-bott
 .code { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; font-size: 0.88rem; }
 .layout-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: 100%; font-size: 0.9rem; }
 .page-header .layout-switch { margin-top: -4px; }
-.nav-settings { margin-top: 18px; }
+.nav-settings { margin-top: 8px; }
 
 /* ---------- forced Mobile / iPad on a big screen: show the page at device width ---------- */
 [data-frame] body { margin: 0 auto; border-inline: 1px solid var(--border); min-height: 100vh; }
@@ -505,6 +507,7 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-bott
   .chip { padding: 8px 14px; }
   .thumb .play-icon { display: none; }
   .loop-play { padding: 10px 6px; }
+  .nav-item { padding-top: 8px; padding-bottom: 8px; }
 }
 
 /* ---------- iPad and mobile: playlists as a row of chips under the top bar ---------- */
@@ -638,7 +641,7 @@ table.stats thead th { color: var(--muted); font-weight: 600; font-size: 0.82rem
 .nav-item .unread-badge { background: var(--accent); color: var(--white, #fff); border-radius: 999px; padding: 0 7px; font-size: 0.78rem; font-weight: 600; }
 .viewing-banner { display: grid; gap: 6px; margin: 0 2px 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent-2) 22%, var(--surface)); border: 1px solid var(--accent-2); font-size: 0.9rem; }
 .viewing-banner[hidden] { display: none; }
-.account-box { display: flex; align-items: center; gap: 8px; margin: 14px 4px 0 12px; color: var(--muted); font-size: 0.88rem; }
+.account-box { display: flex; align-items: center; gap: 8px; margin: 8px 4px 0 10px; color: var(--muted); font-size: 0.88rem; }
 .account-box form { margin-left: auto; }
 .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-shared-owner { color: var(--muted); font-size: 0.8rem; margin-left: auto; }
@@ -826,7 +829,7 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .nav-name { overflow: hidden; text-overflow: ellipsis; }
 .nav-section-head { display: flex; align-items: center; border-radius: 10px; }
 .nav-section-head:hover { background: var(--surface-2); }
-.nav-section-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 10px; border-radius: 10px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.nav-section-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 10px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .nav-section-toggle .count { margin-left: auto; color: var(--muted); font-size: 0.85rem; font-weight: 400; }
 .nav-arrow { flex: none; width: 1em; color: var(--muted); }
 .nav-section.has-active .nav-section-toggle { color: var(--accent-2); }
@@ -845,15 +848,10 @@ label.check { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 [data-layout='tablet'] .nav-section-head, [data-layout='mobile'] .nav-section-head { flex: 0 0 auto; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
 [data-layout='tablet'] .nav-section-toggle, [data-layout='mobile'] .nav-section-toggle { padding: 6px 2px 6px 12px; }
 /* ---------- play page: previous / next in the right column ---------- */
-.step-panel { padding: 12px; }
-.step-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.step-head h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.step-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px; min-width: 0; height: auto; }
-.step-btn.next { align-items: flex-end; text-align: right; }
-.step-label { font-weight: 600; }
-.step-title { font-size: 0.78rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step-btn:disabled .step-title { font-style: italic; }
+.step-panel { display: flex; align-items: center; gap: 6px; padding: 8px 12px; }
+.step-panel h2 { flex: 1; min-width: 0; margin: 0; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-count { flex: none; font-size: 0.85rem; white-space: nowrap; }
+.step-panel .step-btn { flex: none; min-width: 40px; }
 
 /* ---------- saved loops: nudge buttons, timeline, YouTube overlay shield ---------- */
 .loop-nudge { display: inline-flex; align-items: center; gap: 2px; }

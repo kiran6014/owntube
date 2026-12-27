@@ -126,7 +126,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   // The pause has no list: each press is the next one.
   const pauses = [(await page.textContent('.cycle-btn')).trim()];
   for (let i = 0; i < 5; i++) { await page.click('.cycle-btn'); pauses.push((await page.textContent('.cycle-btn')).trim()); }
-  assert.deepEqual(pauses, ['⏸ No pause', '⏸ 1s', '⏸ 2s', '⏸ 3s', '⏸ 5s', '⏸ No pause']);
+  assert.deepEqual(pauses, ['⏸ 0s', '⏸ 1s', '⏸ 2s', '⏸ 3s', '⏸ 5s', '⏸ 0s']);
   // ‹ and › beside Whole go round: French, English, whole.
   const part = async () => (await page.textContent('button.pick-btn[aria-label^="Part of the loop"]')).trim();
   const next = page.getByRole('button', { name: /^Next: whole loop/ });

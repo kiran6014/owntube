@@ -419,9 +419,9 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   });
   const gapBtn = cycleButton({
     label: 'Pause between repeats',
-    options: GAPS.map((g) => [g, g ? `${g} s` : 'No pause']),
+    options: GAPS.map((g) => [g, g ? `${g} s` : 'no pause']),
     value: loop.gap,
-    show: (g) => (g ? `⏸ ${g}s` : '⏸ No pause'),
+    show: (g) => `⏸ ${g}s`,
     onPick: (g) => {
       loop.gap = g;
       prefs.set('loopGap', g);
@@ -1620,31 +1620,30 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   updateMarkUi();
   updateSoundUi();
 
-  // Grouped in labelled rows: Playback, A-B loop, Repeats, Play, then the saved loops.
+  // One line per group: Speed, A-B, Repeats, Play, then the saved loops. The times of A and B are beside the title.
   const studyRow = (label, ...controls) => h('div', { class: 'study-row' }, h('span', { class: 'study-label' }, label), h('div', { class: 'study-controls' }, ...controls));
   const study =
     video.source !== 'drive'
       ? h(
           'section',
           { class: 'panel study', 'aria-label': 'Study tools' },
-          h('h2', {}, 'Study tools'),
+          h('div', { class: 'study-head' }, h('h2', {}, 'Study tools'), loopStatus),
           h(
             'div',
             { class: 'study-grid' },
             studyRow(
-              'Playback',
-              video.source === 'facebook' ? h('span', { class: 'muted small-note' }, 'Speed: not in Facebook’s player') : speedBar,
+              'Speed',
+              video.source === 'facebook' ? h('span', { class: 'muted small-note' }, 'not on Facebook') : speedBar,
               h('button', { class: 'btn small', type: 'button', title: 'Back 3 seconds (←)', onclick: () => jump(-3) }, '⟲ 3s'),
               h('button', { class: 'btn small', type: 'button', title: 'Forward 3 seconds (→)', onclick: () => jump(3) }, '3s ⟳'),
             ),
             studyRow(
-              'A-B loop',
+              'A-B',
               h('button', { class: 'btn small', type: 'button', title: 'Set start point (A)', onclick: setA }, 'Set A'),
               h('button', { class: 'btn small', type: 'button', title: 'Set end point (B)', onclick: setB }, 'Set B'),
               loopBtn,
               h('button', { class: 'btn small', type: 'button', title: 'Clear A-B (X)', onclick: clearLoop }, 'Clear'),
               h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
-              loopStatus,
             ),
             studyRow('Repeats', repeatMenu, gapBtn, thenMenu),
             studyRow('Play', halfMenu),
