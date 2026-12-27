@@ -902,14 +902,6 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
-### 2026-12-27: speed bar and playlist sections
-
-- **Speed** is a bar of three instead of a menu: **−**, the current speed, **+**. Each press changes it by 0.1, from 0.5× to 2×; a click on the speed goes back to 1.0×. `[` and `]` take the same steps. A speed changed in the player's own menu shows in the bar too.
-- **Repeats** has **−** and **+** as well: 2× to 10×, then forever. **Whole** has **‹** and **›**: whole loop, French, English. It has its own row, *Play*. A click on the middle still opens the list.
-- **Sections for playlists**: see *Sections: grouping playlists*. Nothing changes until you make one; existing playlists stay where they are.
-- The phone app keeps its own menus. Its playlists follow the order of the sections, without the section names.
-- Checks: `node --test test/sections.test.js`, `node test/browser/sections.cjs`, `node test/browser/slow-speed.cjs`, `node test/browser/loop-polish.cjs`.
-
 ### 2026-12-26: choose whom 💡 Explain asks, and compare
 
 - **Three to choose from** on **💡 Explanations** or under the video: the **Google window** (default again), **Gemini** (now off until you choose it) and **ReadyServer**, the free AI that comes with a server rented there.
@@ -919,6 +911,14 @@ test/                Automated tests (node --test)
 - **Chrome extension 1.6.0**: install it again under ⚙ Settings. With an older one, whole-video runs still work, but single answers have to be pasted.
 - Nothing new in `.env`.
 - Checks: `node --test test/readyserver.test.js test/gemini.test.js test/explanations.test.js`, `node test/browser/explanations.cjs`, `node test/browser/gemini.cjs`.
+
+### 2026-12-27: speed bar and playlist sections
+
+- **Speed** is a bar of three instead of a menu: **−**, the current speed, **+**. Each press changes it by 0.1, from 0.5× to 2×; a click on the speed goes back to 1.0×. `[` and `]` take the same steps. A speed changed in the player's own menu shows in the bar too.
+- **Repeats** has **−** and **+** as well: 2× to 10×, then forever. **Whole** has **‹** and **›**: whole loop, French, English. It has its own row, *Play*. A click on the middle still opens the list.
+- **Sections for playlists**: see *Sections: grouping playlists*. Nothing changes until you make one; existing playlists stay where they are.
+- The phone app keeps its own menus. Its playlists follow the order of the sections, without the section names.
+- Checks: `node --test test/sections.test.js`, `node test/browser/sections.cjs`, `node test/browser/slow-speed.cjs`, `node test/browser/loop-polish.cjs`.
 
 ### 2026-12-26: 💡 Explain asks Google's Gemini API
 
