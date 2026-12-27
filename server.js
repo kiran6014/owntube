@@ -39,6 +39,7 @@ import { AutoLoops, AutoLoopsError } from './lib/autoloops-runner.js';
 import { readSettings, mergeSettings } from './lib/settings.js';
 import { telegramConfig } from './lib/telegram.js';
 import { BotManager, BotError } from './lib/bots.js';
+import { MAX_SECTIONS, cleanSectionName, placePlaylist, sameName } from './lib/sections.js';
 import { Accounts, AccountError, publicUser, PAGES } from './lib/accounts.js';
 import { Family } from './lib/family.js';
 import { Tracker, TrackingError, SCHEDULES, MIN_MINUTES_PER_DAY, MAX_MINUTES_PER_DAY, cleanMinutesPerDay, assignmentStatus, heatmapOf, percentOf, periodOf, daysBetween, addDays, cleanDay, DONE_AT } from './lib/tracking.js';
@@ -1417,7 +1418,7 @@ export async function createApp(options = {}) {
     const day = new Date().toISOString().slice(0, 10);
     // The files themselves are not in the export, only where each one is stored.
     const withPath = (v) => (v.source === 'upload' && v.file ? { ...v, file: { ...v.file, path: `${v.kind ? 'files' : 'uploads'}/${v.file.storedName}` } } : v);
-    const lib = (d) => ({ videos: d.videos.map(withPath), playlists: d.playlists, texts: d.texts, results: d.results });
+    const lib = (d) => ({ videos: d.videos.map(withPath), playlists: d.playlists, sections: d.sections || [], texts: d.texts, results: d.results });
     const children = [];
     for (const u of accounts.children) {
       children.push({
@@ -1486,6 +1487,7 @@ export async function createApp(options = {}) {
         await fsp.writeFile(path.join(dataDir, `library-before-import-${label}-${stamp}.json`), JSON.stringify(data, null, 2));
         data.videos = incoming.videos;
         data.playlists = incoming.playlists;
+        data.sections = incoming.sections;
         data.texts = incoming.texts;
         data.results = incoming.results;
         return { videosAdded: incoming.videos.length, playlistsAdded: incoming.playlists.length, notesAdded: 0, loopsAdded: 0, textsAdded: incoming.texts.length, resultsAdded: incoming.results.length };
@@ -2550,6 +2552,7 @@ export async function createApp(options = {}) {
       if (!name) throw new HttpError(400, 'Give the playlist a name.');
       const playlist = await req.store.update((data) => {
         const p = { id: newId(), name, videoIds: [], skipped: [], createdAt: new Date().toISOString() };
+        if (req.body.sectionId) placePlaylist(p, findSection(data, req.body.sectionId).id, data.sections);
         data.playlists.push(p);
         return p;
       });
@@ -2558,14 +2561,83 @@ export async function createApp(options = {}) {
     }),
   );
 
+  // ---------- sections of the playlist menu (lib/sections.js) ----------
+  const findSection = (data, id) => {
+    const s = (data.sections || []).find((x) => x.id === id);
+    if (!s) throw new HttpError(404, 'That section no longer exists.');
+    return s;
+  };
+  /** A new name for a section: not empty, and not the name of another one. */
+  const sectionName = (data, raw, id = null) => {
+    const name = cleanSectionName(raw);
+    if (!name) throw new HttpError(400, 'Give the section a name.');
+    if ((data.sections || []).some((s) => s.id !== id && sameName(s.name, name))) throw new HttpError(409, `You already have a section called “${name}”.`);
+    return name;
+  };
+  app.post(
+    '/api/playlists/sections',
+    wrap(async (req, res) => {
+      const section = await req.store.update((data) => {
+        data.sections ||= [];
+        if (data.sections.length >= MAX_SECTIONS) throw new HttpError(400, `You can have up to ${MAX_SECTIONS} sections.`);
+        const s = { id: newId(), name: sectionName(data, req.body?.name) };
+        data.sections.push(s);
+        return s;
+      });
+      res.status(201).json({ section });
+    }),
+  );
+  app.put(
+    '/api/playlists/sections/order',
+    wrap(async (req, res) => {
+      const ids = req.body?.ids;
+      if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new HttpError(400, 'ids must be a list of section ids.');
+      const order = await req.store.update((data) => {
+        const rank = new Map([...new Set(ids)].map((id, i) => [id, i]));
+        data.sections = [...(data.sections || [])].sort((a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length));
+        return data.sections.map((s) => s.id);
+      });
+      res.json({ ids: order });
+    }),
+  );
+  app.patch(
+    '/api/playlists/sections/:sectionId',
+    wrap(async (req, res) => {
+      const section = await req.store.update((data) => {
+        const s = findSection(data, req.params.sectionId);
+        s.name = sectionName(data, req.body?.name, s.id);
+        return s;
+      });
+      res.json({ section });
+    }),
+  );
+  // Deleting a section keeps its playlists; they go back to the top, without a section.
+  app.delete(
+    '/api/playlists/sections/:sectionId',
+    wrap(async (req, res) => {
+      await req.store.update((data) => {
+        const gone = findSection(data, req.params.sectionId);
+        data.sections = data.sections.filter((s) => s.id !== gone.id);
+        for (const p of data.playlists) if (p.sectionId === gone.id) delete p.sectionId;
+      });
+      res.json({ ok: true });
+    }),
+  );
+
   // Drag the playlists themselves into a new order (the order of the list is the order shown).
   // Registered before /:id routes. Ids not mentioned keep their relative order at the end.
+  // `sections` ({ playlist id: section id, '' for none }) moves playlists between sections in the same save.
   app.put(
     '/api/playlists/order',
     wrap(async (req, res) => {
       const ids = req.body?.ids;
       if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new HttpError(400, 'ids must be a list of playlist ids.');
+      const places = req.body.sections ?? {};
+      if (typeof places !== 'object' || Array.isArray(places)) throw new HttpError(400, 'sections must say which section each playlist is in.');
       const order = await req.store.update((data) => {
+        const moves = data.playlists.filter((p) => Object.hasOwn(places, p.id));
+        for (const p of moves) if (places[p.id]) findSection(data, places[p.id]); // all of it, or nothing
+        for (const p of moves) placePlaylist(p, places[p.id], data.sections);
         const rank = new Map([...new Set(ids)].map((id, i) => [id, i]));
         const known = data.playlists.map((p, i) => ({ p, i }));
         known.sort((a, b) => (rank.has(a.p.id) ? rank.get(a.p.id) : ids.length) - (rank.has(b.p.id) ? rank.get(b.p.id) : ids.length) || a.i - b.i);
@@ -2590,6 +2662,10 @@ export async function createApp(options = {}) {
         if (req.body.shared !== undefined) {
           if (req.user.role !== 'admin') throw new HttpError(403, 'Only the parent (Admin) can choose who sees a playlist.');
           p.shared = Boolean(req.body.shared);
+        }
+        if (req.body.sectionId !== undefined && (req.body.sectionId || '') !== (p.sectionId || '')) {
+          placePlaylist(p, req.body.sectionId && findSection(data, req.body.sectionId).id, data.sections || []);
+          data.playlists = [...data.playlists.filter((x) => x !== p), p]; // it goes to the end of its new section
         }
         if (req.body.videoIds !== undefined) {
           const ids = req.body.videoIds;

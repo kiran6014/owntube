@@ -86,9 +86,30 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   assert.equal(await rate(), 1, 'sudden slow-down');
 
   // ---- a speed you choose stays ----
-  await page.selectOption('select[aria-label="Playback speed"]', '0.75');
+  const slower = page.getByRole('button', { name: /^Slower by 0.1/ });
+  const faster = page.getByRole('button', { name: /^Faster by 0.1/ });
+  const shown = async () => (await page.textContent('.speed-bar .pick-btn')).trim();
+  assert.equal(await shown(), '1.0×');
+  await slower.click();
+  await slower.click();
+  assert.equal(await shown(), '0.8×');
   await page.waitForTimeout(3000);
-  assert.equal(await rate(), 0.75);
+  assert.equal(await rate(), 0.8);
+  for (let i = 0; i < 4; i++) await faster.click();
+  assert.deepEqual([await shown(), await rate()], ['1.2×', 1.2]);
+  await page.keyboard.press(']'); // the shortcut takes the same step
+  assert.equal(await shown(), '1.3×');
+  await page.click('.speed-bar .pick-btn'); // the middle: normal speed
+  assert.deepEqual([await shown(), await rate()], ['1.0×', 1]);
+  for (let i = 0; i < 5; i++) await slower.click();
+  assert.deepEqual([await shown(), await slower.isDisabled()], ['0.5×', true]);
+  // A speed from before the bar goes to the nearest tenth.
+  await page.evaluate(() => localStorage.setItem('owntube:rate', '0.75'));
+  await page.reload();
+  await page.waitForSelector('.speed-bar');
+  assert.equal(await shown(), '0.75×');
+  await faster.click();
+  assert.equal(await shown(), '0.8×');
 
   assert.deepEqual(errors, []);
   await browser.close();

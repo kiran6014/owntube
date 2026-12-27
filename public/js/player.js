@@ -64,7 +64,7 @@ export const YT_ERRORS = {
   153: 'YouTube blocked playback because the page did not send a referrer. Open Owntube via http://localhost, not a file:// path.',
 };
 
-function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles, startAt, ownControls, sound }) {
+function youTubePlayer(container, video, { onEnded, onError, onReady, onRate, subtitles, startAt, ownControls, sound }) {
   const target = h('div');
   container.append(target);
   let player = null;
@@ -75,6 +75,7 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
   // may remember that slow speed for the next video.
   let wantRate = 1;
   let rateFixedAt = 0;
+  let rateSetAt = 0; // YouTube reports a speed late: an echo of an earlier press is not a choice
   let held = false; // while hold() is on
   // Subtitles as you chose them on Owntube's CC button. YouTube loads its
   // captions again by itself after a seek (cc_load_policy, or your YouTube
@@ -134,7 +135,9 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
           },
           // A speed picked in YouTube's own menu is your choice too.
           onPlaybackRateChange: (e) => {
-            if (!ownControls && ready && !held && e.data > 0.25) wantRate = e.data;
+            if (ownControls || !ready || held || e.data <= 0.25 || Date.now() - rateSetAt < 1500) return;
+            wantRate = e.data;
+            onRate?.(e.data);
           },
           onApiChange: () => {
             if (ready && !wantSubs) unloadCaptions();
@@ -237,6 +240,7 @@ function youTubePlayer(container, video, { onEnded, onError, onReady, subtitles,
     },
     setRate(r) {
       wantRate = r;
+      rateSetAt = Date.now();
       if (ready && !held) player.setPlaybackRate(r); // during a loop gap: when it ends
     },
     getRate: () => (ready ? player.getPlaybackRate() : wantRate),
@@ -559,7 +563,7 @@ function facebookPlayer(container, video, { onEnded, onError, onReady, onShape, 
 }
 
 // ---------- Uploaded file ----------
-function filePlayer(container, video, { onEnded, onError, onReady, subtitles, subtitleId, startAt }) {
+function filePlayer(container, video, { onEnded, onError, onReady, onRate, subtitles, subtitleId, startAt }) {
   const audio = video.kind === 'audio';
   const el = h(audio ? 'audio' : 'video', {
     controls: true,
@@ -592,6 +596,8 @@ function filePlayer(container, video, { onEnded, onError, onReady, subtitles, su
     onReady?.();
   });
   el.addEventListener('ended', () => onEnded?.());
+  // The browser's own menu can change the speed too. Loading or closing a file also resets it; that doesn't count.
+  el.addEventListener('ratechange', () => el.readyState > 0 && onRate?.(el.playbackRate));
   el.addEventListener('error', () => {
     const code = el.error?.code;
     const msg = audio

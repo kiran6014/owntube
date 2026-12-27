@@ -4,9 +4,10 @@ import { renderTest, leaveTest, canTest } from './test.js';
 import { renderSubtitles } from './subtitles.js';
 import { renderExplanations } from './explanations.js';
 import { api, setViewingAs } from './api.js';
-import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, isAdmin, isChild, viewingChild, canSee } from './state.js';
+import { state, refresh, onChange, videoById, playlistById, languages, watchForChanges, groupsOf, isAdmin, isChild, viewingChild, canSee } from './state.js';
 import { h, toast, thumbnail, typeBadges, isPage, countItems, confirmDialog, formDialog, openModal, debounce, formatBytes, SOURCE_LABEL, OPEN_LABEL, KIND_LABEL, prefs } from './ui.js';
 import { initAddDialog, openAddDialog, importPlaylistDialog, renameVideoDialog } from './add.js';
+import { drawPlaylistNav, drawSharedNav, newSection, sectionPicker } from './sections.js';
 import { renderWatch } from './watch.js';
 import { renderFilePage } from './file-page.js';
 import { addFilesDialog, editFileDialog } from './files.js';
@@ -302,61 +303,9 @@ function renderSidebar(route) {
       h('button', { class: 'btn small', type: 'button', onclick: () => viewAs('') }, '← Back to mine'),
     );
   }
-  const sharedNav = document.getElementById('shared-nav');
-  sharedNav.replaceChildren(
-    ...(state.sharedPlaylists.length ? [h('div', { class: 'nav-heading' }, h('span', {}, 'Shared with you'))] : []),
-    ...state.sharedPlaylists.map((p) =>
-      h(
-        'a',
-        { class: `nav-item${(route.name === 'playlist' && route.id === p.id) || route.list === p.id ? ' active' : ''}`, href: `#/playlist/${p.id}`, title: `${p.name} (from ${p.owner.name})` },
-        h('span', { 'aria-hidden': 'true' }, p.earned ? '🎮' : '⇄'),
-        h('span', { style: 'overflow:hidden;text-overflow:ellipsis' }, p.name),
-        h('span', { class: 'nav-shared-owner' }, p.owner.name),
-      ),
-    ),
-  );
-  const nav = document.getElementById('playlist-nav');
-  nav.replaceChildren(
-    ...state.playlists.map((p) =>
-      h(
-        'a',
-        { class: `nav-item${(route.name === 'playlist' && route.id === p.id) || route.list === p.id ? ' active' : ''}`, href: `#/playlist/${p.id}`, title: p.name },
-        h('span', { 'aria-hidden': 'true' }, p.earned ? '🎮' : p.youtubeListId ? '▶' : '≡'),
-        h('span', { style: 'overflow:hidden;text-overflow:ellipsis' }, p.name),
-        h('span', { class: 'count' }, String(p.videoIds.length)),
-      ),
-    ),
-  );
-  if (!state.playlists.length) nav.append(h('p', { class: 'nav-empty' }, 'No playlists yet.'));
-  enablePlaylistDrag(nav);
-}
-
-// Drag the playlists in the sidebar into the order you like; it is saved per
-// account. On touch screens press and hold a playlist first, then drag.
-let navSortable = null;
-function enablePlaylistDrag(nav) {
-  if (navSortable || !window.Sortable) return;
-  navSortable = window.Sortable.create(nav, {
-    draggable: '.nav-item',
-    animation: 150,
-    delay: 250,
-    delayOnTouchOnly: true,
-    touchStartThreshold: 6,
-    ghostClass: 'sortable-ghost',
-    chosenClass: 'sortable-chosen',
-    onEnd: async (e) => {
-      if (e.oldIndex === e.newIndex) return;
-      const ids = [...nav.querySelectorAll('.nav-item')].map((a) => a.getAttribute('href').replace('#/playlist/', ''));
-      try {
-        await api.reorderPlaylists(ids);
-        const rank = new Map(ids.map((id, i) => [id, i]));
-        state.playlists.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
-      } catch (err) {
-        toast(err.message, 'error');
-        await refresh().catch(() => {});
-      }
-    },
-  });
+  const openList = route.name === 'playlist' ? route.id : route.list;
+  drawSharedNav(document.getElementById('shared-nav'), openList);
+  drawPlaylistNav(document.getElementById('playlist-nav'), openList);
 }
 
 /** The Admin opens a child's library (or '' for their own). */
@@ -371,10 +320,17 @@ export async function viewAs(userId) {
 }
 
 async function newPlaylist(videoIds = []) {
-  const values = await formDialog({ title: 'New playlist', fields: [{ name: 'name', label: 'Name', placeholder: 'e.g. Listening practice', required: true }], submit: 'Create' });
+  // On a playlist's page, a new one goes in the same section unless you choose another.
+  const route = parseRoute();
+  const sectionId = (route.name === 'playlist' && state.playlists.find((p) => p.id === route.id)?.sectionId) || '';
+  const fields = [
+    { name: 'name', label: 'Name', placeholder: 'e.g. Listening practice', required: true },
+    ...(state.sections.length ? [{ name: 'section', label: 'Section', value: sectionId, options: [{ value: '', label: 'No section' }, ...state.sections.map((s) => ({ value: s.id, label: s.name }))] }] : []),
+  ];
+  const values = await formDialog({ title: 'New playlist', fields, submit: 'Create' });
   if (!values?.name?.trim()) return null;
   try {
-    const { playlist } = await api.createPlaylist(values.name.trim());
+    const { playlist } = await api.createPlaylist(values.name.trim(), values.section);
     if (videoIds.length) await api.addToPlaylist(playlist.id, videoIds);
     await refresh();
     return playlist;
@@ -554,10 +510,10 @@ async function addToPlaylistDialog(videoIds) {
         ? h(
             'div',
             { class: 'rows' },
-            state.playlists.map((p) => {
+            groupsOf(state.playlists, state.sections).filter((g) => g.playlists.length).flatMap(({ section, playlists }) => [section ? h('h3', { class: 'rows-section' }, section.name) : null, ...playlists.map((p) => {
               const already = videoIds.every((id) => p.videoIds.includes(id));
               return h('button', { class: 'btn', type: 'button', style: 'justify-content:space-between', disabled: already, onclick: () => close(p.id) }, p.name, h('span', { class: 'muted' }, already ? 'already added' : countItems(p.videoIds.map(videoById).filter(Boolean))));
-            }),
+            })]),
           )
         : h('p', { class: 'muted' }, 'You have no playlists yet.'),
       h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn primary', type: 'button', onclick: () => close('new') }, '＋ New playlist')),
@@ -615,6 +571,7 @@ function renderPlaylist(id) {
     h('button', { class: 'btn', type: 'button', onclick: () => openAddDialog({ playlistId: p.id }) }, '＋ New video'),
     h('button', { class: 'btn', type: 'button', title: isChild() ? 'Add a picture, PDF or audio file from Google Drive' : 'Add pictures, PDFs or audio files. You can also drop them on this page.', onclick: () => addFilesDialog(p.id) }, '＋ Picture, PDF or audio'),
     h('button', { class: 'btn danger', type: 'button', onclick: () => deletePlaylist(p) }, 'Delete playlist'),
+    sectionPicker(p),
     isAdmin() ? shareSwitch(p) : null,
     videos.length ? playlistFilter(() => renderPlaylist(id)) : null,
     h('p', { class: 'sub' }, `${rows.length < videos.length ? `${rows.length} of ` : ''}${countItems(videos)} · drag ⠿ to reorder`),
@@ -1049,6 +1006,7 @@ document.getElementById('new-playlist-btn').addEventListener('click', async () =
   const p = await newPlaylist();
   if (p) location.hash = `#/playlist/${p.id}`;
 });
+document.getElementById('new-section-btn').addEventListener('click', newSection);
 searchInput.addEventListener(
   'input',
   debounce(() => {

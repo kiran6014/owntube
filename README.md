@@ -9,12 +9,12 @@ A private video library for a family that runs on your own computer or server. I
   - **Uploaded files** are saved to a folder on your disk and play in the browser's built-in player.
 - **YouTube playlist import**: paste a playlist link, untick the videos you want to skip, and import. Later, **Check for new videos** fetches only what's new, and remembers what you skipped.
 - **Library** with thumbnails, source badges, a language tag, search (titles and notes) and filters.
-- **Playlists**: create them, add videos, and drag to reorder (on touch screens too; ↑/↓ buttons also work).
+- **Playlists**: create them, add videos, and drag to reorder (on touch screens too; ↑/↓ buttons also work). Group them in **sections** in the menu, e.g. French › French playlist 1, French playlist 2.
 - **Ordered playback** with Previous/Next, optional autoplay of the next video, and a queue beside the player.
 - **Study tools** (YouTube, uploads and, except speed, Facebook):
-  - speed from 0.5× to 2×
+  - speed from 0.5× to 2×, in steps of 0.1 (**−** and **+**)
   - jump back or forward 3 seconds
-  - **A-B loop** with a repeat count (forever, 2×, 3×, 5×, 10×) and an optional pause between repeats for shadowing
+  - **A-B loop** with a repeat count (2× to 10×, or forever) and an optional pause between repeats for shadowing
   - **saved loops**: keep as many A-B loops per video as you like, name them, and play them one after another
   - subtitles on/off
   - timestamped notes per video (click a time to jump back)
@@ -332,6 +332,16 @@ Choose a file from your computer. Accepted types are **.mp4, .m4v, .webm, .ogv/.
 
 **Subtitles for uploaded videos:** on the video's page, add one or more `.srt` or `.vtt` files (for example one per language). The **CC Subtitles** button (or `S`) turns them on and off, and a menu lets you choose between several tracks.
 
+### Sections: grouping playlists
+
+When the menu gets long, group playlists in sections, like in a notebook: **French** › French playlist 1, French playlist 2.
+
+- **🗂** next to *Playlists* makes a section. Click its name to open or close it (remembered in this browser).
+- **Put a playlist in it**: drag it there (hold it over a closed section to open it), or choose the **section** on the playlist's page. On touch screens press and hold first.
+- **Move a section** by dragging its name. **⋯** renames it, moves it up or down, or deletes it. Deleting a section keeps its playlists.
+- Every account has its own sections. Children see the playlists you share under the names of your sections.
+- Sections are saved in `library.json` and are part of the export.
+
 ### Pictures, PDFs and audio in a playlist
 
 Open a playlist and press **+ Picture, PDF or audio** (or drop files on the page). They live in playlists only: they are not in the Library, and they don't count toward practice, watch time, tasks, tests or fun time. Whoever can see the playlist sees them too.
@@ -443,7 +453,7 @@ TELEGRAM_PLAYLIST=Tinbox
 
 These are the default keys. **Change them in ⚙ Settings › Keyboard shortcuts**: click a key, then press the new one (Esc cancels). Each action can have two keys, ✕ removes a key and **Reset all to the defaults** brings the original keys back. If the key you press already belongs to another action, Owntube says so and asks whether to move it; keys used twice are marked in red. Tab, Enter and Esc can't be shortcuts. Your keys are saved with your account (in your `library.json`), so they are the same on every computer you log in on; each child has their own.
 
-A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Under *Repeats* choose **🔁 › Play 3×** and **⏸ › Pause 3s between**, then repeat the sentence aloud during each pause.
+A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Under *Repeats* set **🔁** to **3×** (with **−** and **+**, or click it for the list) and **⏸ › Pause 3s between**, then repeat the sentence aloud during each pause.
 
 ### Mark sentences (tap-to-mark loops)
 
@@ -475,7 +485,7 @@ Under **Study tools › Saved loops**, press the red **＋** in the *A-B loop* r
 - **Selecting loops**: **Shift+click** a second loop (in the list or on the loop bar) to select it and everything between it and the one you were on; **Ctrl+click** (⌘ on a Mac) adds or removes a single loop; **Esc** clears the selection. **⇆ Shift time** then moves only the selected loops. When exactly two loops that follow one another are selected, **⨝ Merge** joins them into one.
 - **⇆ Shift loops** moves every loop start and end by some seconds (for example +0.5 when loops cut the end of sentences; a minus number moves them earlier). It asks first whether your own loops move too, and the last number is remembered in this browser.
 - Videos with saved loops carry a **🔁 number** badge on their thumbnail in the Library and playlists. Clicking a loop on the bar under the video scrolls the list to it.
-- Under *Repeats*, **◐ French** plays only the first half of each saved loop, so you can guess the English (**◑ English** is the other way round). **Show the English** gives the answer, **▶ Play the full loop** plays both halves once. The video stays visible; tick **Hide the video while testing** in the same menu if its subtitles give the answer away.
+- Under *Play*, **‹** and **›** go through **◯ Whole**, **◐ French** and **◑ English** (click the middle for the list). **◐ French** plays only the first half of each saved loop, so you can guess the English (**◑ English** is the other way round). **Show the English** gives the answer, **▶ Play the full loop** plays both halves once. The video stays visible; tick **Hide the video while testing** in the same menu if its subtitles give the answer away.
 - Under *Repeats*, **⏭ › Then next saved loop** lets you work through a dialogue sentence by sentence: each loop plays its repeats, then the next one starts. **⏹ Then stop** pauses the video when the repeats are done.
 
 **⚡ Auto loops: one loop per sentence.** Instead of setting A and B for every sentence, press **⚡ Auto loops** and give Owntube the words with their times:
@@ -914,6 +924,14 @@ test/                Automated tests (node --test)
 - **Chrome extension 1.6.0**: install it again under ⚙ Settings. With an older one, whole-video runs still work, but single answers have to be pasted.
 - Nothing new in `.env`.
 - Checks: `node --test test/readyserver.test.js test/gemini.test.js test/explanations.test.js`, `node test/browser/explanations.cjs`, `node test/browser/gemini.cjs`.
+
+### 2026-12-27: speed bar and playlist sections
+
+- **Speed** is a bar of three instead of a menu: **−**, the current speed, **+**. Each press changes it by 0.1, from 0.5× to 2×; a click on the speed goes back to 1.0×. `[` and `]` take the same steps. A speed changed in the player's own menu shows in the bar too.
+- **Repeats** has **−** and **+** as well: 2× to 10×, then forever. **Whole** has **‹** and **›**: whole loop, French, English. It has its own row, *Play*. A click on the middle still opens the list.
+- **Sections for playlists**: see *Sections: grouping playlists*. Nothing changes until you make one; existing playlists stay where they are.
+- The phone app keeps its own menus. Its playlists follow the order of the sections, without the section names.
+- Checks: `node --test test/sections.test.js`, `node test/browser/sections.cjs`, `node test/browser/slow-speed.cjs`, `node test/browser/loop-polish.cjs`.
 
 ### 2026-12-26: 💡 Explain asks Google's Gemini API
 

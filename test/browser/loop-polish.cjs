@@ -102,14 +102,30 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
   // ---- 6. Repeats: three small buttons side by side, choices on click ----
   const pickTops = await page.$$eval('.pick-btn', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  assert.equal(pickTops.length, 4);
-  assert.equal(new Set(pickTops).size, 1, 'repeats buttons side by side');
+  assert.equal(pickTops.length, 5); // speed, repeats, pause, then, part of the loop
+  assert.equal(new Set(pickTops.slice(1, 4)).size, 1, 'repeats buttons side by side');
   await page.click('button.pick-btn[aria-label^="Loop repeats"]');
   assert.equal(await page.isVisible('.pick-list[aria-label="Loop repeats"]'), true);
   if (shots) await page.locator('.panel.study').screenshot({ path: path.join(shots, 'repeats-menu.png') });
   await page.getByRole('menuitemradio', { name: 'Play 3×' }).click();
   assert.equal(await page.isVisible('.pick-list[aria-label="Loop repeats"]'), false, 'menu closes');
   assert.equal((await page.textContent('button.pick-btn[aria-label^="Loop repeats"]')).trim(), '🔁 3×');
+  // − and + beside it: one repeat fewer or more, forever after 10×.
+  const repeats = async () => (await page.textContent('button.pick-btn[aria-label^="Loop repeats"]')).trim();
+  await page.getByRole('button', { name: 'More repeats' }).click();
+  assert.equal(await repeats(), '🔁 4×');
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'More repeats' }).click();
+  assert.equal(await repeats(), '🔁 ∞');
+  assert.equal(await page.getByRole('button', { name: 'More repeats' }).isDisabled(), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('owntube:loopRepeat')), 'null', 'forever is remembered');
+  for (let i = 0; i < 8; i++) await page.getByRole('button', { name: 'Fewer repeats' }).click();
+  assert.equal(await repeats(), '🔁 3×');
+  // ‹ and › beside Whole go round: French, English, whole.
+  const part = async () => (await page.textContent('button.pick-btn[aria-label^="Part of the loop"]')).trim();
+  const next = page.getByRole('button', { name: /^Next: whole loop/ });
+  const parts = [await part()];
+  for (let i = 0; i < 3; i++) { await next.click(); parts.push(await part()); }
+  assert.deepEqual(parts, ['◯ Whole', '◐ French', '◑ English', '◯ Whole']);
   await page.click('button.pick-btn[aria-label^="After the repeats"]');
   await page.keyboard.press('Escape');
   assert.equal(await page.isVisible('.pick-list[aria-label="After the repeats"]'), false, 'Escape closes');

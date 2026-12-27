@@ -6,7 +6,8 @@ const listeners = new Set();
 export const state = {
   videos: [],
   files: [], // pictures, PDFs and audio (`kind`): in playlists only, never in the Library
-  playlists: [],
+  playlists: [], // in menu order: without a section first, then section by section
+  sections: [], // [{ id, name }]: groups of playlists; a playlist names its own in sectionId
   // Playlists other family members shared with you (read-only), and their videos.
   sharedPlaylists: [],
   sharedVideos: [],
@@ -22,6 +23,19 @@ export function videoById(id) {
 }
 export function playlistById(id) {
   return state.playlists.find((p) => p.id === id) || state.sharedPlaylists.find((p) => p.id === id);
+}
+/** Playlists by section: [{ section: null, playlists }, { section, playlists }, …], empty sections too. */
+export function groupsOf(playlists, sections) {
+  const known = new Set(sections.map((s) => s.id));
+  return [
+    { section: null, playlists: playlists.filter((p) => !known.has(p.sectionId)) },
+    ...sections.map((section) => ({ section, playlists: playlists.filter((p) => p.sectionId === section.id) })),
+  ];
+}
+/** A playlist's name in a drop-down, with its section: "French › Listening". */
+export function listLabel(p, sections = state.sections) {
+  const section = sections.find((s) => s.id === p.sectionId);
+  return section ? `${section.name} › ${p.name}` : p.name;
 }
 export const isAdmin = () => state.me?.role === 'admin';
 export const isChild = () => state.me?.role === 'child';
@@ -45,7 +59,8 @@ export async function refresh() {
   }
   state.videos = data.videos.filter((v) => !v.kind);
   state.files = data.videos.filter((v) => v.kind);
-  state.playlists = data.playlists;
+  state.sections = data.sections || [];
+  state.playlists = groupsOf(data.playlists, state.sections).flatMap((g) => g.playlists);
   state.me = data.me;
   state.actor = data.actor;
   state.children = data.children || [];

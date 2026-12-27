@@ -339,12 +339,12 @@ async function assignDialog(u, rerender) {
     return toast(err.message, 'error');
   }
   // Fun-time (earned) lists and videos are rewards, not tasks.
-  lib = { videos: lib.videos.filter((v) => !v.earned && !v.kind), playlists: lib.playlists.filter((p) => !p.earned) };
+  lib = { sections: lib.sections || [], videos: lib.videos.filter((v) => !v.earned && !v.kind), playlists: lib.playlists.filter((p) => !p.earned) };
   if (!lib.videos.length) return toast(`${u.name}’s library is empty. Add videos to it first (View as ${u.name}).`, 'warn');
   const what = h(
     'select',
     { 'aria-label': 'Playlist or video' },
-    lib.playlists.length ? h('optgroup', { label: 'Playlists' }, lib.playlists.map((p) => h('option', { value: `playlist:${p.id}` }, `${p.name} (${p.videoIds.length})`))) : null,
+    lib.playlists.length ? h('optgroup', { label: 'Playlists' }, lib.playlists.map((p) => h('option', { value: `playlist:${p.id}` }, `${listLabel(p, lib.sections)} (${p.videoIds.length})`))) : null,
     h('optgroup', { label: 'Videos' }, lib.videos.map((v) => h('option', { value: `video:${v.id}` }, v.title))),
   );
   const schedule = h('select', { 'aria-label': 'How often' }, h('option', { value: 'daily' }, 'Every day'), h('option', { value: 'weekly' }, 'Every week'), h('option', { value: 'monthly' }, 'Every month'));
