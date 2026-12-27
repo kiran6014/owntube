@@ -122,8 +122,8 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
   assert.equal(await page.evaluate(() => window.__ytVol), 40);
 
   // ---- sound comes back after many loop gaps (quick repeats with a pause) ----
-  await page.click('button.pick-btn[aria-label^="Pause between repeats"]');
-  await page.getByRole('menuitemradio', { name: 'Pause 1s between' }).click();
+  await page.click('.cycle-btn'); // no pause → 1 s
+  assert.equal((await page.textContent('.cycle-btn')).trim(), '⏸ 1s');
   await page.click('.loop-seg >> nth=0'); // 4.3 s loop, 1 s gap
   for (let i = 0; i < 4; i++) {
     await page.waitForTimeout(1500);

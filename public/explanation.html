@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="explain-page">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -12,6 +12,11 @@
   <!-- The explanation in a window of its own. It holds nothing itself: the Owntube
        page that opened it puts its explanation panel in here (js/explain-window.js). -->
   <body class="explain-window">
+    <label class="dim-control explain-dim" title="Text brightness in this window only">
+      <span aria-hidden="true">🔆</span> Brightness
+      <input id="explain-dim" class="dim-slider" type="range" min="40" max="100" step="5" value="100" aria-label="Text brightness in this window" />
+      <output id="explain-dim-out">100%</output>
+    </label>
     <main id="explain-here"></main>
     <p class="muted explain-idle">Open a video in Owntube and press 💡 Explain on a line. The explanation shows here.</p>
     <div id="toasts" class="toasts" aria-live="polite"></div>

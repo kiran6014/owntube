@@ -26,6 +26,20 @@ function look() {
 look();
 setInterval(look, LOOK_EVERY_MS);
 
+// Its own text brightness, whatever the main page is set to (style.css, "focus").
+const slider = document.getElementById('explain-dim');
+function brightness(level) {
+  slider.value = level;
+  document.getElementById('explain-dim-out').textContent = `${slider.value}%`;
+  document.documentElement.style.setProperty('--text-level', `${slider.value}%`);
+  document.documentElement.dataset.dim = '';
+}
+slider.addEventListener('input', () => {
+  brightness(slider.value);
+  prefs.set('explainLevel', Number(slider.value));
+});
+brightness(prefs.get('explainLevel', 100));
+
 // The next time it opens where you left it.
 window.addEventListener('pagehide', () => {
   prefs.set('explainWindowPlace', { left: window.screenX, top: window.screenY, width: window.innerWidth, height: window.innerHeight });

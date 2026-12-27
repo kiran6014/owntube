@@ -3,21 +3,11 @@
 // so it works the same there and goes along with the loops and with other videos.
 // Whether you use it is remembered in this browser until you close it yourself.
 import { h, prefs, toast } from './ui.js';
-import { onLook } from './settings.js';
 
 let win = null; // the open window
 let shown = null; // the panel of the video that is open: { el, home, moved(inWindow) }
 
 const isOpen = () => Boolean(win && !win.closed);
-
-function look() {
-  if (!isOpen()) return;
-  const from = document.documentElement;
-  const to = win.document.documentElement;
-  to.style.setProperty('--text-level', from.style.getPropertyValue('--text-level'));
-  to.toggleAttribute('data-dim', from.hasAttribute('data-dim'));
-}
-onLook(look);
 
 function place() {
   if (!shown) return;
@@ -32,7 +22,6 @@ function place() {
 /** The window calls this when it is ready, and again after this page was loaded anew. */
 function attach(w) {
   win = w;
-  look();
   // Links to Owntube's pages open in the Owntube window.
   w.document.addEventListener('click', (e) => {
     const link = e.target.closest('a[href^="#"]');

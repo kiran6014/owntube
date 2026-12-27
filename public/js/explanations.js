@@ -2,7 +2,8 @@
 // Chrome extension or the Gemini key, pick videos, and let every line be asked.
 // Shows how the run went.
 import { api } from './api.js';
-import { h, toast, confirmDialog, openModal, formatTime } from './ui.js';
+import { h, toast, confirmDialog, openModal, formatTime, prefs } from './ui.js';
+import { answerOf } from './test-core.js';
 import { state } from './state.js';
 import { DEFAULT_ENGINE, ENGINES } from './explain-prompt.js';
 
@@ -13,6 +14,15 @@ const POLL_MS = 5000;
 const HEADINGS = { waiting: '⏳ Waiting', running: '▶ Running', finished: '✓ Finished', stopped: '■ Stopped', blocked: '⚠ It could not go on' };
 /** Who does a run: the extension (Google window) or the server. */
 const VIAS = { chrome: 'the Chrome extension', gemini: 'the Gemini API', readyserver: 'ReadyServer' };
+
+/** The parts of the list, in this order. */
+const GROUPS = {
+  ready: ['💬 Subtitles ready', 'Marked 💬 on the Subtitles page, and with lines to explain.'],
+  notReady: ['Subtitles not ready yet', 'Some lines have text, but the video is not marked 💬. Finish it under 💬 Subtitles first.'],
+  done: ['✓ All explained', ''],
+};
+/** The sort button goes through these. */
+const SORTS = { newest: 'Newest first', title: 'Title A–Z', left: 'Most lines to explain' };
 
 let view = null;
 let timer = null;
@@ -26,7 +36,14 @@ export function renderExplanations(host, picked) {
   view = { host, root };
   const runBox = h('section', { class: 'panel explain-run', 'aria-label': 'The run', hidden: true });
   const linkBox = h('section', { class: 'panel' });
-  const list = h('ul', { class: 'subs-list' });
+  const list = h('div', { class: 'explain-list' });
+  const filterBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Which videos to show' });
+  const sortBtn = h('button', { class: 'btn small', type: 'button', onclick: () => {
+    const all = Object.keys(SORTS);
+    sort = all[(all.indexOf(sort) + 1) % all.length];
+    prefs.set('explainSort', sort);
+    drawList();
+  } });
   const startBtn = h('button', { class: 'btn primary', type: 'button', onclick: start });
   const engineBox = h('section', { class: 'panel explain-engines', 'aria-label': 'Whom to ask' });
   const viaBox = h('div', { class: 'explain-via' });
@@ -34,6 +51,7 @@ export function renderExplanations(host, picked) {
   const listBox = h('section', { class: 'panel' },
     h('h2', {}, 'Explain all loops of a video'),
     h('p', { class: 'muted small' }, 'Only lines without an explanation are asked, each French line once.'),
+    h('div', { class: 'explain-filter' }, filterBox, sortBtn),
     list,
     viaBox,
     h('div', { class: 'controls' }, startBtn));
@@ -45,6 +63,8 @@ export function renderExplanations(host, picked) {
   let data = null;
   let drawn = {}; // what each part shows, so it is not drawn again under your mouse
   let via = null; // how the next run asks; at first like 💡 Explain
+  let filter = 'all'; // or one of GROUPS
+  let sort = SORTS[prefs.get('explainSort', 'newest')] ? prefs.get('explainSort', 'newest') : 'newest';
   const chosen = new Set(picked ? [picked] : []);
   const changed = (part, value) => {
     const key = JSON.stringify(value);
@@ -203,15 +223,39 @@ export function renderExplanations(host, picked) {
       startBtn.disabled = !n;
     };
     label();
-    if (!changed('list', [data.videos, [...inRun], videos.map((v) => v.title)])) return;
-    put(list, videos.length ? videos.map((v) => {
+    const left = (v) => counts.get(v.id).lines - counts.get(v.id).saved;
+    const untold = (v) => v.loops.filter((l) => !answerOf(l).fr).length; // loops without text
+    const groupOf = (v) => (left(v) <= 0 ? 'done' : v.textVerified ? 'ready' : 'notReady');
+    if (!changed('list', [data.videos, [...inRun], videos.map((v) => [v.title, v.textVerified, untold(v)]), filter, sort])) return;
+    const added = (v) => String(v.addedAt || '');
+    const order = {
+      newest: (x, y) => added(y).localeCompare(added(x)),
+      title: (x, y) => x.title.localeCompare(y.title, undefined, { numeric: true }),
+      left: (x, y) => left(y) - left(x),
+    }[sort];
+    const groups = Object.fromEntries(Object.keys(GROUPS).map((g) => [g, videos.filter((v) => groupOf(v) === g).sort(order)]));
+    // What you ticked must stay in sight.
+    const chip = (id, name, n) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === id), onclick: () => {
+      filter = id;
+      if (id !== 'all') for (const v of videos) if (groupOf(v) !== id) chosen.delete(v.id);
+      drawList();
+    } }, `${name} (${n})`);
+    put(filterBox, chip('all', 'All', videos.length), Object.entries(GROUPS).map(([id, [name]]) => chip(id, name, groups[id].length)));
+    sortBtn.textContent = `⇅ ${SORTS[sort]}`;
+    sortBtn.title = 'Change the order';
+    const row = (v) => {
       const { lines: all, saved } = counts.get(v.id);
       return h('li', { class: 'subs-row', dataset: { id: v.id } },
         h('label', {},
           h('input', { type: 'checkbox', checked: chosen.has(v.id), disabled: saved >= all || inRun.has(v.id), onchange: (e) => { if (e.target.checked) chosen.add(v.id); else chosen.delete(v.id); label(); } }),
           h('span', { class: 'subs-title' }, v.title)),
-        h('span', { class: 'muted small' }, saved >= all ? `✓ all ${lines(all)} explained` : `${saved} of ${lines(all)} explained${inRun.has(v.id) ? ' · in the run' : ''}`));
-    }) : h('li', { class: 'muted' }, 'No loops with French text yet. Read or type them under 💬 Subtitles.'));
+        h('span', { class: 'muted small' }, saved >= all ? `✓ all ${lines(all)} explained` : `${saved} of ${lines(all)} explained${inRun.has(v.id) ? ' · in the run' : ''}`, untold(v) ? ` · ${untold(v)} without text` : ''));
+    };
+    const shown = Object.keys(GROUPS).filter((g) => (filter === 'all' ? groups[g].length : g === filter));
+    put(list, !videos.length ? h('p', { class: 'muted' }, 'No loops with French text yet. Read or type them under 💬 Subtitles.') : shown.map((g) => h('section', { dataset: { group: g } },
+      h('h3', {}, `${GROUPS[g][0]} `, h('span', { class: 'muted' }, `· ${groups[g].length}`)),
+      GROUPS[g][1] ? h('p', { class: 'muted small' }, GROUPS[g][1]) : null,
+      groups[g].length ? h('ul', { class: 'subs-list' }, groups[g].map(row)) : h('p', { class: 'muted' }, 'None.'))));
   }
 
   function drawVia() {

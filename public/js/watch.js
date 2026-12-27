@@ -19,10 +19,12 @@ import { editFileDialog } from './files.js';
 
 const SPEED = { min: 0.5, max: 2, step: 0.1 };
 const REPEATS = [
-  ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, `Play ${n}×`]),
+  ...[1, 2, 5, 7, 10].map((n) => [n, n === 1 ? 'Play once' : `Play ${n}×`]),
   [Infinity, 'Repeat forever'],
 ];
-const GAPS = [0, 1, 2, 3, 5, 8];
+const GAPS = [1, 2, 3, 5, 0]; // seconds; 0: no pause
+/** A choice saved by an earlier version that is no longer in the list: the one closest to it. */
+const nearest = (list, v) => (list.includes(v) ? v : list.reduce((best, x) => (Math.abs(x - v) < Math.abs(best - v) ? x : best)));
 
 /** 1 → "1.0×", 0.75 → "0.75×". */
 const speedText = (r) => `${Number(r.toFixed(2)) === Number(r.toFixed(1)) ? r.toFixed(1) : r.toFixed(2)}×`;
@@ -116,6 +118,23 @@ function pickMenu({ label, options, value, show, onPick, extra = null, step = nu
   });
   update();
   return wrap;
+}
+
+/** A small button that goes to the next choice with each press; after the last one comes the first. */
+function cycleButton({ label, options, value, show, onPick }) {
+  let at = options.findIndex(([v]) => v === value);
+  const btn = h('button', { class: 'btn small pick-btn cycle-btn', type: 'button', onclick: () => {
+    at = (at + 1) % options.length;
+    update();
+    onPick(options[at][0]);
+  } });
+  function update() {
+    btn.textContent = show(options[at][0]);
+    btn.title = `${label}: ${options[at][1]}. Press for: ${options[(at + 1) % options.length][1]}`;
+    btn.setAttribute('aria-label', `${label}: ${options[at][1]}`);
+  }
+  update();
+  return btn;
 }
 
 /** 83.46 → "1:23.4" (loops need tenths of a second). */
@@ -381,9 +400,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     speed.ends(rate <= SPEED.min, rate >= SPEED.max);
   }
   drawSpeed();
-  if (loop.repeat === null) loop.repeat = Infinity;
+  loop.repeat = loop.repeat === null ? Infinity : nearest(REPEATS.map(([n]) => n), loop.repeat);
+  loop.gap = nearest(GAPS, loop.gap);
   // Repeats, pause and "then" side by side. Each shows its setting on the button
-  // and opens its choices on click; repeats also has − and +.
+  // and opens its choices on click; repeats also has − and +, and the pause changes with each press.
   const repeatMenu = pickMenu({
     label: 'Loop repeats',
     options: REPEATS,
@@ -397,11 +417,11 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       updateLoopUi();
     },
   });
-  const gapMenu = pickMenu({
+  const gapBtn = cycleButton({
     label: 'Pause between repeats',
-    options: GAPS.map((g) => [g, g ? `Pause ${g}s between` : 'No pause']),
+    options: GAPS.map((g) => [g, g ? `${g} s` : 'No pause']),
     value: loop.gap,
-    show: (g) => `⏸ ${g}s`,
+    show: (g) => (g ? `⏸ ${g}s` : '⏸ No pause'),
     onPick: (g) => {
       loop.gap = g;
       prefs.set('loopGap', g);
@@ -460,7 +480,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
    * (explain-panel.js). The parent always has this button,
    * also while guessing; without a French line it says why.
    */
-  const explained = isAdmin() ? explainPanel(video, { onChange: () => markExplained() }) : null;
+  let testing = prefs.get('studyMode', 'learn') === 'test';
+  const explained = isAdmin() ? explainPanel(video, { onChange: () => markExplained(), test: testing }) : null;
   if (explained) cleanups.push(() => explained.destroy());
   const explainBtn = () => isAdmin() && h('button', { class: 'btn explain-btn', type: 'button', title: 'Explain this line: the saved explanation, or else a new one is asked', onclick: () => {
     updateLine();
@@ -628,6 +649,22 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   const testBtn = h('a', { class: 'btn', href: `#/test/${video.id}`, title: 'Test yourself on this video’s loops' }, '🧪 Test me');
   paintEligible();
+  // L and T (parent only, like the explanations): show the explanation of each loop, or hide it.
+  const modeBtn = (letter, name, test, about) => h('button', { class: 'btn small icon mode-btn', type: 'button', 'aria-label': `${name} mode`, title: `${name} mode: ${about}`, onclick: () => {
+    if (testing === test) return;
+    testing = test;
+    prefs.set('studyMode', test ? 'test' : 'learn');
+    explained.setTest(test);
+    paintMode();
+    toast(`${name} mode: ${about}`, 'info', 2500);
+  } }, letter);
+  const learnBtn = modeBtn('L', 'Learn', false, 'the open explanation shows by itself for each loop');
+  const testModeBtn = modeBtn('T', 'Test', true, 'the explanation of each loop is hidden until you show it');
+  function paintMode() {
+    learnBtn.setAttribute('aria-pressed', String(!testing));
+    testModeBtn.setAttribute('aria-pressed', String(testing));
+  }
+  paintMode();
   const textMark = video.textVerified ? h('span', { class: 'text-mark', role: 'img', title: 'Subtitles read: ready to test and read', 'aria-label': 'Subtitles read' }, '💬') : null;
   const savedLoopsSection = h(
     'div',
@@ -642,6 +679,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         h('button', { class: 'btn small icon', type: 'button', title: 'Previous saved loop (,)', 'aria-label': 'Previous saved loop', onclick: () => stepLoop(-1) }, '⏮'),
         h('button', { class: 'btn small icon', type: 'button', title: 'Next saved loop (.)', 'aria-label': 'Next saved loop', onclick: () => stepLoop(1) }, '⏭'),
         h('span', { class: 'study-sep', 'aria-hidden': 'true' }),
+        explained ? h('span', { class: 'mode-pair', role: 'group', 'aria-label': 'Learn or Test mode' }, learnBtn, testModeBtn) : null,
         video.source === 'drive' ? null : h('button', { class: 'btn small icon', type: 'button', title: 'Auto loops: from subtitles or a transcript, one per line or one per sentence', 'aria-label': 'Auto loops', onclick: () => autoLoopsDialog() }, '⚡'),
         verifyBtn, canTest() && !video.kind ? eligibleBtn : null, textMark,
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
@@ -1608,7 +1646,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
               h('button', { class: 'btn small primary icon', type: 'button', title: 'Save A-B: keep the current A-B as a loop (L)', 'aria-label': 'Save A-B', onclick: () => saveLoop() }, '＋'),
               loopStatus,
             ),
-            studyRow('Repeats', repeatMenu, gapMenu, thenMenu),
+            studyRow('Repeats', repeatMenu, gapBtn, thenMenu),
             studyRow('Play', halfMenu),
           ),
           savedLoopsSection,
