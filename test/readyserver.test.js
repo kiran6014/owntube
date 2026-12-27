@@ -108,6 +108,8 @@ test('one line: streamed, with max_tokens, without the thinking, and nothing but
   assert.equal(url, '/v1/chat/completions');
   assert.deepEqual([body.model, body.stream, body.max_tokens, body.reasoning_effort], ['qwen3.6-27b', true, 3000, undefined]);
   assert.match(body.messages[0].content, /^Act as my French tutor/);
+  assert.match(body.messages[0].content, /Never use phonetic symbols/);
+  assert.match(body.messages[0].content, /\*\*peinture\*\* \*\(pan-TOOR\)\* — "paint" — /, 'with a sample answer to copy');
   assert.equal(body.messages[1].content, 'French: L’été.\nEnglish: English 0');
   assert.ok(!/Secret|Maya|example\.com/.test(raw));
 

@@ -8,24 +8,18 @@ export function queuePanels({ queue, item, name, link, go }) {
   const next = index >= 0 && index < queue.length - 1 ? queue[index + 1] : null;
   const word = queue.some((v) => v.kind) ? 'item' : 'video';
 
-  const stepBtn = (v, dir) =>
-    h(
-      'button',
-      {
-        class: `btn step-btn ${dir}`,
-        type: 'button',
-        disabled: !v,
-        title: dir === 'prev' ? `Previous ${word} (P)` : `Next ${word} (N)`,
-        onclick: () => go(v),
-      },
-      h('span', { class: 'step-label' }, dir === 'prev' ? '⏮ Previous' : 'Next ⏭'),
-      h('span', { class: 'step-title' }, v ? v.title : dir === 'prev' ? `This is the first ${word}` : `This is the last ${word}`),
-    );
+  // One line: the playlist, where you are in it, and ⏮ ⏭ with the other title on hover.
+  const stepBtn = (v, dir) => {
+    const text = v ? `${dir === 'prev' ? 'Previous' : 'Next'} ${word} (${dir === 'prev' ? 'P' : 'N'}): ${v.title}` : `This is the ${dir === 'prev' ? 'first' : 'last'} ${word}`;
+    return h('button', { class: `btn small step-btn ${dir}`, type: 'button', disabled: !v, title: text, 'aria-label': text, onclick: () => go(v) }, dir === 'prev' ? '⏮' : '⏭');
+  };
   const navPanel = h(
     'section',
     { class: 'panel step-panel', 'aria-label': `Previous and next ${word}` },
-    h('div', { class: 'step-head' }, h('h2', {}, name), h('span', { class: 'muted' }, `${index + 1} of ${queue.length}`)),
-    h('div', { class: 'step-btns' }, stepBtn(prev, 'prev'), stepBtn(next, 'next')),
+    h('h2', { title: name }, name),
+    h('span', { class: 'muted step-count' }, `${index + 1} of ${queue.length}`),
+    stepBtn(prev, 'prev'),
+    stepBtn(next, 'next'),
   );
 
   const queueList = h(

@@ -161,7 +161,7 @@ setTimeout(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIRead
 
   // ---- study tools: grouped, loop times on one line ----
   const rows = await page.$$eval('.study-row .study-label', (e) => e.map((x) => x.textContent));
-  assert.deepEqual(rows, ['Playback', 'A-B loop', 'Repeats', 'Play']);
+  assert.deepEqual(rows, ['Speed', 'A-B', 'Repeats', 'Play']);
   const oneLine = await page.$$eval('.loop-time', (els) => els.every((e) => e.getBoundingClientRect().height < 20));
   assert.ok(oneLine, 'loop times fit on one line');
   if (shots) await page.locator('.panel.study').screenshot({ path: path.join(shots, 'study-tools.png') });

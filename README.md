@@ -453,7 +453,7 @@ TELEGRAM_PLAYLIST=Tinbox
 
 These are the default keys. **Change them in ⚙ Settings › Keyboard shortcuts**: click a key, then press the new one (Esc cancels). Each action can have two keys, ✕ removes a key and **Reset all to the defaults** brings the original keys back. If the key you press already belongs to another action, Owntube says so and asks whether to move it; keys used twice are marked in red. Tab, Enter and Esc can't be shortcuts. Your keys are saved with your account (in your `library.json`), so they are the same on every computer you log in on; each child has their own.
 
-A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Under *Repeats* set **🔁** to **5×** (with **−** and **+**, or click it for the list) and press **⏸** until it says **3s** (each press goes on: 1, 2, 3, 5 seconds, no pause), then repeat the sentence aloud during each pause.
+A typical shadowing loop: press **A** at the start of a sentence and **B** at its end. Under *Repeats* set **🔁** to **5×** (with **−** and **+**, or click it for the list) and press **⏸** until it says **3s** (each press goes on: 1, 2, 3, 5 seconds, then 0s for no pause), then repeat the sentence aloud during each pause.
 
 ### Mark sentences (tap-to-mark loops)
 
@@ -477,7 +477,7 @@ These loops are marked as *auto* loops, like the ones from ⚡ Auto loops: **�
 
 ### Saved loops
 
-Under **Study tools › Saved loops**, press the red **＋** in the *A-B loop* row (Save A-B, or `L`) to keep the current loop. The toolbar buttons are icons; hover one to see its name. The list follows the video's time order, so a loop you add lands where it belongs; the order button (**⏱ / ⇣ / ⇡**) switches to newest-added at the bottom or at the top. Loop numbers always follow the video's time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
+Under **Study tools › Saved loops**, press the red **＋** in the *A-B* row (Save A-B, or `L`) to keep the current loop. The toolbar buttons are icons; hover one to see its name. The list follows the video's time order, so a loop you add lands where it belongs; the order button (**⏱ / ⇣ / ⇡**) switches to newest-added at the bottom or at the top. Loop numbers always follow the video's time order. Loops are saved with the video in `data/library.json`, so they're still there next time, and they're included in exports.
 
 - Click a saved loop to play it with your repeat and pause settings. `⏮`/`⏭` (or `,`/`.`) go to the previous/next saved loop.
 - **✎** renames a loop or adjusts its times (for example `1:23.4`). **✕** deletes it.
@@ -497,7 +497,7 @@ Short lines are joined until the sentence ends (`.`, `?`, `!`), very short sente
 
 ### Explain a subtitle (ReadyServer, Google window or Gemini)
 
-When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it asks with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`.
+When a video's loops have French text, the line of the current loop shows under the video. **💡 Explain** (parent only) shows the explanation saved for that line. If none is saved yet, it asks with a French tutor prompt and the line, and the answer is **saved on the loop**, so next time it is there at once (**💡 Explain ✓**), also in the phone app. The button is also there while you guess half of a loop; the explanation then gives you the answer. The prompt is at the top of `public/js/explain-prompt.js`. ReadyServer and Gemini also get a sample answer to copy, so that they write pronunciations in plain English letters with the stressed syllable in capitals, such as *(ah-PREH)*.
 
 **Whom it asks** is your choice, on **💡 Explanations** or with **Ask with** in the panel under the video:
 
@@ -910,6 +910,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-27: pronunciation like Google's, compact study tools and menu
+
+- **ReadyServer and Gemini write pronunciations like Google does**: *(pan-TOOR)* instead of *[pɛ̃.tyʁ]*, with a short tip where a sound is hard, and no pronunciations in the example sentences. Your tutor prompt is unchanged; the server adds rules and one of Google's answers as a sample. Explanations saved before stay as they are: press **↻ Ask again** to get a new one.
+- **Study tools**: every row is one line. The pause says **0s** instead of *No pause*, so the button after it stays in its place. The times of A and B are beside the title.
+- **Previous / Next** are **⏮** and **⏭** beside the playlist's name. Hover one to see the title of that video.
+- **Left menu**: less space between the items, and all names start at the same place.
+- Checks: `node --test test/readyserver.test.js`, `node test/browser/compact.cjs`.
 
 ### 2026-12-27: Learn and Test mode, brightness, simpler repeats
 
