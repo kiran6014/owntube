@@ -117,6 +117,8 @@ function pickMenu({ label, options, value, show, onPick, extra = null, step = nu
     (list.querySelector('[aria-checked="true"]') || list.firstElementChild)?.focus();
   });
   update();
+  /** Shows another choice without picking it (a step of the TEF plan sets it). */
+  wrap.show = (v) => { current = v; update(); };
   return wrap;
 }
 
@@ -134,6 +136,7 @@ function cycleButton({ label, options, value, show, onPick }) {
     btn.setAttribute('aria-label', `${label}: ${options[at][1]}`);
   }
   update();
+  btn.show = (v) => { at = options.findIndex(([o]) => o === v); update(); };
   return btn;
 }
 
@@ -149,9 +152,10 @@ function formatPrecise(t) {
  *   is shown), foreground(), isBackground(), keepsPlaying().
  * onAdvance(video) is called instead of changing the page when the next video
  * should start while you're on another page; onClose() when the mini player's ✕
- * is pressed there.
+ * is pressed there. guide() is the step of the TEF plan this video is opened
+ * for, if any (see guideBy() below).
  */
-export function renderWatch(view, { videoId, listId, background = false, onAdvance, onClose }) {
+export function renderWatch(view, { videoId, listId, background = false, onAdvance, onClose, guide }) {
   const video = videoById(videoId);
   if (!video) {
     view.replaceChildren(
@@ -533,9 +537,10 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     revealBtn.hidden = revealed;
     revealBtn.textContent = `Show the ${guess.name}`;
     const text = captionOf(l);
-    const shown = JSON.stringify([l.id, text, loop.half, revealed]);
+    const shown = JSON.stringify([l.id, text, loop.half, revealed, Boolean(guided?.hideText)]);
     if (shown === halfShown) return;
     halfShown = shown;
+    if (guided?.hideText && !revealed) return halfText.replaceChildren(h('p', { class: 'muted' }, 'Listen. The text is hidden in this step.'));
     const line = (key) => h('p', { class: `half-${key}`, lang: text.sure ? key : null }, text[key]);
     halfText.replaceChildren(
       text[guess.heard] ? line(guess.heard) : h('p', { class: 'muted' }, 'Listen, then guess.'),
@@ -1338,6 +1343,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     activeLoopId = l.id;
     loop.full = false;
     revealed = false;
+    guided?.onLoop?.(l.id);
     renderLoops();
     revealLoop(l.id, flash);
     player.seek(span().a);
@@ -1358,13 +1364,15 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   }
   function stepLoop(dir) {
     if (!video.loops.length) return toast('No saved loops yet.', 'info', 1800);
-    const i = video.loops.findIndex((l) => l.id === activeLoopId);
+    const loops = loopsInUse();
+    const i = loops.findIndex((l) => l.id === activeLoopId);
     let next;
-    if (i >= 0) next = video.loops[i + dir];
+    if (i >= 0) next = loops[i + dir];
     else {
       const t = player?.getTime() ?? 0;
-      next = dir > 0 ? video.loops.find((l) => l.a > t - 0.5) : [...video.loops].reverse().find((l) => l.a < t - 0.5);
+      next = dir > 0 ? loops.find((l) => l.a > t - 0.5) : [...loops].reverse().find((l) => l.a < t - 0.5);
     }
+    if (!next && dir > 0 && guided) return endOfStep();
     if (!next) return toast(dir > 0 ? 'That was the last saved loop.' : 'That was the first saved loop.', 'info', 1800);
     playSavedLoop(next);
   }
@@ -1765,8 +1773,9 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       loop.done += 1;
       tracking?.loop();
       if (loop.full || (loop.repeat !== Infinity && loop.done >= loop.repeat)) {
-        const i = video.loops.findIndex((l) => l.id === activeLoopId);
-        const following = loopThen === 'next' ? (i >= 0 ? video.loops[i + 1] : video.loops.find((l) => l.a >= loop.b - 0.5)) : null;
+        const loops = loopsInUse();
+        const i = loops.findIndex((l) => l.id === activeLoopId);
+        const following = loopThen === 'next' ? (i >= 0 ? loops[i + 1] || (guided?.again && loops[0]) : loops.find((l) => l.a >= loop.b - 0.5)) : null;
         loop.on = false;
         loop.done = 0;
         if (following) {
@@ -1782,6 +1791,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         }
         player.pause();
         updateLoopUi();
+        if (guided && loopThen === 'next') endOfStep();
         return;
       }
       updateLoopUi();
@@ -1813,6 +1823,42 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (t > 10 && (!d || t < d - 15)) prefs.set(`pos:${video.id}`, Math.floor(t));
   }, 5000);
   cleanups.push(() => clearInterval(posTimer));
+
+  // ---------- a step of the TEF plan (js/tef.js) ----------
+  // The step sets the study tools for its loops: which half, how often, the
+  // pause, what comes after, and what is hidden. Nothing of that is saved as
+  // your own choice, and guideBy(null) brings your own choices back.
+  let guided = null; // { loops: [ids], half, repeat, gap, then, hidePicture, hideText, test, again, from, onLoop, onEnd }
+  /** The loops that are played: all, or only those of the step. */
+  function loopsInUse() {
+    return guided ? video.loops.filter((l) => guided.loops.includes(l.id)) : video.loops;
+  }
+  function endOfStep() {
+    player.pause();
+    guided.onEnd?.();
+  }
+  function guideBy(step) {
+    if (!step && !guided) return;
+    if (loop.on || loop.waiting) setLoop(false);
+    guided = step;
+    halfShown = null;
+    const own = (key, fallback) => prefs.get(key, fallback);
+    loop.half = step ? step.half : halfFrom(own('loopHalf', 'all'));
+    loop.repeat = step ? step.repeat : nearest(REPEATS.map(([n]) => n), own('loopRepeat', Infinity) ?? Infinity);
+    loop.gap = step ? step.gap : nearest(GAPS, own('loopGap', 0));
+    loopThen = step ? step.then : own('loopThen', 'stop');
+    hidePicture = step ? Boolean(step.hidePicture) : own('halfHidePicture', false);
+    testing = step ? step.test : own('studyMode', 'learn') === 'test';
+    halfMenu.show(loop.half);
+    repeatMenu.show(loop.repeat);
+    gapBtn.show(loop.gap);
+    thenMenu.show(loopThen);
+    explained?.setTest(testing);
+    paintMode();
+    const first = step && (loopsInUse().find((l) => l.id === step.from) || loopsInUse()[0]);
+    if (first) playSavedLoop(first);
+    else renderLoops();
+  }
 
   // ---------- most-watched parts (heatmap) ----------
   const heatPanel = h('div', { class: 'heat', hidden: true });
@@ -2042,6 +2088,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         if (destroyed) return;
         player.setRate(rate); // also 1×: YouTube may remember another speed
         renderNotes();
+        const step = guide?.();
+        if (step) guideBy(step);
       },
       // Changed in the player's own menu: the bar shows that speed too.
       onRate: (r) => {
@@ -2233,6 +2281,12 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     },
     background: toBackground,
     foreground: toForeground,
+    guideBy,
+    isGuided: () => Boolean(guided),
+    stepLoop,
+    /** Pause and go on, also in the silence between two repeats. */
+    hold: () => player?.controllable && pauseToRead(),
+    resume: () => player?.controllable && loop.on && player.isPaused() && togglePlay(),
     isBackground: () => inBackground,
     keepsPlaying: () => miniPages && !errorShown && !destroyed,
   };

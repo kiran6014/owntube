@@ -64,6 +64,7 @@ export async function refresh() {
   state.me = data.me;
   state.actor = data.actor;
   state.children = data.children || [];
+  state.tefOn = Boolean(data.tefOn);
   state.unread = data.unread || 0;
   state.pageNames = data.pageNames || {};
   const shared = data.shared || [];
