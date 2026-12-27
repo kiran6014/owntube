@@ -47,7 +47,25 @@ export async function renderTest(view, route) {
     toast(err.message, 'error');
   }
   if (mine !== ticket) return;
-  setup(view, route.id || null, results);
+  if (route.id === GUIDED && guided) {
+    const { mode, units, onDone } = guided;
+    return play(view, units, mode, () => (location.hash = '#/test'), onDone);
+  }
+  setup(view, route.id === GUIDED ? null : route.id || null, results);
+}
+
+/**
+ * A test chosen by the TEF plan (js/tef.js), shown at #/test/tef: these loops
+ * ("video/loop"), one by one. onDone(score) is called when its score is saved.
+ * Returns how many loops can still be asked.
+ */
+export const GUIDED = 'tef';
+let guided = null;
+export function setGuidedTest({ mode, keys, onDone }) {
+  const wanted = new Set(keys);
+  const units = state.videos.flatMap((v) => unitsOf({ ...v, testEligible: true }, mode)).filter((u) => wanted.has(`${u.videoId}/${u.loops[0].id}`));
+  guided = units.length ? { mode, units, onDone } : null;
+  return units.length;
 }
 
 // ---------- choosing ----------
@@ -343,7 +361,7 @@ const QUESTIONS = { fr: (q) => dictation(q, false), both: (q) => dictation(q, tr
 
 // ---------- the test ----------
 
-function play(view, units, mode, back) {
+function play(view, units, mode, back, onDone = null) {
   leaveTest();
   const done = []; // per unit: [{ videoId, loop, score, total, correct }]
   let index = 0;
@@ -463,12 +481,13 @@ function play(view, units, mode, back) {
     const missed = answered.filter((d) => d.score < PASS);
     const again = units.filter((u, i) => done[i]?.some((d) => d.score < PASS));
     const saving = mine.save(); // before “New test”, which reads the scores again
+    if (onDone) saving.then(() => onDone(score));
     put(view,
       h('div', { class: 'page-header' }, h('h1', {}, `Score: ${score}%`), h('p', { class: 'sub' }, `${title} · ${answered.length - missed.length} of ${answered.length} loops at ${PASS}% or better`)),
       h('section', { class: 'panel' },
         missed.length ? [h('h2', {}, 'To practise again'), h('p', { class: 'muted small' }, 'These come first in your next tests, then after 1, 3, 7 and 14 days while you get them right.'), h('ul', { class: 'score-list' }, missed.map((d) => h('li', {}, `${d.score}% · ${answerOf(d.loop).fr || answerOf(d.loop).en}`, h('span', { class: 'muted' }, ` · ${formatTime(d.loop.a)}`))))] : h('p', {}, 'Nothing to repeat. Bravo !'),
         h('div', { class: 'controls' },
-          again.length ? h('button', { class: 'btn primary', type: 'button', onclick: () => play(view, again, mode, back) }, '↻ Try the missed ones') : null,
+          again.length ? h('button', { class: 'btn primary', type: 'button', onclick: () => play(view, again, mode, back, onDone) }, '↻ Try the missed ones') : null,
           h('button', { class: 'btn', type: 'button', onclick: async () => { await saving; back(); } }, 'New test'),
         ),
       ),

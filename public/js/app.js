@@ -20,6 +20,7 @@ import { renderPractice, resumePractice } from './practice.js';
 import { renderAway } from './presence.js';
 import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
 import { focusPanel, studyPanels, settingsGroup } from './settings-page.js';
+import { renderTef, initTef, guideFor, tefOn } from './tef.js';
 import { captionLoopsPanel } from './auto-loops-panel.js';
 
 const main = document.getElementById('view');
@@ -49,8 +50,8 @@ const nothingLeft = () => h('div', { class: 'empty' }, h('h2', {}, 'Nothing matc
 
 // ---------- routing ----------
 function parseRoute() {
-  // Children start on their tasks, the parent on the library.
-  const hash = location.hash.replace(/^#/, '') || (isChild() ? '/home' : '/library');
+  // Children start on their tasks, the parent on the library, or on the plan in TEF mode.
+  const hash = location.hash.replace(/^#/, '') || (isChild() ? '/home' : tefOn() && !viewingChild() ? '/tef' : '/library');
   const [path, query = ''] = hash.split('?');
   const params = new URLSearchParams(query);
   const parts = path.split('/').filter(Boolean);
@@ -65,6 +66,7 @@ function parseRoute() {
   if (parts[0] === 'away') return { name: 'away' };
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'subtitles') return { name: 'subtitles' };
+  if (parts[0] === 'tef') return { name: 'tef' };
   if (parts[0] === 'explanations') return { name: 'explanations', id: params.get('video') };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
@@ -86,6 +88,7 @@ function openWatch(videoId, listId, { background = false } = {}) {
     // Autoplay next while you're on another page: keep going in the mini player.
     onAdvance: (v) => openWatch(v.id, listId, { background: true }),
     onClose: () => closeWatch(),
+    guide: () => guideFor(videoId),
   });
   watching = Object.assign(ctl, { key: `${videoId}|${listId}`, videoId });
 }
@@ -162,12 +165,13 @@ function render({ keepScroll = false } = {}) {
     return;
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
-  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
+  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'tef'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
+  else if (route.name === 'tef') renderTef(view);
   else if (route.name === 'subtitles') renderSubtitles(view);
   else if (route.name === 'explanations') renderExplanations(view, route.id);
   else if (route.name === 'practice') renderPractice(view);
@@ -285,6 +289,9 @@ function renderSidebar(route) {
   const explainLink = document.querySelector('[data-nav="explanations"]');
   explainLink.hidden = !isAdmin();
   explainLink.classList.toggle('active', route.name === 'explanations');
+  const tefLink = document.querySelector('[data-nav="tef"]');
+  tefLink.hidden = !isAdmin() || viewingChild();
+  tefLink.classList.toggle('active', route.name === 'tef');
   const adminLink = document.querySelector('[data-nav="admin"]');
   adminLink.hidden = !isAdmin();
   adminLink.classList.toggle('active', route.name === 'admin');
@@ -1019,6 +1026,7 @@ watchForChanges();
 
 refresh()
   .then(() => {
+    initTef({ watching: () => watching, showTest: () => render() });
     render();
     resumePractice(); // a practice clock that was running before a reload
   })

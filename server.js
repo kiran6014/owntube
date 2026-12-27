@@ -31,6 +31,7 @@ import { Explanations, ExplainError } from './lib/explanations.js';
 import { Gemini, geminiConfig } from './lib/gemini.js';
 import { ReadyServer, READY_MODELS, DEFAULT_READY_MODEL } from './lib/readyserver.js';
 import { ExplainRunner } from './lib/explain-runner.js';
+import { Tef, TefError } from './lib/tef.js';
 import { ENGINES } from './public/js/explain-prompt.js';
 import { answerOf } from './public/js/test-core.js';
 import { toWebVtt } from './lib/subtitles.js';
@@ -112,6 +113,7 @@ export async function createApp(options = {}) {
   const tracker = new Tracker(dataDir);
   const fun = await new FunTime(dataDir).load();
   const extension = await new ExtensionLinks(dataDir).load();
+  const tef = await new Tef(dataDir).load();
   const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
   // Google's Gemini API for explanations (off unless GEMINI_API_KEY is set).
   const gemini = new Gemini(options.gemini ?? geminiConfig());
@@ -531,6 +533,7 @@ export async function createApp(options = {}) {
       me: publicUser(req.user),
       actor: publicUser(req.actor),
       children: req.user.role === 'admin' ? accounts.children.map(publicUser) : [],
+      tefOn: req.user.role === 'admin' && tef.data.on,
       unread: req.user.role === 'admin' ? family.store.data.notifications.filter((n) => !n.read).length : 0,
       pageNames: PAGES,
       maxUploadMb,
@@ -1410,6 +1413,27 @@ export async function createApp(options = {}) {
     return explainState();
   }));
 
+  // ---------- TEF study plan (Admin only, under /api/admin; lib/tef.js) ----------
+  // Always the Admin's own library, also while they view a child's. Every answer is the whole plan.
+  const tefRoute = (fn) =>
+    wrap(async (req, res) => {
+      const day = cleanDay(req.query.day);
+      try {
+        await fn(req, day);
+        res.set('Cache-Control', 'no-store').json(await tef.view(store.data, day));
+      } catch (err) {
+        if (err instanceof TefError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    });
+  app.get('/api/admin/tef', tefRoute(async () => {}));
+  app.put('/api/admin/tef', tefRoute((req, day) => tef.change(store.data, day, req.body || {})));
+  app.post('/api/admin/tef/learnt', tefRoute((req, day) => tef.learnt(day, req.body || {})));
+  // A task that was started before midnight is still one of that day.
+  app.post('/api/admin/tef/days/:date/tasks', tefRoute((req) => tef.addTask(req.params.date, req.body || {})));
+  app.patch('/api/admin/tef/days/:date/tasks/:id', tefRoute((req) => tef.changeTask(req.params.date, req.params.id, req.body || {})));
+  app.delete('/api/admin/tef/days/:date/tasks/:id', tefRoute((req) => tef.removeTask(req.params.date, req.params.id)));
+
   // ---------- export / import (Admin only) ----------
   // One file with the whole family: the Admin's library at the top (so older
   // versions of Owntube can still read it) and each child's library in
@@ -1443,6 +1467,7 @@ export async function createApp(options = {}) {
           exportedAt: new Date().toISOString(),
           ...lib(store.data),
           activity: (await tracker.storeFor(accounts.admin.id)).data,
+          tef: tef.data,
           family: children,
           // Practice web pages, with the children who see them (by email).
           practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes, sessionsPerDay, after, atEnd }) => ({
@@ -1510,6 +1535,7 @@ export async function createApp(options = {}) {
       // The top of the file goes into the library you are looking at (normally your own).
       const summary = await importInto(req.store, incoming, mode, req.actor.id);
       await importActivity(req.actor.id, incoming.activity, mode);
+      if (req.actor.role === 'admin') await tef.import(req.body.tef, mode === 'replace');
       // Children in the file go to the account with the same email. Missing
       // accounts are created turned off: set a password in Admin to use them.
       const children = { matched: 0, created: 0 };

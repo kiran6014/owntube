@@ -160,6 +160,13 @@ export const api = {
   explainCheck: (engine) => request('POST', `/api/admin/explain/${engine}/check`, {}),
   explainToken: () => request('POST', '/api/admin/explain/token', {}),
   explainUnlink: () => request('DELETE', '/api/admin/explain/token'),
+  // TEF study plan (parent): every answer is the whole plan
+  tef: (day) => request('GET', `/api/admin/tef?day=${day}`, null, { self: true }),
+  tefChange: (day, body) => request('PUT', `/api/admin/tef?day=${day}`, body, { self: true }),
+  tefLearnt: (day, body) => request('POST', `/api/admin/tef/learnt?day=${day}`, body, { self: true }),
+  tefAdd: (day, body) => request('POST', `/api/admin/tef/days/${day}/tasks?day=${day}`, body, { self: true }),
+  tefTask: (day, date, id, body, { keepalive = false } = {}) => request('PATCH', `/api/admin/tef/days/${date}/tasks/${id}?day=${day}`, body, { self: true, keepalive }),
+  tefRemove: (day, id) => request('DELETE', `/api/admin/tef/days/${day}/tasks/${id}?day=${day}`, null, { self: true }),
   // Chrome extension (parent)
   extAdmin: () => request('GET', '/api/admin/extension', null, { self: true }),
   extVersion: () => request('GET', '/api/admin/extension/version', null, { self: true }),

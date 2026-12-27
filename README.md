@@ -117,6 +117,7 @@ data/
 ├── extension.json      ← Chrome extension links per child (token hashes only), last report, removed or not
 ├── explanations.json   ← Google's explanations saved on loops (parent only)
 ├── explain-run.json    ← the run over whole videos (what is asked, saved, failed) and the hash of the extension's explanations token
+├── tef.json            ← TEF mode: tasks of each day (planned, done, minutes, your texts), loops learnt, lessons done, hidden instructions (parent only)
 ├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions, time per website (extension)
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
@@ -663,6 +664,19 @@ The dictation uses your browser's built-in French voice, so nothing needs instal
 
 A better voice engine (for example Piper or Kokoro running on your computer) can be added later without changing the pages: `public/js/speech.js` has a `registerProvider()` hook and describes what a voice provider needs.
 
+## TEF mode: a guided day (📅 TEF mode, parent)
+
+TEF mode turns the four-month TEF Canada plan into a list of tasks for each day and leads you through them. It is off until you press **▶ Start TEF mode** on the **📅 TEF mode** page. Everything else in Owntube stays as it is, with or without it.
+
+- **Today**: the next task with a **▶ Start** button, and all tasks of the day with their minutes. A first day before a Monday is a short day (4 hours); after that it is 4 hours on weekdays and 6 on Saturday and Sunday, with a shorter Saturday when the plan has a mock exam. Finish (✓), skip or undo any task, or add your own.
+- **Instructions**: each step begins with what to do. Tick **Don't show this again** to hide them for that step; **?** in the bar at the bottom shows them once more, and *Choices* brings all of them back.
+- **Task bar**: the time spent, pause, the step before and the next step. After a reload the task waits, paused.
+- **New loops** go through five steps: first listen, understand, shadow, produce from English, and a test on later days. The player gets the right settings for each step (repeats, pause, French or English half, hidden text). Your own player settings are not changed.
+- **Course lesson**: the next lesson of your course playlist, with what to learn from it. The *Road to A1* playlist (NFL) is found by its link or its name; it starts at Unité 1, Lesson 4. The points to learn were written from the lesson titles, so follow the teacher where they differ. Another playlist, or none, can be picked in *Choices*. Import the playlist first (see *YouTube playlist*).
+- **Record**: each day keeps what was planned, done and skipped, the minutes, and the texts you wrote. The page shows the week, your hours, loops learnt, lessons done, and about when you reach the next level at this pace (an estimate from usual course hours).
+- **Choices**: course playlist, next lesson, video for the new loops, repeat this week.
+- The record is in `data/tef.json` and in the JSON export.
+
 ## Subtitles, loop dictation and video reading
 
 For videos that show French across the top of the picture and English across the bottom.
@@ -873,6 +887,7 @@ lib/telegram.js      Telegram import: reads your bot's messages, adds links, rep
 lib/bots.js          One Telegram bot per account, set up on the Telegram page
 lib/transcript.js    Subtitles / pasted transcripts → one A-B loop per sentence
 lib/backup.js        Export file checks and merging for import
+lib/tef.js           TEF mode: the record of each day, loops learnt, lessons done
 lib/presence.js      "Still there?" checks: settings per child
 lib/zip.js           A folder as a .zip (extension download)
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
@@ -896,6 +911,8 @@ public/js/home.js    My tasks (children): To do and Done
 public/js/dashboard.js Dashboard (Admin): everyone's numbers and the feed
 public/js/telegram-page.js Telegram page (Admin): bots for the parent and each child
 public/js/explain-window.js, explain-window-page.js The explanation in its own window (public/explanation.html)
+public/js/tef.js     TEF mode (Admin): today's page, task bar, instructions
+public/js/tef-plan.js, tef-course.js The plan's weeks, tasks and steps; the course's lessons
 public/js/tracking.js Sends what was watched to the server
 tools/extension-package.mjs Packaging helper for force-installing the Chrome extension (docs/extension-windows-forceinstall.md)
 test/                Automated tests (node --test)
@@ -910,6 +927,15 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-27: TEF mode, a guided day
+
+- **📅 TEF mode** (parent): the TEF Canada plan as daily tasks, with instructions at the start of each step until you tick *Don't show this again*. It records what was planned, done and skipped (see *TEF mode: a guided day*).
+- New loops, reviews and tests start with the plan's settings while a task runs; your own settings stay as they were.
+- One lesson a day from the *Road to A1* (NFL) playlist, starting at Unité 1, Lesson 4, with what to learn from it.
+- With TEF mode on, Owntube opens on today's tasks. Leaving it keeps the record.
+- New `data/tef.json`, routes under `/api/admin/tef`, and `tef` in the export.
+- Checks: `node --test test/tef.test.js`, `node test/browser/tef.cjs`.
 
 ### 2026-12-27: Google's little tips in the explanations
 
