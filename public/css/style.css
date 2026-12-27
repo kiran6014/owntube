@@ -1225,3 +1225,66 @@ html[data-tef-bar][data-layout='mobile'] .player-frame.docked { margin-bottom: 1
 [data-layout='mobile'] .tef-task { grid-template-columns: 24px minmax(0, 1fr) auto; }
 [data-layout='mobile'] .tef-task .tef-buttons { grid-column: 2 / -1; justify-content: flex-start; }
 [data-layout='mobile'] .tef-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* ---------- Timed TEF tests (js/tef-tests.js) ---------- */
+.tt { display: grid; gap: 14px; max-width: 860px; }
+.tt > * { min-width: 0; }
+.tt > .page-header, .tt .panel, .tt > .controls { margin: 0; }
+.tt .panel .controls { margin: 0; }
+.tt .panel h2.tt-second { margin-top: 16px; }
+.tt .panel p { margin: 0 0 10px; }
+.tt-go { border-color: var(--accent-2); }
+.tt .btn { white-space: normal; text-align: left; }
+.tt-mark { padding: 0 7px; border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; font-size: 0.85rem; white-space: nowrap; }
+.tt-more { margin-top: 10px; }
+.tt-more summary { cursor: pointer; }
+.tt-more[open] summary { margin-bottom: 8px; }
+.tt-bars { display: grid; gap: 10px; margin-bottom: 10px; }
+.tt-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
+.tt-bar .meter { grid-column: 1 / -1; }
+.tt-num, .tt-clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tt-history { list-style: none; margin: 0; padding: 0; }
+.tt-history li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.tt-what { display: grid; margin-right: auto; min-width: 0; }
+.tt-head { position: sticky; top: var(--topbar); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--border); }
+.tt-head > b { margin-right: auto; }
+.tt-clock { font-size: 1.15rem; font-weight: 700; }
+.tt-clock.low { color: var(--error); }
+.tt-map { display: flex; flex-wrap: wrap; gap: 4px; }
+.tt-dot { width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: transparent; cursor: pointer; font-size: 0.85rem; }
+.tt-dot.answered { background: var(--surface-2); border-color: var(--muted); font-weight: 700; }
+.tt-dot[aria-current] { outline: 2px solid var(--accent-2); }
+.tt-state { margin: 0; font-weight: 600; }
+.tt-doc h2 { font-size: 1.15rem; margin: 0 0 10px; }
+.tt-doc > .muted { margin: 0 0 4px; font-size: 0.92rem; }
+.tt-text { white-space: pre-line; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 1.05rem; line-height: 1.6; }
+.tt-question { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+.tt-question legend { padding: 0; margin-bottom: 8px; font-size: 1.08rem; }
+.tt-options { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.tt-options.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tt-option { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); min-width: 0; }
+label.tt-option { cursor: pointer; }
+label.tt-option:hover { border-color: var(--muted); }
+label.tt-option:has(:checked) { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 14%, var(--surface)); }
+.tt-option input { flex: none; accent-color: var(--accent-2); }
+.tt-option.right { border-color: var(--ok); }
+.tt-option.wrong { border-color: var(--error); }
+.tt-tag { margin-left: auto; font-size: 0.85rem; white-space: nowrap; }
+.tt-option.right .tt-tag { color: var(--ok); }
+.tt-option.wrong .tt-tag { color: var(--error); }
+.tt-picture { font-size: 2.4rem; line-height: 1.2; }
+.tt-options.grid .tt-option { flex-wrap: wrap; }
+.tt-chart { display: flex; align-items: flex-end; gap: 8px; }
+.tt-chart > span { display: grid; justify-items: center; gap: 2px; }
+.tt-chart i { display: block; width: 22px; border-radius: 3px 3px 0 0; background: var(--drive); }
+.tt-chart small { color: var(--muted); }
+.tt-review { padding: 14px 0; border-top: 1px solid var(--border); }
+.tt-review h3 { margin: 0 0 8px; font-size: 1rem; }
+.tt-review audio, .tt-doc audio { width: 100%; max-width: 460px; margin-top: 8px; display: block; }
+.tt-lines p { margin: 0 0 6px; }
+.tt-answer { margin-top: 12px; }
+.tt-answer .tt-option { padding: 6px 12px; }
+.tt .tt-why { margin: 10px 0 0; }
+.tt-doc > .tt-review { padding-top: 0; border-top: 0; }
+/* On phones and iPads the menu row scrolls away here, so that the clock stays in sight. */
+html[data-route='tef-tests'][data-layout='tablet'] .sidebar, html[data-route='tef-tests'][data-layout='mobile'] .sidebar { position: static; }

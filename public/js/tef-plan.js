@@ -167,6 +167,7 @@ export function aboutOf(type, n, wd, course = false) {
 // ---------- instructions ----------
 // One entry per step: { title, how: [lines], links?, write? (a box for your text), page? (where it opens) }.
 const TEF_PREP = ['Official TEF Canada preparation', 'https://www.lefrancaisdesaffaires.fr/en/candidate/test-evaluation-francais/tef-canada/preparation/'];
+const TEF_TESTS = ['⏱ TEF tests', '#/tef-tests'];
 const RFI = ['RFI: Le français facile', 'https://francaisfacile.rfi.fr/'];
 export const HOW = {
   'review.due': { title: 'Missed loops due now', how: ['You hear a loop with the picture hidden. Write the French, then press Enter.', 'These are loops you missed before. Get them right and they come back after 1, 3, 7 and 14 days.', 'Missed the same line twice? Open its explanation, say it aloud 5 times, and write one sentence of your own like it.'] },
@@ -199,11 +200,12 @@ export const HOW = {
   'longread.read': { title: 'Read longer', how: ['Read for the whole time, with few stops. Look up a word only when you meet it twice.', 'After each text, say in French what it was about: two or three sentences.', 'Then do the quiz.'], page: '#/reading' },
   'conversation.talk': { title: 'Talk with someone', how: ['Ask your tutor to correct you after you finish a sentence, not before.', 'Use the grammar of this week at least five times.', 'Write down five corrections.'], write: true },
   'corrected.write': { title: 'One text, corrected', how: ['Write or rewrite the text below.', 'Give it to your tutor to correct, then write it again without the mistakes.', 'Put the mistakes on your list.'], write: true },
-  'exam.practice': { title: 'Like in the exam', how: ['Put your phone away and set the time of the test. Do not stop early.', 'Answer every question. A wrong answer costs nothing.', 'Do not check anything until the end.'], links: [TEF_PREP], write: true },
-  'corrections.list': { title: 'Learn from the wrong answers', how: ['For each wrong answer: why is the right one right? Find the word or sentence that shows it.', 'Write the mistake and the right answer below.', 'Choose the two most frequent ones for next week.'], write: true },
+  'exam.practice': { title: 'Like in the exam', how: ['Put your phone away and set the time of the test. Do not stop early.', 'Answer every question. A wrong answer costs nothing.', 'Do not check anything until the end.'], links: [TEF_TESTS, TEF_PREP], write: true },
+  'exam.test': { title: 'Timed test', how: ['Do one half of a test: 20 questions. For 40 questions, do the full test.', 'Take one you have not done yet, and keep “Listening 2” and “Reading 2” for the mock exam.', 'Afterwards read why each missed answer is wrong. They wait in “My mistakes”.'], page: '#/tef-tests' },
+  'corrections.list': { title: 'Learn from the wrong answers', how: ['For each wrong answer: why is the right one right? Find the word or sentence that shows it.', 'The missed questions of the timed tests are under “My mistakes” on ⏱ TEF tests. Practise them there.', 'Write the mistake and the right answer below.', 'Choose the two most frequent ones for next week.'], links: [TEF_TESTS], write: true },
   'podcast.listen': { title: 'French for pleasure', how: ['Choose something you would like in English too.', 'French sound, French subtitles or none. Do not translate.', 'Write one new expression you want to keep.'], links: [RFI], write: true },
   'light.free': { title: 'A light review', how: ['Do a short test, or listen to loops you like. Stop when you are tired.', 'The rest of the day is free.'], page: '#/test' },
-  'mock.exam': { title: 'Full mock exam', how: ['Listening: 40 questions in 40 minutes, audio once.', 'Reading: 40 questions in 60 minutes. Then a break of 10 minutes.', 'Writing: A, 80 words in 25 minutes; B, 200 words in 35 minutes.', 'Speaking: A and B in 15 minutes, recorded or with your tutor.'], links: [TEF_PREP], write: true },
+  'mock.exam': { title: 'Full mock exam', how: ['Listening: the full test “Listening 2” on ⏱ TEF tests, audio once.', 'Reading: the full test “Reading 2”, 40 questions in 60 minutes. Then a break of 10 minutes.', 'Writing: A, 80 words in 25 minutes; B, 200 words in 35 minutes.', 'Speaking: A and B in 15 minutes, recorded or with your tutor.'], links: [TEF_TESTS, TEF_PREP], write: true },
   'own.task': { title: 'Your own task', how: ['You added this task yourself.'], write: true },
 };
 export const STEP_KEYS = Object.keys(HOW);
@@ -263,6 +265,8 @@ const byVideo = (keys) => {
  * histories (test-core.js, historyOf) of all tests, of "Write the French" and of "Fill the gap".
  */
 export function stepsFor(task, ctx) {
+  // "Reading: 20 questions in 30 minutes" is a timed test, not a text from the Reading page.
+  if (['reading', 'listening'].includes(task.type) && /\d+ questions/.test(task.about || '')) return [{ key: 'exam.test' }];
   const { day, videos, learnt = {}, fr = new Map(), gap = new Map(), tested = new Map() } = ctx;
   const alive = new Set(videos.flatMap((v) => (v.loops || []).map((l) => `${v.id}/${l.id}`)));
   const known = Object.entries(learnt).filter(([k]) => alive.has(k));

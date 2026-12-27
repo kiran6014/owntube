@@ -32,6 +32,7 @@ import { Gemini, geminiConfig } from './lib/gemini.js';
 import { ReadyServer, READY_MODELS, DEFAULT_READY_MODEL } from './lib/readyserver.js';
 import { ExplainRunner } from './lib/explain-runner.js';
 import { Tef, TefError } from './lib/tef.js';
+import { TefTests } from './lib/tef-tests.js';
 import { ENGINES } from './public/js/explain-prompt.js';
 import { answerOf } from './public/js/test-core.js';
 import { toWebVtt } from './lib/subtitles.js';
@@ -114,6 +115,7 @@ export async function createApp(options = {}) {
   const fun = await new FunTime(dataDir).load();
   const extension = await new ExtensionLinks(dataDir).load();
   const tef = await new Tef(dataDir).load();
+  const tefTests = await new TefTests(dataDir).load();
   const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
   // Google's Gemini API for explanations (off unless GEMINI_API_KEY is set).
   const gemini = new Gemini(options.gemini ?? geminiConfig());
@@ -1434,6 +1436,18 @@ export async function createApp(options = {}) {
   app.patch('/api/admin/tef/days/:date/tasks/:id', tefRoute((req) => tef.changeTask(req.params.date, req.params.id, req.body || {})));
   app.delete('/api/admin/tef/days/:date/tasks/:id', tefRoute((req) => tef.removeTask(req.params.date, req.params.id)));
 
+  // ---------- timed TEF tests (Admin only; lib/tef-tests.js): every answer is all attempts ----------
+  const sendTefTests = (res) => res.set('Cache-Control', 'no-store').json(tefTests.data);
+  app.get('/api/admin/tef-tests', (req, res) => sendTefTests(res));
+  app.post('/api/admin/tef-tests/attempts', wrap(async (req, res) => {
+    if (!(await tefTests.add(req.body))) throw new HttpError(400, 'These answers are not from a TEF test.');
+    sendTefTests(res);
+  }));
+  app.delete('/api/admin/tef-tests/attempts/:id', wrap(async (req, res) => {
+    await tefTests.remove(req.params.id);
+    sendTefTests(res);
+  }));
+
   // ---------- export / import (Admin only) ----------
   // One file with the whole family: the Admin's library at the top (so older
   // versions of Owntube can still read it) and each child's library in
@@ -1468,6 +1482,7 @@ export async function createApp(options = {}) {
           ...lib(store.data),
           activity: (await tracker.storeFor(accounts.admin.id)).data,
           tef: tef.data,
+          tefTests: tefTests.data,
           family: children,
           // Practice web pages, with the children who see them (by email).
           practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes, sessionsPerDay, after, atEnd }) => ({
@@ -1535,7 +1550,10 @@ export async function createApp(options = {}) {
       // The top of the file goes into the library you are looking at (normally your own).
       const summary = await importInto(req.store, incoming, mode, req.actor.id);
       await importActivity(req.actor.id, incoming.activity, mode);
-      if (req.actor.role === 'admin') await tef.import(req.body.tef, mode === 'replace');
+      if (req.actor.role === 'admin') {
+        await tef.import(req.body.tef, mode === 'replace');
+        await tefTests.import(req.body.tefTests, mode === 'replace');
+      }
       // Children in the file go to the account with the same email. Missing
       // accounts are created turned off: set a password in Admin to use them.
       const children = { matched: 0, created: 0 };

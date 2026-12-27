@@ -46,7 +46,7 @@ async function request(method, url, body, { self = false, as, keepalive = false 
     /* not JSON */
   }
   if (res.status === 401 && data?.login) throw loggedOut();
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status}).`);
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status}).`), { status: res.status });
   return data;
 }
 
@@ -167,6 +167,10 @@ export const api = {
   tefAdd: (day, body) => request('POST', `/api/admin/tef/days/${day}/tasks?day=${day}`, body, { self: true }),
   tefTask: (day, date, id, body, { keepalive = false } = {}) => request('PATCH', `/api/admin/tef/days/${date}/tasks/${id}?day=${day}`, body, { self: true, keepalive }),
   tefRemove: (day, id) => request('DELETE', `/api/admin/tef/days/${day}/tasks/${id}?day=${day}`, null, { self: true }),
+  // timed TEF tests (parent): every answer is all attempts
+  tefTests: () => request('GET', '/api/admin/tef-tests', null, { self: true }),
+  tefTestSave: (attempt, { keepalive = false } = {}) => request('POST', '/api/admin/tef-tests/attempts', attempt, { self: true, keepalive }),
+  tefTestDelete: (id) => request('DELETE', `/api/admin/tef-tests/attempts/${id}`, null, { self: true }),
   // Chrome extension (parent)
   extAdmin: () => request('GET', '/api/admin/extension', null, { self: true }),
   extVersion: () => request('GET', '/api/admin/extension/version', null, { self: true }),

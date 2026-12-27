@@ -118,6 +118,7 @@ data/
 ├── explanations.json   ← Google's explanations saved on loops (parent only)
 ├── explain-run.json    ← the run over whole videos (what is asked, saved, failed) and the hash of the extension's explanations token
 ├── tef.json            ← TEF mode: tasks of each day (planned, done, minutes, your texts), loops learnt, lessons done, hidden instructions (parent only)
+├── tef-tests.json      ← answers of the timed TEF tests (parent only)
 ├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions, time per website (extension)
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
@@ -677,6 +678,26 @@ TEF mode turns the four-month TEF Canada plan into a list of tasks for each day 
 - **Choices**: course playlist, next lesson, video for the new loops, repeat this week.
 - The record is in `data/tef.json` and in the JSON export.
 
+## Timed TEF tests (⏱ TEF tests, parent)
+
+Two listening and two reading tests in the format of TEF Canada, 40 questions each with four answers. A wrong answer costs nothing, as in the exam.
+
+- **Listening**: you see the question, the recording plays once by itself, then you have a few seconds to answer. No way back. The parts: conversations with pictures (4), announcements, voicemails and street interviews (16), radio (10), other recordings (10). A full test takes about 28 minutes here, against 40 in the exam, because the recordings are shorter.
+- **Reading**: 40 questions in 60 minutes, in any order. The parts: everyday documents (7), missing words (10), quick reading and graphs (5), work and official documents (10), press articles (8).
+- Take a **full test**, one **half** (20 questions) or **one question type**. *Stop for now* or a reload keeps the test in this browser, with its clock standing still.
+- **Score by question type**, for each test and for all together, and by what was asked: main idea, precise information, opinion and tone, grammar and vocabulary. It is not a CLB level: only the real exam gives one.
+- **My mistakes**: every question you missed or left empty, with the text of the recording and why the right answer is right. **Practise** asks them again without a clock. A question leaves the list when you get it right on a later day.
+- **TEF mode** opens these tests for its timed reading and listening. Keep *Listening 2* and *Reading 2* for the mock exam.
+- The questions were written for Owntube. They are not real exam questions, and the people, places and studies in the texts are invented. The recordings are computer voices.
+- Your answers are in `data/tef-tests.json` and in the JSON export.
+
+### Adding a TEF test
+
+1. Copy a file in `public/js/tef-bank/`, for example to `reading-3.js`, and write 40 questions. Each recording or text has its `part` and its `half` (20 questions each). In `o` the right answer comes first; the page mixes them. With `fixed: true` they keep their order and `a` says which one is right (0 to 3). `skill` is `idea`, `detail`, `inference` or `language`, `why` is the explanation.
+2. Add a line to `TESTS` in `public/js/tef-test-core.js`.
+3. Listening only: make the recordings with `python tools/tef-audio.py` (its first lines say what it needs).
+4. `node --test test/tef-tests.test.js` checks the numbers. Do not change the order of the questions later: saved answers refer to their numbers.
+
 ## Subtitles, loop dictation and video reading
 
 For videos that show French across the top of the picture and English across the bottom.
@@ -888,6 +909,7 @@ lib/bots.js          One Telegram bot per account, set up on the Telegram page
 lib/transcript.js    Subtitles / pasted transcripts → one A-B loop per sentence
 lib/backup.js        Export file checks and merging for import
 lib/tef.js           TEF mode: the record of each day, loops learnt, lessons done
+lib/tef-tests.js     Timed TEF tests: the saved answers
 lib/presence.js      "Still there?" checks: settings per child
 lib/zip.js           A folder as a .zip (extension download)
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
@@ -913,13 +935,17 @@ public/js/telegram-page.js Telegram page (Admin): bots for the parent and each c
 public/js/explain-window.js, explain-window-page.js The explanation in its own window (public/explanation.html)
 public/js/tef.js     TEF mode (Admin): today's page, task bar, instructions
 public/js/tef-plan.js, tef-course.js The plan's weeks, tasks and steps; the course's lessons
+public/js/tef-tests.js, tef-test-core.js Timed TEF tests (Admin): the page; times, scores, mistakes
+public/js/tef-bank/  The questions of the TEF tests; recordings in public/audio/tef/
 public/js/tracking.js Sends what was watched to the server
+tools/tef-audio.py   Makes the recordings of the listening tests with Piper voices
 tools/extension-package.mjs Packaging helper for force-installing the Chrome extension (docs/extension-windows-forceinstall.md)
 test/                Automated tests (node --test)
 ```
 
 ## Credits
 
+- The voices of the TEF listening tests were made with [Piper](https://github.com/OHF-Voice/piper1-gpl): SIWIS (CC BY 4.0), UPMC Jessica and Pierre (CC BY-SA 4.0) and [Tom](https://git.bksp.space/Tjiho/French-tts-model-piper) (AGPLv3).
 - PDFs are drawn with [pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0).
 - Grid and embed approach adapted from [angelajholden/responsive-video-gallery](https://github.com/angelajholden/responsive-video-gallery) (MIT).
 - Playback flow (YouTube IFrame API error handling, next/previous, keyboard shortcuts) inspired by [richardkrikler/yt-player](https://github.com/richardkrikler/yt-player). No code was copied.
@@ -936,6 +962,14 @@ test/                Automated tests (node --test)
 - With TEF mode on, Owntube opens on today's tasks. Leaving it keeps the record.
 - New `data/tef.json`, routes under `/api/admin/tef`, and `tef` in the export.
 - Checks: `node --test test/tef.test.js`, `node test/browser/tef.cjs`.
+
+### 2026-12-27: timed TEF tests
+
+- **⏱ TEF tests** (parent): two listening and two reading tests of 40 questions in the format of TEF Canada, whole, by halves or by question type (see *Timed TEF tests*).
+- Score by question type, and a list of mistakes with explanations that you can practise.
+- TEF mode opens them for timed reading and listening, and links them from the exam, correction and mock exam tasks.
+- New `data/tef-tests.json`, routes under `/api/admin/tef-tests`, and `tefTests` in the export.
+- Checks: `node --test test/tef-tests.test.js`, `node test/browser/tef-tests.cjs`.
 
 ### 2026-12-27: Google's little tips in the explanations
 
