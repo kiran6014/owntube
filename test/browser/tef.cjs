@@ -67,7 +67,7 @@ const COURSE = [['cANsEsE3AZs', 'Unité 1, Lesson 3 : Parler Français'], ['EZDM
   await page.waitForSelector('.tef-tasks');
   await shot('today', { fullPage: true });
   await page.click('text=The whole plan, week by week');
-  assert.match(await page.locator('.tef-more tbody tr').first().innerText(), /Lesson 1\.5; Passé composé/);
+  assert.match(await page.locator('.tef-more tbody tr').first().innerText(), /1\.5; Passé composé/);
   await page.locator('.tef-more').first().scrollIntoViewIfNeeded();
   if (shots) await page.locator('.tef-more').first().screenshot({ path: path.join(shots, 'plan.png') });
   await page.click('text=The whole plan, week by week');

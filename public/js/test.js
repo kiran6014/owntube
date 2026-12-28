@@ -63,7 +63,7 @@ export const GUIDED = 'tef';
 let guided = null;
 export function setGuidedTest({ mode, keys, onDone }) {
   const wanted = new Set(keys);
-  const units = state.videos.flatMap((v) => unitsOf({ ...v, testEligible: true }, mode)).filter((u) => wanted.has(`${u.videoId}/${u.loops[0].id}`));
+  const units = state.videos.filter((v) => v.testEligible).flatMap((v) => unitsOf(v, mode)).filter((u) => wanted.has(`${u.videoId}/${u.loops[0].id}`));
   guided = units.length ? { mode, units, onDone } : null;
   return units.length;
 }
