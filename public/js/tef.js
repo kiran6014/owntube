@@ -260,7 +260,7 @@ window.addEventListener('pagehide', () => {
 // ---------- instructions ----------
 
 const howList = (key) => h('ul', { class: 'tef-how' }, HOW[key].how.map((line) => h('li', {}, line)));
-const linksOf = (key) => (HOW[key].links || []).map(([name, url]) => h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener noreferrer' }, `${name} ↗`));
+const linksOf = (key) => (HOW[key].links || []).map(([name, url]) => (url.startsWith('#') ? h('a', { class: 'btn small', href: url }, name) : h('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener noreferrer' }, `${name} ↗`)));
 /** "Don't show this again", saved at once. */
 function hideBox(key) {
   return h('label', { class: 'switch' }, h('input', {

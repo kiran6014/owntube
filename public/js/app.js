@@ -21,6 +21,7 @@ import { renderAway } from './presence.js';
 import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
 import { focusPanel, studyPanels, settingsGroup } from './settings-page.js';
 import { renderTef, initTef, guideFor, tefOn } from './tef.js';
+import { renderTefTests, leaveTefTests } from './tef-tests.js';
 import { captionLoopsPanel } from './auto-loops-panel.js';
 
 const main = document.getElementById('view');
@@ -67,6 +68,7 @@ function parseRoute() {
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'subtitles') return { name: 'subtitles' };
   if (parts[0] === 'tef') return { name: 'tef' };
+  if (parts[0] === 'tef-tests') return { name: 'tef-tests' };
   if (parts[0] === 'explanations') return { name: 'explanations', id: params.get('video') };
   if (parts[0] === 'reading') return readingRouteOf(parts);
   return { name: 'library' };
@@ -95,6 +97,7 @@ function openWatch(videoId, listId, { background = false } = {}) {
 
 let readingShown = null; // the reading page on screen, so a library refresh doesn't wipe what you typed
 let testShown = null;
+let tefTestsShown = false;
 let fileShown = null; // the picture or PDF on screen: { key, close }
 function render({ keepScroll = false } = {}) {
   const route = parseRoute();
@@ -114,6 +117,14 @@ function render({ keepScroll = false } = {}) {
   if (route.name !== 'test' && testShown) {
     leaveTest();
     testShown = null;
+  }
+  if (route.name === 'tef-tests' && keepScroll && tefTestsShown) {
+    renderSidebar(route);
+    return;
+  }
+  if (route.name !== 'tef-tests' && tefTestsShown) {
+    leaveTefTests();
+    tefTestsShown = false;
   }
   const file = route.name === 'watch' && isPage(videoById(route.id)) ? videoById(route.id) : null;
   // A library refresh keeps the page of a PDF you are reading, unless the file, its note or its playlist changed.
@@ -153,7 +164,7 @@ function render({ keepScroll = false } = {}) {
   // picture-in-picture window where it can), unless you turned that off.
   // Not on the Test page, also when it was in the mini player already: its sound
   // would mix with the loop being asked, and its picture shows the subtitles.
-  const ownPlayer = ['test', 'subtitles', 'away'].includes(route.name) || route.page === 'video';
+  const ownPlayer = ['test', 'tef-tests', 'subtitles', 'away'].includes(route.name) || route.page === 'video';
   if (watching && (ownPlayer || !watching.isBackground())) {
     if (watching.keepsPlaying() && !ownPlayer) watching.background();
     else closeWatch();
@@ -165,13 +176,19 @@ function render({ keepScroll = false } = {}) {
     return;
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
-  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'tef'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
+  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'tef', 'tef-tests'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
   else if (route.name === 'tef') renderTef(view);
+  else if (route.name === 'tef-tests') {
+    if (state.loaded) {
+      tefTestsShown = true;
+      renderTefTests(view);
+    }
+  }
   else if (route.name === 'subtitles') renderSubtitles(view);
   else if (route.name === 'explanations') renderExplanations(view, route.id);
   else if (route.name === 'practice') renderPractice(view);
@@ -292,6 +309,9 @@ function renderSidebar(route) {
   const tefLink = document.querySelector('[data-nav="tef"]');
   tefLink.hidden = !isAdmin() || viewingChild();
   tefLink.classList.toggle('active', route.name === 'tef');
+  const tefTestsLink = document.querySelector('[data-nav="tef-tests"]');
+  tefTestsLink.hidden = !isAdmin() || viewingChild();
+  tefTestsLink.classList.toggle('active', route.name === 'tef-tests');
   const adminLink = document.querySelector('[data-nav="admin"]');
   adminLink.hidden = !isAdmin();
   adminLink.classList.toggle('active', route.name === 'admin');
