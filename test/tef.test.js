@@ -97,7 +97,9 @@ test('tef: the steps of new loops and of the review', () => {
   assert.deepEqual(steps('loops', { videos: [] }, 5), [{ key: 'loops.none' }]);
 
   const h = (at, missed = false) => ({ score: missed ? 40 : 100, at: `${at}T10:00:00Z`, missed, streak: missed ? 0 : 1 });
+  const marked = videos.map((v) => ({ ...v, testEligible: 'x' }));
   const review = steps('review', {
+    videos: marked,
     learnt: { 'one/a': '2027-01-19', 'one/b': '2027-01-10', 'one/c': '2027-01-01', 'two/d': '2027-01-02', 'gone/z': '2027-01-01', 'two/e': day },
     fr: new Map([['one/b', h('2027-01-11', true)], ['one/c', h('2027-01-02')], ['two/d', h('2027-01-18')]]),
     gap: new Map([['one/c', h('2027-01-08')]]),
@@ -108,7 +110,11 @@ test('tef: the steps of new loops and of the review', () => {
     ['review.gap', ['one/b', 'two/d']],
     ['review.old', ['one/c']],
   ]);
-  assert.deepEqual(steps('review', {}), [{ key: 'review.free' }]);
+  assert.deepEqual(steps('review', { videos: marked }), [{ key: 'review.free' }]);
+  // A video without 🎓 is never tested, however often its loops were missed.
+  const missed = { videos: videos.filter((v) => v.id !== 'done'), learnt: { 'one/a': '2027-01-19' }, fr: new Map([['one/b', h('2027-01-11', true)]]) };
+  assert.deepEqual(steps('review', missed), [{ key: 'review.free' }]);
+  assert.deepEqual(steps('weektest', missed), [{ key: 'review.free' }]);
 });
 
 test('tef: a long lesson takes two days, and the plan shows when each comes', () => {

@@ -955,6 +955,11 @@ test/                Automated tests (node --test)
 
 ## Changelog
 
+### 2026-12-28: TEF review only asks videos marked 🎓
+
+- *Missed loops due now* and the other review and weekly tests of TEF mode could ask loops from videos that are not marked 🎓, from misses of earlier tests. They now ask only 🎓 videos. Old misses stay saved and come back if you mark the video.
+- Check: `node --test test/tef.test.js`.
+
 ### 2026-12-27: TEF mode follows the updated plan
 
 - **Checks**: a light first check in week 5 (January 31) and the A2 check in week 8 (February 21), instead of A2 in week 5.

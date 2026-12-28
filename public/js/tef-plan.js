@@ -327,19 +327,22 @@ export function stepsFor(task, ctx) {
   const { day, videos, learnt = {}, fr = new Map(), gap = new Map(), tested = new Map() } = ctx;
   const alive = new Set(videos.flatMap((v) => (v.loops || []).map((l) => `${v.id}/${l.id}`)));
   const known = Object.entries(learnt).filter(([k]) => alive.has(k));
+  // Tests only ask videos marked 🎓: an old miss elsewhere waits until its video is marked.
+  const ready = new Set(videos.filter((v) => v.testEligible).flatMap((v) => (v.loops || []).map((l) => `${v.id}/${l.id}`)));
+  const tests = known.filter(([k]) => ready.has(k));
   const test = (key, keys) => (keys.length ? [{ key, keys }] : []);
   switch (task.type) {
     case 'review': {
-      const dueKeys = [...fr].filter(([k, h]) => alive.has(k) && isDue(h, ctx.now)).map(([k]) => k).slice(0, 40);
-      const fresh = known.filter(([k, d]) => d < day && !fr.has(k)).map(([k]) => k);
-      const week = known.filter(([k, d]) => d <= addDays(day, -7) && !gap.has(k)).map(([k]) => k).slice(0, 30);
-      const old = known.filter(([k, d]) => d <= addDays(day, -14) && !dueKeys.includes(k) && fr.has(k) && Date.parse(fr.get(k).at) < Date.parse(addDays(day, -7)))
+      const dueKeys = [...fr].filter(([k, h]) => ready.has(k) && isDue(h, ctx.now)).map(([k]) => k).slice(0, 40);
+      const fresh = tests.filter(([k, d]) => d < day && !fr.has(k)).map(([k]) => k);
+      const week = tests.filter(([k, d]) => d <= addDays(day, -7) && !gap.has(k)).map(([k]) => k).slice(0, 30);
+      const old = tests.filter(([k, d]) => d <= addDays(day, -14) && !dueKeys.includes(k) && fr.has(k) && Date.parse(fr.get(k).at) < Date.parse(addDays(day, -7)))
         .sort((x, y) => Date.parse(fr.get(x[0]).at) - Date.parse(fr.get(y[0]).at)).map(([k]) => k).slice(0, 10);
       const steps = [...test('review.due', dueKeys), ...test('review.fr', fresh), ...test('review.gap', week), ...test('review.old', old)];
       return steps.length ? steps : [{ key: 'review.free' }];
     }
     case 'weektest': {
-      const keys = known.filter(([, d]) => d >= mondayOf(day) && d <= day).map(([k]) => k);
+      const keys = tests.filter(([, d]) => d >= mondayOf(day) && d <= day).map(([k]) => k);
       return keys.length ? [...test('weektest.fr', keys), ...test('weektest.gap', keys)] : [{ key: 'review.free' }];
     }
     case 'loops': {

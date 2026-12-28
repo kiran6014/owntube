@@ -128,7 +128,7 @@ function openTool() {
     const here = place();
     const n = setGuidedTest({ mode: TEST_OF[step.key], keys: step.keys, onDone: () => place() === here && stepOver() });
     if (!n) {
-      toast('These loops were deleted or have no text any more. On to the next step.', 'warn');
+      toast('These loops were deleted, have no text, or their video is not marked 🎓. On to the next step.', 'warn');
       return nextStep();
     }
     if (!goTo(`#/test/${GUIDED}`)) app.showTest();
