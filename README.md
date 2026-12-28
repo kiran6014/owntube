@@ -673,8 +673,9 @@ TEF mode turns the four-month TEF Canada plan into a list of tasks for each day 
 - **Instructions**: each step begins with what to do. Tick **Don't show this again** to hide them for that step; **?** in the bar at the bottom shows them once more, and *Choices* brings all of them back.
 - **Task bar**: the time spent, pause, the step before and the next step. After a reload the task waits, paused.
 - **New loops** go through five steps: first listen, understand, shadow, produce from English, and a test on later days. The player gets the right settings for each step (repeats, pause, French or English half, hidden text). Your own player settings are not changed.
-- **Course lesson**: the next lesson of your course playlist, with what to learn from it. The *Road to A1* playlist (NFL) is found by its link or its name; it starts at Unité 1, Lesson 4. The points to learn were written from the lesson titles, so follow the teacher where they differ. Another playlist, or none, can be picked in *Choices*. Import the playlist first (see *YouTube playlist*).
+- **Course lesson**: the next lesson of your course playlist, with what to learn from it. The *Road to A1* playlist (NFL) is found by its link or its name; it starts at Unité 1, Lesson 4. The points to learn were written from the lesson titles, so follow the teacher where they differ. Four long lessons (3.1, 3.3, 4.1 and 4.2) take two days: the first half of the video, then the rest with the homework. Another playlist, or none, can be picked in *Choices*. Import the playlist first (see *YouTube playlist*).
 - **Record**: each day keeps what was planned, done and skipped, the minutes, and the texts you wrote. The page shows the week, your hours, loops learnt, lessons done, and about when you reach the next level at this pace (an estimate from usual course hours).
+- **The whole plan, week by week**: which lessons and grammar topics come in which week if you go on with a lesson a day, and the checks: a first one in week 5, A2 in week 8, halfway in week 11, a full mock exam in week 17.
 - **Choices**: course playlist, next lesson, video for the new loops, repeat this week.
 - The record is in `data/tef.json` and in the JSON export.
 
@@ -953,6 +954,14 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-27: TEF mode follows the updated plan
+
+- **Checks**: a light first check in week 5 (January 31) and the A2 check in week 8 (February 21), instead of A2 in week 5.
+- **Long lessons take two days**: 3.1, 3.3, 4.1 and 4.2 don't fit in 90 minutes with their homework.
+- **What to learn** is written for Unités 7 to 10 and the DELF A1 exam too (from the titles).
+- *The whole plan* shows which course lessons come in which week, and the real number of new loops.
+- Check: `node --test test/tef.test.js`.
 
 ### 2026-12-27: TEF mode, a guided day
 

@@ -3,7 +3,7 @@
 // instructions of each step. The server imports it too (lib/tef.js writes a
 // day's tasks down when the day starts).
 import { isDue, loopsFor } from './test-core.js';
-import { courseLessons, lessonName } from './tef-course.js';
+import { courseLessons, lessonName, lessonNumber, stopAt } from './tef-course.js';
 
 export const WEEKS = 17;
 export const MIN_PER_LOOP = 2.5; // the five steps of "New loops", for one loop
@@ -37,10 +37,10 @@ export const PLAN = [
   week(30, 'Questions, negation, near future', 'writing', 'Write a 60-word message to a friend', ['ne … pas, and pas de', 'Questions with est-ce que', 'qui, que, où, quand, comment, pourquoi, combien', 'Near future: je vais + infinitive', 'pouvoir, vouloir, devoir, and a review of the week']),
   week(30, 'Passé composé', 'speaking', 'Tell what you did yesterday, for 2 minutes', ['avoir + past participle in -é', 'Participles in -i and -u, and fait, pris, mis, dit', 'Verbs with être: aller, venir, partir, arriver…', 'Agreement with être; ne … pas around avoir and être', 'hier, la semaine dernière, il y a, and a review of the week']),
   week(30, 'Imparfait, and choosing between the two', 'writing', 'Write an 80-word story about the past', ['Imparfait: endings, and être (j’étais)', 'Habits: quand j’étais petit, je…', 'Descriptions: weather, people, places', 'Passé composé or imparfait: event or background', 'A short story with both, and a review of the week']),
-  week(30, 'Pronouns le, la, lui, y, en', 'speaking', 'Speak for 3 minutes without notes', ['le, la, les: I see it, I see them', 'lui, leur: I speak to him, to them', 'y: a place, or à + thing', 'en: a quantity, or de + thing', 'Where the pronoun stands in the sentence, and a review'], 'A2 check: 80% in Write the French on 20 random loops, a 100-word message, 3 minutes of speaking without notes. If you miss it, repeat this week.'),
+  week(30, 'Pronouns le, la, lui, y, en', 'speaking', 'Speak for 3 minutes without notes', ['le, la, les: I see it, I see them', 'lui, leur: I speak to him, to them', 'y: a place, or à + thing', 'en: a quantity, or de + thing', 'Where the pronoun stands in the sentence, and a review'], 'First check: 80% in Write the French on 20 random loops. If you miss it, practise the missed loops, and go on with the plan.'),
   week(20, 'Simple future, comparisons', 'speaking', 'Speaking A: ask 10 questions about an ad', ['Simple future: regular verbs', 'Simple future: être, avoir, aller, faire, pouvoir', 'plus, moins, aussi … que', 'meilleur and mieux; le plus, le moins', 'quand + future, and a review of the week']),
   week(20, 'Relative pronouns qui, que, où, dont', 'writing', 'Writing A: finish a news story, no time limit', ['qui: the person or thing that does it', 'que: the person or thing it is done to', 'où: place and time', 'dont: with de', 'ce qui, ce que, and a review of the week']),
-  week(20, 'Conditional, polite requests', 'reading', 'Reading: 20 questions in 30 minutes', ['Conditional: endings (future stem + imparfait)', 'je voudrais, pourriez-vous, j’aimerais', 'Advice: tu devrais, à ta place je…', 'Making suggestions: on pourrait, si on allait…', 'A polite phone call or email, and a review of the week']),
+  week(20, 'Conditional, polite requests', 'reading', 'Reading: 20 questions in 30 minutes', ['Conditional: endings (future stem + imparfait)', 'je voudrais, pourriez-vous, j’aimerais', 'Advice: tu devrais, à ta place je…', 'Making suggestions: on pourrait, si on allait…', 'A polite phone call or email, and a review of the week'], 'A2 check: a 100-word message, 3 minutes of speaking without notes, and a story about last weekend in the past tense. If you miss it, repeat this week.'),
   week(20, 'Linking words: cause, contrast, result', 'writing', 'Writing B: 120 words with 2 arguments', ['Cause: parce que, car, comme, à cause de, grâce à', 'Contrast: mais, pourtant, alors que, malgré', 'Result: donc, alors, c’est pourquoi', 'Order: d’abord, ensuite, de plus, enfin', 'One paragraph with six linking words, and a review']),
   week(20, 'Subjunctive, common uses', 'speaking', 'Speaking B: convince a friend for 4 minutes', ['il faut que + subjunctive: regular verbs', 'être, avoir, aller, faire, pouvoir in the subjunctive', 'vouloir que, préférer que', 'Feelings and doubt: je suis content que, je ne pense pas que', 'pour que, avant que, bien que, and a review']),
   week(20, 'Review of weeks 1 to 10', 'reading', 'Reading: 20 questions in 30 minutes', ['Past tenses: passé composé and imparfait', 'All pronouns', 'Future and conditional', 'Relative pronouns and linking words', 'Subjunctive, and your own list of mistakes'], 'Halfway check: you follow a slow news item at first listen, and 12 of 20 reading questions are right. If not, move 30 minutes a day from new loops to reading and listening.'),
@@ -52,7 +52,13 @@ export const PLAN = [
   week(0, 'Light review only', 'speaking', 'One easy run of Speaking A and B', ['Verb tenses, 20 minutes', 'Pronouns, 20 minutes', 'Linking words, 20 minutes', 'Your list of mistakes', 'Rest, or your favourite topic'], 'Full mock on Saturday: around 25 of 40 in listening and in reading. Have a tutor rate your writing and speaking: B1 is on track.'),
 ];
 const START_WEEK = { ...PLAN[0], grammar: 'First day', output: 'Record 1 minute about yourself. Keep it: you will compare it at the end of January', kind: 'speaking' };
-export const planOf = (n) => (n ? PLAN[n - 1] : START_WEEK);
+// What is different while the course runs: it reaches the past tenses only in week 6.
+const WITH_COURSE = {
+  3: { output: 'Speak about your day and your family, for 2 minutes' },
+  4: { output: 'Short messages: invite someone, say you are late' },
+  5: { check: 'First check: 80% in Write the French on 20 random loops, and 80% in the course exams of Unités 1 to 5. If you miss it, watch the weak lessons again, and go on with the plan.' },
+};
+export const planOf = (n, course = false) => (n ? { ...PLAN[n - 1], ...(course ? WITH_COURSE[n] : {}) } : START_WEEK);
 const phaseOf = (n) => (n <= 5 ? 1 : n <= 11 ? 2 : 3);
 
 // ---------- the tasks of a day ----------
@@ -137,11 +143,10 @@ const WRITE = {
 };
 /** One line on what the task is about on that day. */
 export function aboutOf(type, n, wd, course = false) {
-  const p = planOf(n);
+  const p = planOf(n, course);
   const f = phaseOf(n);
   const d = Math.min(wd, 4);
-  // Weeks 3 and 4 practise the past tenses, which a beginner's course reaches later.
-  const exam = p.kind === type && d % 2 === 0 && !(course && (n === 3 || n === 4));
+  const exam = p.kind === type && d % 2 === 0;
   switch (type) {
     case 'review': return 'Missed loops first, then the loops of the last days';
     case 'loops': return 'Five short steps for each group of loops';
@@ -183,6 +188,8 @@ export const HOW = {
   'loops.produce': { title: 'Produce: English to French', how: ['You hear the English twice. Say the French aloud before you look.', 'Press “Play the full loop” to check, then “Next loop” in the bar below.', 'This step is the hardest and helps your speaking most.'] },
   'course.goals': { title: 'What to learn in this lesson', how: ['Read the points before you watch. They tell you what to listen for.', 'Say the French examples aloud once.'] },
   'course.watch': { title: 'Watch the lesson', how: ['Stop after each new point. Write it in Notes beside the video: 10 new words, the rule, 3 example sentences.', 'Repeat every example aloud before you go on.', 'Save the best sentences as loops: Set A, Set B, ＋.'] },
+  'course.first': { title: 'Watch the first half', how: ['This lesson is long, so it takes two days. Stop today at the minute shown above, at the next good moment.', 'Stop after each new point. Write it in Notes beside the video: new words, the rule, example sentences.', 'Repeat every example aloud. Then press “Finish task”: the rest comes with the next lesson task.'] },
+  'course.rest': { title: 'Watch the second half', how: ['Read your notes of the first half, and say the examples aloud.', 'Go on where you stopped. Write new points in Notes, as before.', 'The homework comes next.'] },
   'course.homework': { title: 'Do the homework', how: ['Stop the video at each exercise and write your answer first.', 'Then play on, check it, and note what was wrong.'] },
   'course.exam': { title: 'Final exam of the unit', how: ['Do it without your notes. Stop the video at each question and write your answer.', 'Under 80%: watch those lessons again before the next unit.'] },
   'course.recall': { title: 'Write it from memory', how: ['Without the video: write the rule in your own words, the new words, and 3 sentences of your own.', 'Then look at your notes and correct them.', 'If you got most of it, finish the lesson. If not, go on with it tomorrow.'], write: true },
@@ -231,6 +238,56 @@ export function lessonsOf(videos, course) {
 }
 export const nextLesson = (videos, course, lessons = {}) => lessonsOf(videos, course).find((l) => !lessons[l.id]) || null;
 export const lessonTitle = (lesson) => lessonName(lesson.main.title);
+/** The lesson as today's task: a long one is done in two days. half: { lessonId: day its first half was done }. */
+export function lessonAbout(lesson, half = {}) {
+  const stop = stopAt(lesson);
+  return lessonTitle(lesson) + (!stop ? '' : half[lesson.id] ? `. Day 2 of 2: from minute ${stop}, and the homework` : `. Day 1 of 2: up to minute ${stop}`);
+}
+
+/**
+ * The plan week by week, as it comes when each day from `day` on has its lesson:
+ * [{ n, monday, loops, lessons: ['1.5', …], grammar: [names], output, check }].
+ * d: the state of the plan (start, repeats, days, lessons, half); lessons: of the course.
+ */
+export function forecast(d, day, lessons = []) {
+  // Lessons already done count on their day, the others one a day (long ones two).
+  const on = new Map();
+  let next = d.days[day]?.some((t) => t.type === 'course' && t.status === 'done') ? addDays(day, 1) : day;
+  for (const l of lessons) {
+    let when = d.lessons[l.id];
+    if (!when) {
+      if (stopAt(l) && !d.half?.[l.id]) next = addDays(next, 1);
+      when = next;
+      next = addDays(next, 1);
+    }
+    on.set(when, [...(on.get(when) || []), lessonNumber(l)]);
+  }
+  const courseUntil = lessons.some((l) => !d.lessons[l.id]) ? next : day; // the first day without a lesson
+  let topics = Object.entries(d.days).filter(([k, tasks]) => k < day && tasks.some((t) => t.type === 'grammar' && t.status === 'done')).length + (lessons.length ? 10 : 0);
+  const one = weekOne(d.start);
+  return PLAN.map((_, i) => {
+    let monday = addDays(one, 7 * i);
+    while (weekOf(d.start, monday, d.repeats) < i + 1) monday = addDays(monday, 7);
+    const row = { n: i + 1, monday, loops: 0, lessons: [], grammar: [] };
+    let course = false;
+    for (let k = 0; k < 7; k += 1) {
+      const date = addDays(monday, k);
+      const past = date < day && d.days[date];
+      const teaches = past ? past.some((t) => t.type === 'course') : date < courseUntil;
+      course ||= teaches;
+      for (const t of past || tasksFor(i + 1, date, { course: teaches ? 'x' : '' })) {
+        row.loops += t.loops || 0;
+        if (t.type !== 'grammar') continue;
+        const name = past ? t.about : PLAN[Math.min(PLAN.length - 1, Math.floor(topics / 5))].grammar;
+        if (!past) topics += 1;
+        if (!row.grammar.includes(name)) row.grammar.push(name);
+      }
+      row.lessons.push(...(on.get(date) || []));
+    }
+    const { output, check } = planOf(i + 1, course);
+    return { ...row, output, check };
+  });
+}
 
 /** Loops of a video that are new: they have French text, and were neither learnt in this plan nor tested. */
 export function newLoopsOf(video, { learnt = {}, tested = new Map() } = {}) {
@@ -300,6 +357,8 @@ export function stepsFor(task, ctx) {
       const lesson = nextLesson(videos, ctx.course, ctx.lessons);
       if (!lesson) return [{ key: 'own.task' }];
       const step = (key, v) => ({ key, videoId: v.id, lesson: lesson.id });
+      if (stopAt(lesson) && !ctx.half?.[lesson.id]) return [step('course.goals', lesson.main), step('course.first', lesson.main)];
+      if (stopAt(lesson)) return [step('course.rest', lesson.main), ...lesson.homework.map((v) => step('course.homework', v)), step('course.recall', lesson.main)];
       return [step('course.goals', lesson.main), step(lesson.exam ? 'course.exam' : 'course.watch', lesson.main), ...lesson.homework.map((v) => step('course.homework', v)), step('course.recall', lesson.main)];
     }
     case 'listening': {
