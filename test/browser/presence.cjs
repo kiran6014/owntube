@@ -74,7 +74,7 @@ async function run(shots, part) {
   ctx.on('page', (p) => p.on('pageerror', (e) => errors.push(e.message)));
   const worker = ctx.serviceWorkers()[0] || (await ctx.waitForEvent('serviceworker'));
   await worker.evaluate((o) => chrome.storage.local.set(o), { acknowledged: new Date().toISOString(), serverUrl: base, token });
-  await until('the extension reports', () => own.extension.link(kid.id).version === '1.6.0');
+  await until('the extension reports', () => own.extension.link(kid.id).version === '1.7.0');
   await ctx.addCookies([{ name: 'owntube_session', value: maya.split('=')[1], url: base }]);
   await ctx.route('https://www.youtube.com/iframe_api', (r) => r.fulfill({ contentType: 'application/javascript', body: STUB }));
   await ctx.addInitScript(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => Boolean(window.fakeHidden) }));
@@ -205,7 +205,7 @@ async function run(shots, part) {
     await until('its version', async () => /Version 1\.6\.0/.test(await extPanel.textContent()));
     if (shots) await extPanel.screenshot({ path: path.join(shots, 'download-extension.png') });
     const [download] = await Promise.all([page.waitForEvent('download'), extPanel.getByRole('link', { name: 'Download extension' }).click()]);
-    assert.equal(download.suggestedFilename(), 'owntube-extension-1.6.0.zip');
+    assert.equal(download.suggestedFilename(), 'owntube-extension-1.7.0.zip');
     console.log('parent: ok');
   }
 

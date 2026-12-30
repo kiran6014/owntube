@@ -18,7 +18,7 @@ import { queuePanels } from './play-queue.js';
 import { editFileDialog } from './files.js';
 import { noteRow, sortNotes } from './notes.js';
 import { noteDialog } from './note-dialog.js';
-import { isSharing, ownPicture, shareTab, tabPicture, toFile } from './capture.js';
+import { isReady, ownPicture, shareTab, tabPicture, toFile } from './capture.js';
 import { driveReady, lookAtDrive } from './drive-status.js';
 
 const SPEED = { min: 0.5, max: 2, step: 0.1 };
@@ -2005,13 +2005,13 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     if (moved) await wait(250); // the shared picture is a moment behind
     return () => root.classList.remove('taking-picture');
   }
-  /** The picture of now. Asks to share the tab the first time (not for uploaded videos). */
+  /** The picture of now. Without the extension it asks to share the tab the first time (not for uploaded videos). */
   async function picture() {
     if (player?.element) return ownPicture(player.element);
     await shareTab();
     const back = await clearView();
     try {
-      return tabPicture(frame);
+      return await tabPicture(frame);
     } finally {
       back();
     }
@@ -2034,7 +2034,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       await wait(300);
       while (!destroyed && player.getTime() < t - 0.05 && Date.now() - began < 12_000 / Math.min(1, rate)) await wait(40);
       if (t < 3.5) await wait(250);
-      return tabPicture(frame);
+      return await tabPicture(frame);
     } finally {
       if (!destroyed) {
         player.pause();
@@ -2061,11 +2061,15 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       if (!driveReady()) {
         if (player?.controllable) pauseToRead();
         why = NO_DRIVE();
-      } else if (player?.element || isSharing()) {
+      } else if (player?.element || isReady()) {
         // Before the pause: a paused YouTube video has its title over the picture.
         const shot = picture();
         if (player?.element && player.controllable) pauseToRead();
-        canvas = await shot;
+        canvas = await shot.catch((err) => {
+          if (!err.again) throw err;
+          if (player?.controllable) pauseToRead();
+          return replayedPicture(time);
+        });
         if (player?.controllable) pauseToRead();
       } else {
         if (player?.controllable) pauseToRead();
@@ -2087,7 +2091,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     taking = true;
     let shot;
     try {
-      const canvas = await picture();
+      const canvas = await picture().catch((err) => (err.again ? picture() : Promise.reject(err)));
       const time = momentNow();
       shot = { canvas, time, line: lineAt(time), size: settings().noteSize || '480' };
     } catch (err) {

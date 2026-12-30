@@ -24,8 +24,10 @@
 // itself; without an answer it goes to #/away and that tab is closed here.
 //
 // On the parent's own Chrome it can also save Google's explanations of loops
-// (explain.js): off until connected on the settings page.
+// (explain.js) and take the pictures for video notes (pictures.js): both off
+// until switched on on the settings page.
 import { explainAsked, explainLink, explainTest, explainTick } from './explain.js';
+import { picturesFor, setUpPictures, takePicture } from './pictures.js';
 import { getConfig, domainOf, localDay, onHost, IDLE_SECONDS, REPORT_MINUTES } from './shared.js';
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -343,6 +345,7 @@ async function practiceStep() {
 }
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  setUpPictures(); // an update takes the page script away
   chrome.alarms.create('tick', { periodInMinutes: 1 });
   chrome.alarms.create('report', { periodInMinutes: REPORT_MINUTES });
   if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
@@ -352,8 +355,8 @@ chrome.runtime.onStartup.addListener(async () => {
   chrome.alarms.create('report', { periodInMinutes: REPORT_MINUTES });
   const { acknowledged } = await chrome.storage.local.get('acknowledged');
   // Until the notice is read, show it again at every start of Chrome.
-  // (The parent's own Chrome, connected for explanations only, records nothing.)
-  if (!acknowledged && !(await explainLink())) chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  // (The parent's own Chrome, connected for explanations or pictures only, records nothing.)
+  if (!acknowledged && !(await explainLink()) && !(await picturesFor())) chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
   checkpoint();
   explainTick();
 });
@@ -390,10 +393,21 @@ chrome.windows.onRemoved.addListener((windowId) =>
   }),
 );
 chrome.storage.onChanged.addListener((changes) => {
+  if (changes.picturesServer || changes.token) setUpPictures();
   if (changes.acknowledged || changes.serverUrl || changes.token) checkpoint().then(report);
 });
+chrome.permissions.onAdded.addListener(() => setUpPictures());
+chrome.permissions.onRemoved.addListener(() => setUpPictures());
 // Pages of the extension ask for a report now ("Save and test").
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg?.type === 'take-picture') {
+    takePicture(sender).then((url) => reply({ url }), (err) => reply({ error: err.message }));
+    return true;
+  }
+  if (msg?.type === 'pictures-on') {
+    setUpPictures().then(reply, (err) => reply({ error: err.message }));
+    return true;
+  }
   if (msg?.type === 'presence') {
     practiceSerial(() => presenceAnswer(msg.here === true)).then(() => reply({}));
     return true;

@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { formDialog, formatBytes, h, openModal, toast } from './ui.js';
 import { foldPanel } from './settings-page.js';
 import { saveSettings, settings } from './settings.js';
-import { SIZES } from './capture.js';
+import { SIZES, byExtension, canShareTab } from './capture.js';
 import { driveStatus, lookAtDrive, onDrive, setDrive } from './drive-status.js';
 
 const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
@@ -38,6 +38,13 @@ export function drivePanel() {
   const sizePick = () => h('label', { class: 'field narrow' }, h('span', {}, 'Picture size'), h('select', { onchange: (e) => saveSettings({ noteSize: e.target.value }).then(() => toast('Picture size saved.', 'info', 1800)).catch((err) => toast(err.message, 'error')) }, SIZES.map(([v, t]) => h('option', { value: v, selected: v === settings().noteSize }, t))),
     h('small', { class: 'hint' }, 'Pictures are compressed, and never made larger than they are on the screen.'));
 
+  // Only where a tab can be shared (a computer): elsewhere the extension doesn't exist either.
+  const how = () => (byExtension()
+    ? h('p', { class: 'muted small' }, '✓ The Owntube extension takes the pictures: no question, and no sharing bar.')
+    : canShareTab()
+      ? h('p', { class: 'muted small' }, 'Chrome shows a bar while this tab is shared for pictures. To be rid of it, get the extension 1.7.0 or newer (under ', h('b', {}, 'Chrome extension'), ' on this page), open its Settings, and switch on ', h('b', {}, 'Pictures for video notes'), '.')
+      : null);
+
   let drawn = '';
   function draw() {
     const s = driveStatus();
@@ -69,6 +76,7 @@ export function drivePanel() {
           h('button', { class: 'btn', type: 'button', onclick: () => run(() => api.onedrive(true)).then((r) => r?.onedrive.state === 'ok' && toast('OneDrive works.')) }, '↻ Check now'),
           h('button', { class: 'btn', type: 'button', title: 'Your notes and the pictures in OneDrive stay', onclick: () => run(api.onedriveDisconnect) }, 'Disconnect')),
         sizePick(),
+        how(),
       ].filter(Boolean));
     }
     const id = h('input', { type: 'text', value: s.clientId, placeholder: '1a2b3c4d-…', maxlength: 60, autocomplete: 'off', spellcheck: 'false' });
@@ -80,6 +88,7 @@ export function drivePanel() {
       h('form', { class: 'drive-connect', onsubmit: (e) => { e.preventDefault(); go.disabled = true; run(() => api.onedriveConnect(id.value.trim())).finally(() => { go.disabled = false; }); } },
         h('label', { class: 'field' }, h('span', {}, 'Application (client) ID'), id), go),
       sizePick(),
+      how(),
     ].filter(Boolean));
   }
 

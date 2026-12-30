@@ -708,7 +708,12 @@ Every note keeps its time and the subtitle said there (from the loop at that mom
 
 Owntube asks for the right to read and write your files (`Files.ReadWrite`), because you may choose any folder. It uses only the folder you chose. The key it gets is in `data/onedrive.json`, not in the export. **Disconnect** removes it; you can also take the right away at <https://account.live.com/consent/Manage>.
 
-**How the picture is taken**: a page can't read the picture of YouTube, Facebook or Google Drive, so your browser asks once per visit to share **this tab**. Uploaded videos need no question. Pictures are as sharp as the video is on your screen: for a sharper one, watch it larger or full screen. Safari on iPhone and iPad can't share a tab: there you keep text and time.
+**How the picture is taken**: a page can't read the picture of YouTube, Facebook or Google Drive. There are two ways:
+
+- **With the Owntube extension** (1.7.0 or newer, on your own Chrome): no question and no bar. Install or update it (**⚙ Settings › Chrome extension**), open its Settings (puzzle piece › Owntube Activity › Settings), and under **Pictures for video notes** enter your Owntube address and press **Allow and switch on**. Chrome asks for "Read and change all your data on all websites", because it has no smaller permission for taking a picture. The extension uses it only on your Owntube address, only when you press Note or Snapshot, and only for that tab. A child's Chrome is never asked. **Switch off** gives the permission back.
+- **Without it**, your browser asks once per visit to share **this tab**, and Chrome keeps a bar on the screen while it is shared.
+
+Uploaded videos need neither. Pictures are as sharp as the video is on your screen: for a sharper one, watch it larger or full screen. Safari on iPhone and iPad can do neither: there you keep text and time.
 
 ## TEF mode: a guided day (📅 TEF mode, parent)
 
@@ -1005,6 +1010,12 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-30: extension 1.7.0: note pictures without the sharing bar
+
+- 📝 Note and 📸 Snapshot take their picture through the Owntube extension when you switch that on in its settings (your own Chrome only). Chrome's question and its "sharing this tab" bar are gone then. Without the extension, or if it doesn't answer, the tab is shared as before.
+- New permission, optional and asked only when you switch it on: access to all websites, the only one Chrome has for taking a picture of a tab. Used on your Owntube address only.
+- Checks: `node test/browser/notes-extension.cjs`.
 
 ### 2026-12-30: video notes with pictures in OneDrive
 

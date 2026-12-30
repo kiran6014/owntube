@@ -10,7 +10,7 @@ const manifest = JSON.parse(await fs.readFile(path.join(dir, 'manifest.json'), '
 const script = await fs.readFile(path.join(dir, 'youtube-clean.js'), 'utf8');
 
 test('manifest: content script only in YouTube embed frames, version bumped', () => {
-  assert.equal(manifest.version, '1.6.0');
+  assert.equal(manifest.version, '1.7.0');
   const cs = manifest.content_scripts;
   assert.equal(cs.length, 1);
   assert.deepEqual(cs[0].matches, ['https://www.youtube.com/embed/*', 'https://www.youtube-nocookie.com/embed/*']);
@@ -18,6 +18,7 @@ test('manifest: content script only in YouTube embed frames, version bumped', ()
   assert.equal(cs[0].all_frames, true);
   assert.equal(manifest.permissions.includes('storage'), true);
   assert.equal(manifest.host_permissions, undefined); // no new access to any site's data
+  assert.deepEqual(manifest.optional_host_permissions, ['https://www.google.com/*', '<all_urls>']); // asked only on the parent's own Chrome
 });
 
 const css = await fs.readFile(path.join(dir, 'youtube-clean.css'), 'utf8');
