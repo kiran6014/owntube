@@ -202,7 +202,7 @@ async function run(shots, part) {
     // ---- Settings › Download extension ----
     await page.goto(`${base}/#/settings`);
     const extPanel = page.locator('.panel', { hasText: 'Download extension' });
-    await until('its version', async () => /Version 1\.6\.0/.test(await extPanel.textContent()));
+    await until('its version', async () => /Version 1\.7\.0/.test(await extPanel.textContent()));
     if (shots) await extPanel.screenshot({ path: path.join(shots, 'download-extension.png') });
     const [download] = await Promise.all([page.waitForEvent('download'), extPanel.getByRole('link', { name: 'Download extension' }).click()]);
     assert.equal(download.suggestedFilename(), 'owntube-extension-1.7.0.zip');
