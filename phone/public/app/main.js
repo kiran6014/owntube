@@ -4,6 +4,7 @@ import { setViewingAs } from '/js/api.js';
 import { h, toast, openModal, prefs, isPage } from '/js/ui.js';
 import { renderTest, leaveTest, canTest } from '/js/test.js';
 import { loopsFor } from '/js/test-core.js';
+import { renderVocab } from '/js/vocab.js';
 import { icon } from './icons.js';
 import { renderLists, renderPlaylist } from './lists.js';
 import { renderPlayer } from './player-screen.js';
@@ -100,6 +101,7 @@ async function start() {
 const TABS = [
   ['play', 'Play', 'play', () => true],
   ['test', 'Test', 'test', canTest],
+  ['words', 'Words', 'words', isAdmin],
   ['dash', 'Dashboard', 'dash', isAdmin],
 ];
 
@@ -122,15 +124,26 @@ function show() {
     location.replace('#/test');
     return;
   }
-  if ((name === 'test' && !canTest()) || (name === 'dash' && !isAdmin()) || !['play', 'v', 'test', 'dash'].includes(name)) name = 'play';
+  if ((name === 'test' && !canTest()) || (['dash', 'words'].includes(name) && !isAdmin()) || !['play', 'v', 'test', 'words', 'dash'].includes(name)) name = 'play';
   drawTabs(name === 'v' ? 'play' : name);
   const header = (title) => h('header', { class: 'top' }, h('h1', {}, title), h('button', { class: 'round', type: 'button', 'aria-label': 'Your account', onclick: account }, icon('more')));
   document.body.dataset.screen = name === 'v' ? 'player' : name === 'play' ? 'lists' : name;
-  if (name === 'v') leave = (isPage(videoById(id)) ? renderFile : renderPlayer)(view, id, new URLSearchParams(query).get('list'));
-  else if (name === 'test') {
+  if (name === 'v') {
+    // From a word: its loop.
+    const loop = new URLSearchParams(query).get('loop');
+    if (loop && videoById(id)?.loops?.some((l) => l.id === loop)) {
+      prefs.set(`phoneLoop:${id}`, loop);
+      prefs.set(`phoneMode:${id}`, 'loops');
+    }
+    leave = (isPage(videoById(id)) ? renderFile : renderPlayer)(view, id, new URLSearchParams(query).get('list'));
+  } else if (name === 'test') {
     const body = h('div', { class: 'test' });
     view.replaceChildren(body);
     renderTest(body, { id });
+  } else if (name === 'words') {
+    const body = h('div', { class: 'test' });
+    view.replaceChildren(body);
+    renderVocab(body, { route: 'v', header: header('Words') });
   } else if (name === 'dash') leave = renderDashboard(view, header('Dashboard'));
   else if (id) renderPlaylist(view, id);
   else renderLists(view, header('Play'));

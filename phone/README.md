@@ -16,6 +16,7 @@ It has its own server and its own address. It keeps no data: it logs in to the O
 - **Updates load by themselves** when you come back to the app, never in the middle of a video or a test. Your account (top right on Play) shows the version and has **Clear cache and reload**, which keeps you logged in.
 - **Dark screen** (the moon): a black page with the subtitles in dim letters, for listening at night. Tap to pause or play, tap twice to leave.
 - **Test**: the loop tests of the website. The first choice is the meaning check, which needs no typing.
+- **Words** (parent only): your vocabulary and its test, as on the website. Add words there, or select a word in an explanation.
 - **Dashboard** (parent only): per child the minutes watched, practice sites, tasks, fun minutes and test scores. Mark a task done, give or remove a task, add or take away fun minutes.
 - Children log in with their own account. They see Play, and Test when you allowed test modes for them. Fun-time videos stay on the website, which counts their minutes.
 

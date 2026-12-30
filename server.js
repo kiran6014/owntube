@@ -33,6 +33,7 @@ import { ReadyServer, READY_MODELS, DEFAULT_READY_MODEL } from './lib/readyserve
 import { ExplainRunner } from './lib/explain-runner.js';
 import { Tef, TefError } from './lib/tef.js';
 import { TefTests } from './lib/tef-tests.js';
+import { Vocab, VocabError } from './lib/vocab.js';
 import { ENGINES } from './public/js/explain-prompt.js';
 import { answerOf } from './public/js/test-core.js';
 import { toWebVtt } from './lib/subtitles.js';
@@ -116,6 +117,7 @@ export async function createApp(options = {}) {
   const extension = await new ExtensionLinks(dataDir).load();
   const tef = await new Tef(dataDir).load();
   const tefTests = await new TefTests(dataDir).load();
+  const vocab = await new Vocab(dataDir).load();
   const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
   // Google's Gemini API for explanations (off unless GEMINI_API_KEY is set).
   const gemini = new Gemini(options.gemini ?? geminiConfig());
@@ -1448,6 +1450,25 @@ export async function createApp(options = {}) {
     sendTefTests(res);
   }));
 
+  // ---------- vocabulary (Admin only; lib/vocab.js): every answer is all words and categories ----------
+  const vocabRoute = (fn) =>
+    wrap(async (req, res) => {
+      try {
+        const word = await fn(req);
+        res.set('Cache-Control', 'no-store').json({ ...vocab.data, ...(word?.id ? { word } : {}) });
+      } catch (err) {
+        if (err instanceof VocabError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    });
+  app.get('/api/admin/vocab', vocabRoute(async () => {}));
+  app.post('/api/admin/vocab/words', vocabRoute((req) => vocab.add(req.body || {})));
+  app.patch('/api/admin/vocab/words/:id', vocabRoute((req) => vocab.change(req.params.id, req.body || {})));
+  app.delete('/api/admin/vocab/words/:id', vocabRoute((req) => vocab.remove(req.params.id)));
+  app.post('/api/admin/vocab/words/:id/answers', vocabRoute((req) => vocab.answer(req.params.id, cleanDay(req.query.day), req.body || {})));
+  app.patch('/api/admin/vocab/categories/:id', vocabRoute((req) => vocab.renameCategory(req.params.id, req.body?.name)));
+  app.delete('/api/admin/vocab/categories/:id', vocabRoute((req) => vocab.removeCategory(req.params.id)));
+
   // ---------- export / import (Admin only) ----------
   // One file with the whole family: the Admin's library at the top (so older
   // versions of Owntube can still read it) and each child's library in
@@ -1483,6 +1504,7 @@ export async function createApp(options = {}) {
           activity: (await tracker.storeFor(accounts.admin.id)).data,
           tef: tef.data,
           tefTests: tefTests.data,
+          vocab: vocab.data,
           family: children,
           // Practice web pages, with the children who see them (by email).
           practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes, sessionsPerDay, after, atEnd }) => ({
@@ -1553,6 +1575,7 @@ export async function createApp(options = {}) {
       if (req.actor.role === 'admin') {
         await tef.import(req.body.tef, mode === 'replace');
         await tefTests.import(req.body.tefTests, mode === 'replace');
+        await vocab.import(req.body.vocab, mode === 'replace');
       }
       // Children in the file go to the account with the same email. Missing
       // accounts are created turned off: set a password in Admin to use them.

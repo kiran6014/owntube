@@ -9,6 +9,7 @@ import { trackWatching } from '/js/tracking.js';
 import { captionOf, guessOf, halfFrom, spanOf } from '/js/loop-half.js';
 import { explanationView } from '/js/explain.js';
 import { ENGINES, byName, explainUrl } from '/js/explain-prompt.js';
+import { wordPicker } from '/js/vocab-form.js';
 import { icon } from './icons.js';
 import { LoopRunner } from './loop-runner.js';
 import { keepAwake } from './awake.js';
@@ -122,10 +123,12 @@ export function renderPlayer(view, id, listId) {
     }).catch((err) => { status.textContent = err.message; });
   }
   function openExplanation(about, saved, url) {
+    const text = h('div', {}, h('h2', { lang: 'fr' }, captionOf(about).fr), explanationView(saved.text));
+    const bar = wordPicker(text, () => ({ text: saved.text, line: captionOf(about), videoId: id, loopId: about.id, at: about.a }));
     openModal((close) => h('div', { class: 'sheet-body' },
-      h('h2', { lang: 'fr' }, captionOf(about).fr),
       saved.changed ? h('p', { class: 'muted' }, 'The French of this loop was changed after this was saved.') : null,
-      explanationView(saved.text),
+      text,
+      bar,
       h('p', { class: 'muted' }, `From: ${byName(saved.by)}`),
       h('button', { class: 'btn wide', type: 'button', autofocus: true, onclick: () => close() }, 'Close'),
       googleLink(url)));

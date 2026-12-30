@@ -153,9 +153,9 @@ function formatPrecise(t) {
  * onAdvance(video) is called instead of changing the page when the next video
  * should start while you're on another page; onClose() when the mini player's ✕
  * is pressed there. guide() is the step of the TEF plan this video is opened
- * for, if any (see guideBy() below).
+ * for, if any (see guideBy() below). moment: { loop, at } to start with (a loop's id, or seconds).
  */
-export function renderWatch(view, { videoId, listId, background = false, onAdvance, onClose, guide }) {
+export function renderWatch(view, { videoId, listId, background = false, onAdvance, onClose, guide, moment = null }) {
   const video = videoById(videoId);
   if (!video) {
     view.replaceChildren(
@@ -1349,6 +1349,15 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     player.seek(span().a);
     setLoop(true);
   }
+  /** From a link: the loop, or the second when that loop is gone. */
+  function playMoment({ loop: id, at }) {
+    if (!player?.controllable) return;
+    const l = video.loops.find((x) => x.id === id);
+    if (l) return playSavedLoop(l, { flash: true });
+    if (loop.on) setLoop(false);
+    player.seek(at);
+    if (player.isPaused()) player.play?.();
+  }
   /** Scrolls the saved loops list (only the list, not the page) to this loop's line. */
   function revealLoop(id, flash) {
     const li = [...loopsList.children].find((x) => x.dataset.loopId === id);
@@ -2081,7 +2090,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   function startPlayer() {
     player = createPlayer(holder, video, {
       subtitles: subtitlesOn,
-      startAt: resumeAt ?? startAt,
+      startAt: resumeAt ?? (moment ? moment.at : startAt),
       ownControls: ownControls(),
       sound: ownControls() ? { ...sound } : null,
       onReady: () => {
@@ -2090,6 +2099,8 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         renderNotes();
         const step = guide?.();
         if (step) guideBy(step);
+        else if (moment) playMoment(moment);
+        moment = null;
       },
       // Changed in the player's own menu: the bar shows that speed too.
       onRate: (r) => {
@@ -2282,6 +2293,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     background: toBackground,
     foreground: toForeground,
     guideBy,
+    playMoment,
     isGuided: () => Boolean(guided),
     stepLoop,
     /** Pause and go on, also in the silence between two repeats. */
