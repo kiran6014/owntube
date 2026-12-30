@@ -1201,24 +1201,38 @@ body.loop-helper { padding: 16px; max-width: 760px; margin: 0 auto; }
 .tef th, .tef td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--border); }
 .tef tr.now { background: color-mix(in srgb, var(--accent-2) 14%, transparent); }
 .tef-choices { display: grid; gap: 12px; margin-bottom: 12px; }
+/* One thin line, or (.small) only a timer chip in the left corner. */
+html[data-tef-bar] { --tef-h: calc(37px + env(safe-area-inset-bottom)); }
+html[data-tef-bar='small'] { --tef-h: 0px; }
 .tef-bar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: flex; align-items: center; gap: 8px;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 2px solid var(--accent-2); box-shadow: 0 -6px 24px rgb(0 0 0 / 0.3);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; box-sizing: border-box; height: var(--tef-h); display: flex; align-items: center; gap: 6px;
+  padding: 0 12px env(safe-area-inset-bottom); background: var(--surface); border-top: 2px solid var(--accent-2); font-size: 0.9rem; white-space: nowrap;
 }
+.tef-bar[hidden] { display: none; }
 .tef-bar.paused { border-color: var(--muted); }
-.tef-now { display: grid; margin-right: auto; min-width: 0; text-decoration: none; }
-.tef-now > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tef-now .muted { font-size: 0.85rem; }
+.tef-bar .btn.small { min-height: 28px; padding: 2px 9px; font-size: 0.85rem; flex: none; }
+.tef-bar .btn.icon { min-width: 30px; padding: 2px 6px; justify-content: center; }
+.tef-bar .tef-next { gap: 0; white-space: pre; }
+.tef-now { display: flex; align-items: baseline; gap: 8px; flex: 1 1 0; min-width: 0; text-decoration: none; }
+.tef-now > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tef-now .muted { flex: 0 1 auto; font-size: 0.85rem; }
 .tef-clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tef-clock.over { color: var(--ok); font-weight: 600; }
-html[data-tef-bar] main { padding-bottom: 130px; }
-html[data-tef-bar] .toasts { bottom: 84px; }
-html[data-tef-bar] .player-frame.docked, html[data-tef-bar] .practice-bar, html[data-tef-bar] .word-panel { margin-bottom: 64px; }
-[data-layout='mobile'] .tef-bar { flex-wrap: wrap; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
-[data-layout='mobile'] .tef-now { flex: 1 1 60%; }
-html[data-tef-bar][data-layout='mobile'] main { padding-bottom: 170px; }
-html[data-tef-bar][data-layout='mobile'] .toasts { bottom: 116px; }
-html[data-tef-bar][data-layout='mobile'] .player-frame.docked { margin-bottom: 104px; }
+.tef-bar.small { right: auto; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); height: auto; padding: 0; border: 0; background: none; }
+.tef-chip {
+  display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 12px; border: 1px solid var(--accent-2); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+}
+.tef-bar.paused .tef-chip { border-color: var(--muted); color: var(--muted); }
+.tef-chip.over { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 22%, var(--surface)); }
+.tef-more-steps { display: flex; flex-wrap: wrap; gap: 8px; margin-right: auto; }
+html[data-tef-bar] main { padding-bottom: calc(66px + var(--tef-h)); }
+html[data-tef-bar] .toasts { bottom: calc(18px + var(--tef-h)); }
+html[data-tef-bar] .player-frame.docked, html[data-tef-bar] .practice-bar, html[data-tef-bar] .word-panel { margin-bottom: var(--tef-h); }
+/* What may lie in the chip's corner goes above it. */
+html[data-tef-bar='small'] .player-frame.docked.left, html[data-tef-bar='small'][data-layout='mobile'] :is(.practice-bar, .word-panel) { margin-bottom: 42px; }
+[data-layout='mobile'] .tef-bar:not(.small) { padding-left: 8px; padding-right: 8px; gap: 4px; }
+[data-layout='mobile'] .tef-bar :is(.tef-now .muted, .tef-wide) { display: none; }
 [data-layout='mobile'] .tef-task { grid-template-columns: 24px minmax(0, 1fr) auto; }
 [data-layout='mobile'] .tef-task .tef-buttons { grid-column: 2 / -1; justify-content: flex-start; }
 [data-layout='mobile'] .tef-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1325,7 +1339,8 @@ html[data-route='tef-tests'][data-layout='tablet'] .sidebar, html[data-route='te
 .vocab-usage .field { margin-top: 8px; }
 .vocab-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 0; background: var(--surface); }
 .explain-window .vocab-bar { background: var(--bg); }
-html[data-tef-bar] .vocab-bar { bottom: 64px; }
+html[data-tef-bar] .vocab-bar { bottom: var(--tef-h); }
+html[data-tef-bar='small'][data-layout='mobile'] .vocab-bar { bottom: 46px; }
 
 /* ---------- video notes (js/notes.js, note-dialog.js, drive-*.js) ---------- */
 .side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }

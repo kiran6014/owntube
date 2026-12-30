@@ -84,6 +84,10 @@ const COURSE = [['cANsEsE3AZs', 'Unité 1, Lesson 3 : Parler Français'], ['EZDM
   assert.equal(await page.locator('.line-fr:visible, .half-fr:visible').count(), 0, 'no text in the first listen');
   await shot('first-listen');
   await bar('This step is finished');
+  await page.click('.tef-shrink');
+  await page.waitForSelector('.tef-chip.over:has-text("✓")');
+  await shot('chip-finished');
+  await page.click('.tef-chip');
 
   await page.click(next);
   await page.waitForSelector('.tef-dialog:has-text("Learn")');
@@ -106,6 +110,9 @@ const COURSE = [['cANsEsE3AZs', 'Unité 1, Lesson 3 : Parler Français'], ['EZDM
   await bar('Shadow');
   assert.match(await page.innerText('.study-controls:has(.cycle-btn)'), /5×[^]*3s/);
   await shot('shadow');
+  await page.click('.tef-shrink');
+  await shot('chip');
+  await page.click('.tef-chip');
   await page.click(next); // you may go on before the end
   await page.click('.tef-dialog .primary');
   await bar('Recall');
@@ -177,7 +184,18 @@ const COURSE = [['cANsEsE3AZs', 'Unité 1, Lesson 3 : Parler Français'], ['EZDM
     await page.waitForSelector('.tef-tasks');
     const wide = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll('.tef-bar > *, .tef-task > *')].map((e) => Math.round(e.getBoundingClientRect().right - innerWidth))]);
     assert.ok(Math.max(...wide) <= 0, `${width}: ${wide}`);
+    const tall = () => page.locator('.tef-bar').evaluate((e) => e.getBoundingClientRect().height);
+    assert.ok(await tall() <= 40, `${width}: the bar is one thin line`);
+    assert.ok(await page.locator('.tef-now b').evaluate((e) => e.getBoundingClientRect().width) > 40, `${width}: the task has a name`);
     if (width === 390) await shot('phone');
+    await page.click('.tef-shrink');
+    assert.equal(await page.locator('.tef-next').count(), 0);
+    await page.reload();
+    await page.waitForSelector('.tef-chip:has-text("0:")'); // still small after a reload
+    assert.ok(await page.locator('.tef-bar').evaluate((e) => e.getBoundingClientRect().width) < 130);
+    if (width === 390) await shot('phone-chip');
+    await page.click('.tef-chip');
+    await bar('');
   }
   await page.setViewportSize({ width: 1300, height: 900 });
   await page.click('[aria-label^="Stop for now"]');
