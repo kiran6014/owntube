@@ -289,7 +289,12 @@ function instructions(step, { start = false } = {}) {
       h('p', { class: 'muted' }, whereText(t, step)),
       howList(step.key),
       hideBox(step.key),
-      h('footer', { class: 'dialog-footer' }, h('button', { class: 'btn primary', type: 'button', autofocus: true, onclick: () => close(true) }, start ? '▶ Start' : 'OK'))));
+      h('footer', { class: 'dialog-footer' },
+        // On a phone the bar has no room for these two.
+        start ? '' : h('span', { class: 'tef-more-steps' },
+          t.step ? h('button', { class: 'btn', type: 'button', onclick: () => { close(false); stepBack(); } }, '‹ Step before') : '',
+          h('button', { class: 'btn', type: 'button', onclick: () => { close(false); beginStep({ silent: true }); } }, '↺ Open again')),
+        h('button', { class: 'btn primary', type: 'button', autofocus: true, onclick: () => close(true) }, start ? '▶ Start' : 'OK'))));
 }
 
 // ---------- the bar at the bottom ----------
@@ -297,12 +302,21 @@ function instructions(step, { start = false } = {}) {
 const bar = h('section', { class: 'tef-bar', hidden: true, 'aria-label': 'TEF task' });
 document.body.append(bar);
 const clockText = h('span', { class: 'tef-clock' });
+let small = Boolean(prefs.get('tefBarSmall', false)); // only the timer chip in the corner
+
+/** The whole bar, or only the chip; kept for the next task and the next visit. */
+function shrinkBar(on) {
+  small = on;
+  prefs.set('tefBarSmall', on);
+  drawBar();
+  bar.querySelector(on ? '.tef-chip' : '.tef-shrink')?.focus();
+}
 
 function drawClock() {
   const t = current();
   if (!t) return;
   const seconds = t.seconds + run.seconds;
-  clockText.textContent = `${clock(seconds)} / ${t.minutes} min`;
+  clockText.replaceChildren(clock(seconds), small ? '' : h('span', { class: 'tef-wide' }, ` / ${t.minutes} min`));
   clockText.classList.toggle('over', seconds >= t.minutes * 60);
   clockText.title = seconds >= t.minutes * 60 ? 'The planned time is over: finish, or go on if you like.' : 'Time on this task, and the time planned for it';
 }
@@ -310,13 +324,21 @@ function drawBar() {
   const t = current();
   const step = stepNow();
   bar.hidden = !t || !step;
-  document.documentElement.toggleAttribute('data-tef-bar', !bar.hidden);
-  if (bar.hidden) return;
+  const root = document.documentElement;
+  if (bar.hidden) return root.removeAttribute('data-tef-bar');
+  root.setAttribute('data-tef-bar', small ? 'small' : 'line');
   drawClock();
   const last = t.step >= t.steps.length - 1;
   const icon = (sign, title, onclick, props = {}) => h('button', { class: 'btn small icon', type: 'button', title, 'aria-label': title, onclick, ...props }, sign);
+  const wide = (text) => h('span', { class: 'tef-wide' }, text); // not on a phone
   const player = PRESETS[step.key];
   bar.classList.toggle('paused', run.paused);
+  bar.classList.toggle('small', small);
+  if (small) {
+    const title = `${HOW[step.key].title}${run.over ? ', this step is finished' : run.paused ? ', paused' : ''}. Show the task bar`;
+    return bar.replaceChildren(h('button', { class: `tef-chip${run.over ? ' over' : ''}`, type: 'button', title, 'aria-label': title, onclick: () => shrinkBar(false) },
+      h('span', { 'aria-hidden': 'true' }, run.over ? '✓' : run.paused ? '⏸' : iconOf(t)), clockText));
+  }
   bar.replaceChildren(
     h('a', { class: 'tef-now', href: PAGE, title: whereText(t, step) },
       h('b', {}, `${iconOf(t)} ${HOW[step.key].title}`),
@@ -324,10 +346,11 @@ function drawBar() {
     clockText,
     icon(run.paused ? '▶' : '⏸', run.paused ? 'Go on with this step' : 'Pause the clock', () => pause()),
     icon('?', 'What to do in this step', () => instructions(step)),
-    icon('↺', 'Open this step again', () => beginStep({ silent: true })),
-    t.step ? icon('‹', 'Step before', () => stepBack()) : '',
+    icon('↺', 'Open this step again', () => beginStep({ silent: true }), { class: 'btn small icon tef-wide' }),
+    t.step ? icon('‹', 'Step before', () => stepBack(), { class: 'btn small icon tef-wide' }) : '',
     player?.then === 'stop' ? h('button', { class: `btn small${run.over ? '' : ' primary'}`, type: 'button', onclick: () => app.watching()?.stepLoop?.(1) }, 'Next loop') : '',
-    h('button', { class: `btn small${run.over || player?.then !== 'stop' ? ' primary' : ''} tef-next`, type: 'button', onclick: () => nextStep() }, last ? '✓ Finish task' : 'Next step →'),
+    h('button', { class: `btn small${run.over || player?.then !== 'stop' ? ' primary' : ''} tef-next`, type: 'button', onclick: () => nextStep() }, ...(last ? ['✓ Finish', wide(' task')] : ['Next', wide(' step'), ' →'])),
+    icon('▾', 'Shrink to a small timer in the corner', () => shrinkBar(true), { class: 'btn small icon tef-shrink' }),
     icon('✕', 'Stop for now. The task keeps its place.', () => stopTask()));
 }
 function pause() {
