@@ -13,6 +13,7 @@ const PATHS = {
   start: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
   pause: '<path d="M8.5 6v12M15.5 6v12" stroke-width="4"/>',
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  note: '<path d="M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v9.5l-6 6H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5z"/><path d="M19.5 14.5h-6v6M8.5 8.5h7M8.5 12h4"/>',
   list: '<path d="M4 7h10M4 12h10M4 17h6"/><path d="M17 12.5v6l4-3z" fill="currentColor"/>',
 };
 

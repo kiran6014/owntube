@@ -347,8 +347,6 @@ select.chip { padding-right: 26px; }
 .small-note { font-size: 0.85rem; }
 @media (pointer: coarse) { .study .btn.small, .study select.chip { min-height: 38px; } }
 .saved-loops { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
-.saved-loops-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.saved-loops-head h3 { font-size: 0.95rem; margin: 0; white-space: nowrap; }
 /* Always one line: the buttons give way a little when the panel is narrow. */
 .saved-loops-actions { flex-wrap: nowrap; min-width: 0; max-width: 100%; gap: 3px; }
 /* Icon-only buttons (the name shows on hover). */
@@ -361,7 +359,6 @@ select.chip { padding-right: 26px; }
 .mode-pair .mode-btn:last-child { border-radius: 0 10px 10px 0; margin-left: -1px; }
 .study .cycle-btn { min-width: 4.6em; font-variant-numeric: tabular-nums; }
 .saved-loops-actions .study-sep { margin: 2px 1px; }
-.saved-loops-head h3 .muted { font-weight: 400; }
 .loops { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
 .loop-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 2px; border-radius: 8px; }
 .loop-item.active { background: color-mix(in srgb, var(--accent-2) 16%, transparent); }
@@ -1329,3 +1326,67 @@ html[data-route='tef-tests'][data-layout='tablet'] .sidebar, html[data-route='te
 .vocab-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 0; background: var(--surface); }
 .explain-window .vocab-bar { background: var(--bg); }
 html[data-tef-bar] .vocab-bar { bottom: 64px; }
+
+/* ---------- video notes (js/notes.js, note-dialog.js, drive-*.js) ---------- */
+.side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.side-tab { min-height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
+.side-tab:hover { background: var(--surface-2); }
+.side-tab[aria-selected='true'] { background: var(--surface-2); color: var(--text); border-color: var(--accent-2); }
+.tab-count { font-weight: 400; font-variant-numeric: tabular-nums; }
+/* This video has notes: luminous green, open or not. */
+.side-tab.has { background: #39ff14; border-color: #39ff14; color: #052b00; box-shadow: 0 0 10px rgb(57 255 20 / 0.45); }
+.side-tab.has[aria-selected='true'] { outline: 2px solid var(--text); outline-offset: 1px; }
+.note-tools { flex-wrap: wrap; margin-bottom: 6px; }
+.note-tools .btn { flex: 1 1 auto; padding: 6px 8px; justify-content: center; }
+.notes-box .notes { max-height: 420px; overflow-y: auto; margin-top: 4px; }
+.notes-box .note-form { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.note-body { min-width: 0; display: grid; gap: 4px; justify-items: start; }
+.note-line { margin: 0; font-size: 0.88rem; overflow-wrap: anywhere; }
+.note-actions { display: flex; }
+.note-actions .icon-btn { width: 28px; height: 28px; font-size: 0.85rem; }
+.note-picture { padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--bg); cursor: zoom-in; }
+.note-picture img { max-height: 110px; width: auto; min-width: 40px; min-height: 30px; }
+.note-missing { display: block; padding: 10px; color: var(--muted); font-size: 0.85rem; }
+.notes-unsaved { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dialog.wide { width: min(1100px, calc(100vw - 24px)); }
+.note-view img { max-height: 70vh; margin: 0 auto; border-radius: 8px; }
+.notes-page { max-width: 900px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.notes-page > .page-header, .notes-page .panel, .notes-page > p { margin: 0; }
+.notes-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.notes-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.notes-find input { flex: 1 1 200px; min-width: 0; min-height: 36px; padding: 6px 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.notes-group h2 { margin: 0; font-size: 1rem; }
+.notes-group h2 a { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+.notes-group h2 .thumb { flex: none; width: 84px; border-radius: 6px; }
+.notes-group h2 .thumb > :not(img, .placeholder) { display: none; }
+.notes-group .note-picture img { max-height: 170px; }
+
+/* A new note: drag over the part of the picture to keep. */
+.dialog.snip { width: min(1200px, calc(100vw - 24px)); }
+.snip .dialog-body { gap: 10px; padding: 12px 16px 14px; }
+.snip-stage { position: relative; justify-self: center; align-self: center; overflow: hidden; border-radius: 8px; cursor: crosshair; touch-action: none; user-select: none; line-height: 0; }
+.snip-stage canvas { max-width: 100%; max-height: calc(100vh - 330px); }
+.snip-part { position: absolute; border: 2px solid #39ff14; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.55); pointer-events: none; }
+.snip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.snip-row select, .snip textarea { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
+.snip textarea { width: 100%; resize: vertical; }
+.snip .error { margin: 0; }
+/* While a picture is taken, nothing may lie over the video. */
+.taking-picture .toasts, .taking-picture .half-cover, .taking-picture .mini-bar, .taking-picture .unmute-hint { visibility: hidden; }
+.player-frame.snapped::after { content: ''; position: absolute; inset: 0; z-index: 4; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 4px #39ff14; opacity: 0; animation: snapped 0.7s ease-out; }
+@keyframes snapped { from { opacity: 1; } to { opacity: 0; } }
+
+/* The tiny cloud at the top: OneDrive works (green dot) or not (red !). */
+.drive-icon { position: relative; flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.drive-icon:hover { background: var(--surface-2); }
+.drive-mark { position: absolute; right: 2px; bottom: 4px; min-width: 9px; height: 9px; border-radius: 8px; background: var(--muted); border: 1px solid var(--bg); }
+.drive-icon[data-state='ok'] .drive-mark { background: var(--ok); }
+.drive-icon[data-state='problem'] { color: var(--error); }
+.drive-icon[data-state='problem'] .drive-mark { width: 15px; height: 15px; bottom: 1px; right: 0; background: var(--error); color: #fff; font-size: 11px; font-weight: 700; line-height: 13px; text-align: center; }
+.drive-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.drive-body p, .drive-body .controls { margin: 0; }
+.drive-steps li { margin-bottom: 6px; }
+.drive-connect { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.drive-connect .field { flex: 1 1 260px; }
+.drive-code { font-size: 1.8rem; font-weight: 700; letter-spacing: 0.12em; user-select: all; }
+.drive-folders { list-style: none; margin: 0; padding: 0; max-height: 45vh; overflow-y: auto; display: grid; gap: 6px; }

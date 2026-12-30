@@ -88,7 +88,7 @@ const { chromium, devices } = require('playwright');
   await shot('picture');
   await page.click('.file-image');
   assert.ok(await page.evaluate(() => document.querySelector('.file-image').scrollWidth > document.querySelector('.file-image').clientWidth));
-  await page.keyboard.press('n');
+  await page.keyboard.press('>');
   await page.waitForSelector('.pdf-count:has-text("1 / 3")');
   await drawn(page);
   await page.keyboard.press('ArrowRight');

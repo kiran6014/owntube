@@ -68,6 +68,7 @@ export const api = {
   setLoopsVerified: (id, on) => request('PATCH', `/api/videos/${id}`, { loopsVerified: on }),
   deleteVideo: (id) => request('DELETE', `/api/videos/${id}`),
   addNote: (id, body) => request('POST', `/api/videos/${id}/notes`, body),
+  updateNote: (id, noteId, body) => request('PATCH', `/api/videos/${id}/notes/${noteId}`, body),
   deleteNote: (id, noteId) => request('DELETE', `/api/videos/${id}/notes/${noteId}`),
   deleteSubtitle: (id, subId) => request('DELETE', `/api/videos/${id}/subtitles/${subId}`),
   createPlaylist: (name, sectionId) => request('POST', '/api/playlists', { name, ...(sectionId ? { sectionId } : {}) }),
@@ -179,6 +180,14 @@ export const api = {
   vocabAnswer: (id, day, body) => request('POST', `/api/admin/vocab/words/${id}/answers?day=${day}`, body, { self: true, keepalive: true }),
   vocabRename: (id, name) => request('PATCH', `/api/admin/vocab/categories/${id}`, { name }, { self: true }),
   vocabDrop: (id) => request('DELETE', `/api/admin/vocab/categories/${id}`, null, { self: true }),
+  // OneDrive for the pictures of notes (parent): every answer has { onedrive: its status }
+  onedrive: (now) => request('GET', `/api/admin/onedrive${now ? '?now=1' : ''}`, null, { self: true }),
+  onedriveConnect: (clientId) => request('POST', '/api/admin/onedrive/connect', { clientId }, { self: true }),
+  onedriveCancel: () => request('POST', '/api/admin/onedrive/cancel', {}, { self: true }),
+  onedriveDisconnect: () => request('DELETE', '/api/admin/onedrive', null, { self: true }),
+  onedriveFolders: (id) => request('GET', `/api/admin/onedrive/folders?id=${encodeURIComponent(id)}`, null, { self: true }),
+  onedriveMakeFolder: (parent, name) => request('POST', '/api/admin/onedrive/folders', { parent, name }, { self: true }),
+  onedriveFolder: (id) => request('PUT', '/api/admin/onedrive/folder', { id }, { self: true }),
   // Chrome extension (parent)
   extAdmin: () => request('GET', '/api/admin/extension', null, { self: true }),
   extVersion: () => request('GET', '/api/admin/extension/version', null, { self: true }),

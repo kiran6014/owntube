@@ -10,7 +10,9 @@ import { captionOf, guessOf, halfFrom, spanOf } from '/js/loop-half.js';
 import { explanationView } from '/js/explain.js';
 import { ENGINES, byName, explainUrl } from '/js/explain-prompt.js';
 import { wordPicker } from '/js/vocab-form.js';
+import { sortNotes } from '/js/notes.js';
 import { icon } from './icons.js';
+import { notesSheet } from './notes-sheet.js';
 import { LoopRunner } from './loop-runner.js';
 import { keepAwake } from './awake.js';
 import { steady } from './steady.js';
@@ -324,6 +326,38 @@ export function renderPlayer(view, id, listId) {
   } }, darkFr, darkEn, darkInfo, h('p', { class: 'dark-info' }, 'Tap: pause or play · Tap twice: leave'));
   const darkBtn = h('button', { class: 'round', type: 'button', 'aria-label': 'Dark screen', onclick: () => { dark.hidden = false; dark.focus({ preventScroll: true }); } }, icon('moon', 22));
 
+  // ---------- notes: the video stops while you write ----------
+  const notesBtn = h('button', { class: 'round notes-btn', type: 'button', onclick: () => {
+    let goOn = !shownPaused && canControl && !facebook; // when the sheet closes
+    if (goOn) toggle();
+    const fresh = videoById(id) || video; // the library may have been loaded again
+    sortNotes(fresh.notes || []);
+    const text = textOf && captionOf(textOf);
+    sheet = notesSheet(fresh, {
+      time: canControl && player ? Math.round(player.getTime() * 10) / 10 : null,
+      line: text && (text.fr || text.en) ? { fr: text.fr, en: text.en, loopId: textOf.id } : null,
+      jump: (t) => {
+        goOn = false;
+        if (mode === 'loops') {
+          const l = loops.find((x) => t >= x.a && t < x.b);
+          if (l) return runner.play(l, t);
+          setMode('whole');
+        }
+        player?.seek(t);
+        player?.play();
+      },
+      onChange: drawNotes,
+    });
+    sheet.addEventListener('close', () => goOn && !closed && shownPaused && toggle());
+  } }, icon('note', 22));
+  let sheet = null;
+  function drawNotes() {
+    const n = (videoById(id) || video).notes?.length || 0;
+    notesBtn.classList.toggle('has', n > 0);
+    notesBtn.setAttribute('aria-label', n ? `Notes: ${n}` : 'Notes: none yet');
+  }
+  drawNotes();
+
   // ---------- full screen: the controls go away while the video plays ----------
   let idleTimer = null;
   function showChrome(on) {
@@ -379,7 +413,7 @@ export function renderPlayer(view, id, listId) {
   }
 
   // ---------- the screen ----------
-  const head = h('div', { class: 'head' }, h('header', { class: 'top sub' }, back, h('h1', {}, video.title), canControl ? darkBtn : null, home), frame, peek, hint, full ? null : captions);
+  const head = h('div', { class: 'head' }, h('header', { class: 'top sub' }, back, h('h1', {}, video.title), notesBtn, canControl ? darkBtn : null, home), frame, peek, hint, full ? null : captions);
   const screen = h('div', { class: `watch${full ? ' full' : ''}${canControl ? '' : ' plain'}${facebook ? ' fb' : ''}` }, head, full ? null : [modes, settings, loopList], canControl ? controls : null, dark);
   if (full && canControl) controls.prepend(settings);
   drawLoops();
@@ -471,6 +505,7 @@ export function renderPlayer(view, id, listId) {
 
   return () => {
     closed = true;
+    sheet?.close();
     clearInterval(timer);
     clearTimeout(tapTimer);
     clearTimeout(idleTimer);

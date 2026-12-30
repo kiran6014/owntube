@@ -34,6 +34,8 @@ import { ExplainRunner } from './lib/explain-runner.js';
 import { Tef, TefError } from './lib/tef.js';
 import { TefTests } from './lib/tef-tests.js';
 import { Vocab, VocabError } from './lib/vocab.js';
+import { OneDrive, OneDriveError, ITEM_ID, fileName } from './lib/onedrive.js';
+import { cleanLine } from './lib/notes.js';
 import { ENGINES } from './public/js/explain-prompt.js';
 import { answerOf } from './public/js/test-core.js';
 import { toWebVtt } from './lib/subtitles.js';
@@ -69,6 +71,8 @@ const MAX_THUMB_BYTES = 2 * 1024 * 1024;
 const MAX_SUB_BYTES = 2 * 1024 * 1024;
 const MAX_TITLE = 200;
 const MAX_NOTE = 2000;
+const MAX_PICTURE_MB = 20;
+const PICTURE_TYPES = { '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const MAX_LOOPS = 500;
 const MAX_IMPORT_MB = 25;
 const LOOP_HELPER_FILES = new Set(['/loop-helper.html', '/js/loop-helper.js', '/css/style.css']);
@@ -118,6 +122,8 @@ export async function createApp(options = {}) {
   const tef = await new Tef(dataDir).load();
   const tefTests = await new TefTests(dataDir).load();
   const vocab = await new Vocab(dataDir).load();
+  // Pictures of the parent's video notes go to their OneDrive (lib/onedrive.js).
+  const onedrive = await new OneDrive(dataDir, { log: options.log || console, ...options.onedrive }).load();
   const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
   // Google's Gemini API for explanations (off unless GEMINI_API_KEY is set).
   const gemini = new Gemini(options.gemini ?? geminiConfig());
@@ -995,31 +1001,94 @@ export async function createApp(options = {}) {
   );
 
   // ---------- notes (timestamped, per video) ----------
+  /** What a note says: its text, the second, and the subtitle line of that moment. */
+  function noteFields(body) {
+    const t = body?.time === '' || body?.time === null || body?.time === undefined ? NaN : Number(body.time);
+    let line = body?.line;
+    if (typeof line === 'string') { // from a form with a picture
+      try {
+        line = JSON.parse(line);
+      } catch {
+        line = null;
+      }
+    }
+    line = cleanLine(line);
+    return { time: Number.isFinite(t) && t >= 0 ? Math.round(t * 10) / 10 : null, text: typeof body?.text === 'string' ? body.text.trim().slice(0, MAX_NOTE) : '', ...(line ? { line } : {}) };
+  }
+  const addNote = (lib, videoId, fields) =>
+    lib.update((data) => {
+      const v = findVideo(data, videoId);
+      const n = { id: newId(), ...fields, createdAt: new Date().toISOString() };
+      v.notes.push(n);
+      v.notes.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+      return n;
+    });
   app.post(
     '/api/videos/:id/notes',
     wrap(async (req, res) => {
-      const text = typeof req.body.text === 'string' ? req.body.text.trim().slice(0, MAX_NOTE) : '';
-      if (!text) throw new HttpError(400, 'Write something before saving the note.');
-      const t = Number(req.body.time);
+      const fields = noteFields(req.body);
+      if (!fields.text && fields.time === null) throw new HttpError(400, 'Write something before saving the note.');
+      res.status(201).json({ note: await addNote(req.store, req.params.id, fields) });
+    }),
+  );
+
+  app.patch(
+    '/api/videos/:id/notes/:noteId',
+    wrap(async (req, res) => {
       const note = await req.store.update((data) => {
-        const v = findVideo(data, req.params.id);
-        const n = { id: newId(), time: Number.isFinite(t) && t >= 0 ? Math.round(t * 10) / 10 : null, text, createdAt: new Date().toISOString() };
-        v.notes.push(n);
-        v.notes.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+        const n = findVideo(data, req.params.id).notes.find((x) => x.id === req.params.noteId);
+        if (!n) throw new HttpError(404, 'That note no longer exists.');
+        const { text } = noteFields(req.body);
+        if (!text && n.time === null && !n.picture) throw new HttpError(400, 'Write something, or delete the note.');
+        n.text = text;
         return n;
       });
-      res.status(201).json({ note });
+      res.json({ note });
+    }),
+  );
+
+  // A note with a picture (Admin, own library): the picture goes to OneDrive first, and only its place is kept.
+  const pictureUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PICTURE_MB * 1024 * 1024, files: 1 } }).single('picture');
+  app.post(
+    '/api/admin/videos/:id/picture-notes',
+    (req, res, next) => pictureUpload(req, res, (err) => next(err && new HttpError(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400, err.code === 'LIMIT_FILE_SIZE' ? `The picture is over ${MAX_PICTURE_MB} MB. Choose a lower resolution.` : err.message))),
+    wrap(async (req, res) => {
+      const { title } = findVideo(store.data, req.params.id);
+      const ext = Object.keys(PICTURE_TYPES).find((e) => PICTURE_TYPES[e] === req.file?.mimetype);
+      if (!ext || !typeOf(`x${ext}`).looksRight(req.file.buffer)) throw new HttpError(415, 'That is not a picture.');
+      const fields = noteFields(req.body);
+      const s = Math.floor(fields.time ?? 0);
+      const at = fields.time === null ? '' : ` ${s >= 3600 ? `${Math.floor(s / 3600)}h` : ''}${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m${String(s % 60).padStart(2, '0')}s`;
+      const name = `${fileName(title) || 'Video'}${at} ${newId().slice(0, 6)}${ext}`;
+      const picture = await onedrive.save(name, req.file.buffer, req.file.mimetype);
+      res.status(201).json({ note: await addNote(store, req.params.id, { ...fields, picture }) });
+    }),
+  );
+  app.get(
+    '/api/admin/notes/:noteId/picture',
+    wrap(async (req, res) => {
+      const note = store.data.videos.flatMap((v) => v.notes).find((n) => n.id === req.params.noteId);
+      if (!note?.picture) throw new HttpError(404, 'That note has no picture.');
+      const bytes = await onedrive.picture(note.picture.id);
+      const ext = Object.keys(PICTURE_TYPES).find((e) => typeOf(`x${e}`).looksRight(bytes));
+      if (!ext) throw new HttpError(415, 'The file in OneDrive is no longer a picture.');
+      res.set({ 'Content-Type': PICTURE_TYPES[ext], 'Cache-Control': 'private, max-age=86400' }).send(bytes);
     }),
   );
 
   app.delete(
     '/api/videos/:id/notes/:noteId',
     wrap(async (req, res) => {
-      await req.store.update((data) => {
+      const gone = await req.store.update((data) => {
         const v = findVideo(data, req.params.id);
-        v.notes = v.notes.filter((n) => n.id !== req.params.noteId);
+        const n = v.notes.find((x) => x.id === req.params.noteId);
+        v.notes = v.notes.filter((x) => x !== n);
+        return n;
       });
-      res.json({ ok: true });
+      // Its picture goes to OneDrive's recycle bin. The note is gone either way.
+      let left = '';
+      if (gone?.picture && req.store === store && req.user.role === 'admin') await onedrive.remove(gone.picture.id).catch((err) => { left = `The picture is still in OneDrive (${gone.picture.path}). ${err.message}`; });
+      res.json({ ok: true, left });
     }),
   );
 
@@ -1468,6 +1537,24 @@ export async function createApp(options = {}) {
   app.post('/api/admin/vocab/words/:id/answers', vocabRoute((req) => vocab.answer(req.params.id, cleanDay(req.query.day), req.body || {})));
   app.patch('/api/admin/vocab/categories/:id', vocabRoute((req) => vocab.renameCategory(req.params.id, req.body?.name)));
   app.delete('/api/admin/vocab/categories/:id', vocabRoute((req) => vocab.removeCategory(req.params.id)));
+
+  // ---------- OneDrive for the pictures of notes (Admin only; lib/onedrive.js) ----------
+  const driveRoute = (fn) => wrap(async (req, res) => {
+    const extra = await fn(req);
+    res.set('Cache-Control', 'no-store').json({ onedrive: onedrive.status(), ...(extra || {}) });
+  });
+  app.get('/api/admin/onedrive', driveRoute((req) => onedrive.check({ now: req.query.now === '1' })));
+  app.post('/api/admin/onedrive/connect', driveRoute((req) => onedrive.connect(req.body?.clientId)));
+  app.post('/api/admin/onedrive/cancel', driveRoute(async () => onedrive.cancelConnect()));
+  app.delete('/api/admin/onedrive', driveRoute(() => onedrive.disconnect()));
+  app.get('/api/admin/onedrive/folders', driveRoute(async (req) => ({ here: await onedrive.folders(driveId(req.query.id)) })));
+  app.post('/api/admin/onedrive/folders', driveRoute(async (req) => ({ here: await onedrive.makeFolder(driveId(req.body?.parent), req.body?.name) })));
+  app.put('/api/admin/onedrive/folder', driveRoute((req) => onedrive.chooseFolder(driveId(req.body?.id))));
+  function driveId(id) {
+    if (!id) return '';
+    if (typeof id !== 'string' || !ITEM_ID.test(id)) throw new HttpError(400, 'That is not a OneDrive folder.');
+    return id;
+  }
 
   // ---------- export / import (Admin only) ----------
   // One file with the whole family: the Admin's library at the top (so older
@@ -2913,7 +3000,7 @@ export async function createApp(options = {}) {
     if (err.status === 404 && req.path.startsWith('/media/')) {
       return res.status(404).send('File not found. It may have been deleted from the data folder.');
     }
-    if (err instanceof AccountError) return res.status(err.status).json({ error: err.message });
+    if (err instanceof AccountError || err instanceof OneDriveError) return res.status(err.status).json({ error: err.message });
     const status = err.status || err.statusCode || 500;
     if (status >= 500) console.error(err);
     res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server. Check the terminal for details.' : err.message });
@@ -2923,7 +3010,7 @@ export async function createApp(options = {}) {
   bots.prepare(['admin', ...accounts.children.map((u) => u.id)]);
   const telegram = bots.importers.get('admin') || null; // the parent's bot (tests use it)
 
-  return { app, store, autoLoops, accounts, family, tracker, fun, extension, explanations, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
+  return { app, store, autoLoops, accounts, family, tracker, fun, extension, explanations, onedrive, bots, setupCode, dataDir, maxUploadMb, telegram, telegramSettings };
 }
 
 /** IPv4 addresses of this computer on the local network (Wi-Fi / Ethernet). */

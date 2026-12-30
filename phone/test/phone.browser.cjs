@@ -397,6 +397,47 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await kid.goto(`${base}/#/dash`);
   await kid.waitForSelector('.top h1:has-text("Play")');
 
+  // ---- notes: add one while a loop plays, green button, all notes, back to the loop ----
+  await page.goto(`${base}/#/v/${v1.id}?loop=${(await api('GET', '/api/library')).videos.find((v) => v.id === v1.id).loops[1].id}`);
+  await page.waitForFunction(() => window.__p && window.__p.getPlayerState() === 1);
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('.notes-btn.has').count(), 0);
+  await page.waitForFunction(() => !document.querySelector('#toasts > *'));
+  await page.click('.notes-btn');
+  const sheet = page.locator('.notes-sheet');
+  assert.match(await sheet.textContent(), /Elle aime le café\..*No notes for this video yet/s);
+  await sheet.getByRole('button', { name: /^Add note at 0:0/ }).click();
+  await sheet.locator('.note').waitFor();
+  await sheet.getByLabel('Note', { exact: true }).fill('le café: coffee, but also the place');
+  await sheet.getByRole('button', { name: /^Add note at/ }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.notes-sheet .note').length === 2);
+  await shot('notes-sheet');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  assert.equal(await page.locator('.notes-btn.has').count(), 1);
+  await page.waitForFunction(() => window.__p.getPlayerState() === 1); // it goes on
+  await shot('notes-button');
+  await page.goto(`${base}/#/play`);
+  await page.click('.notes-link');
+  await page.waitForSelector('.notes-group');
+  assert.equal(await page.locator('.note').count(), 2);
+  await page.fill('input[type=search]', 'place');
+  assert.equal(await page.locator('.note').count(), 1);
+  await shot('notes-all');
+  await page.click('.note a.time');
+  await page.waitForFunction(() => /Loop 2 of/.test(document.querySelector('.now')?.textContent || ''));
+  await api('POST', `/api/videos/${v2.id}/notes`, { text: 'here', time: 40 });
+  await page.goto(`${base}/#/notes`);
+  await page.reload();
+  await page.click('.note a.time >> nth=0');
+  await page.waitForFunction(() => window.__p && window.__p.getCurrentTime() >= 39.9);
+  await page.goto(`${base}/#/v/${drive.id}`);
+  await page.click('.notes-btn');
+  await sheet.getByRole('button', { name: 'Add note', exact: true }).click();
+  await sheet.getByText('Write something first.').waitFor();
+  await page.goto(`${base}/#/play`);
+  await page.waitForSelector('.rows');
+  assert.equal(await page.locator('.notes-sheet').count(), 0, 'leaving the video closes it');
+
   // ---- a new version: loaded when you come back to the app; the cache button ----
   await page.evaluate(() => { window.__old = true; });
   await page.route('**/version', (rt) => rt.fulfill({ body: 'ffffffff' }));
