@@ -1,3 +1,4 @@
+import { picturesFor } from './pictures.js';
 import { DISCLOSURE, getConfig, localDay, minutes } from './shared.js';
 
 const box = document.getElementById('disclosure');
@@ -23,6 +24,12 @@ const { explainServer, explainToken, explainError } = await chrome.storage.local
 if (explainServer && explainToken) {
   const p = document.createElement('p');
   p.textContent = `💡 Saves Google’s explanations in ${new URL(explainServer).host}${explainError ? ` · last try failed: ${explainError}` : ''}`;
+  state.after(p);
+}
+const pictures = await picturesFor();
+if (pictures) {
+  const p = document.createElement('p');
+  p.textContent = `📸 Takes the pictures for video notes in ${new URL(pictures).host}`;
   state.after(p);
 }
 const table = document.getElementById('today');

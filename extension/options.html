@@ -27,6 +27,17 @@
         <button type="button" class="plain" id="explain-off" hidden>Disconnect</button>
       </form>
       <p id="explain-result" aria-live="polite"></p>
+      <div id="pictures">
+        <h2>On your own computer: pictures for video notes</h2>
+        <p class="muted">For the parent’s Chrome, not a child’s. <b>📝 Note</b> and <b>📸 Snapshot</b> in Owntube then take their picture without asking to share the tab, and without Chrome’s “sharing this tab” bar. No token is needed.</p>
+        <p class="muted">Chrome will ask for “Read and change all your data on all websites”: it has no smaller permission for taking a picture. The extension uses it only on your Owntube page, and only when you press Note or Snapshot there.</p>
+        <form id="pictures-form" class="box">
+          <label>Owntube address <input id="pictures-server" type="url" placeholder="https://owntube.example.com" required /></label>
+          <button type="submit">Allow and switch on</button>
+          <button type="button" class="plain" id="pictures-off" hidden>Switch off</button>
+        </form>
+        <p id="pictures-result" aria-live="polite"></p>
+      </div>
       <p class="muted">Read the notice: <a href="welcome.html">what this extension does</a>.</p>
     </main>
     <script type="module" src="options.js"></script>

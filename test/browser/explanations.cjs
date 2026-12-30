@@ -97,7 +97,7 @@ const until = async (what, fn, ms = 60_000) => {
   const ext = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-ext-'));
   await fs.cp(path.join(__dirname, '..', '..', 'extension'), ext, { recursive: true });
   const manifest = JSON.parse(await fs.readFile(path.join(ext, 'manifest.json'), 'utf8'));
-  manifest.host_permissions = manifest.optional_host_permissions;
+  manifest.host_permissions = manifest.optional_host_permissions.filter((x) => x.includes('google'));
   delete manifest.optional_host_permissions;
   await fs.writeFile(path.join(ext, 'manifest.json'), JSON.stringify(manifest));
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'owntube-profile-'));

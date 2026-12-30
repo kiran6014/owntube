@@ -1,17 +1,49 @@
 // Pictures of the video for notes. An uploaded video is read directly. YouTube,
 // Facebook and Drive play inside their own frame, which a page may not read, so for
-// those you share this tab once per visit (Chrome or Edge on a computer) and the
-// picture is cut out of it. Nothing leaves this computer until you save.
+// those the picture is cut out of this tab: taken by the Owntube extension when that
+// is switched on (extension/pictures.js), else you share the tab once per visit
+// (Chrome or Edge on a computer). Nothing leaves this computer until you save.
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let shared = null; // { stream, screen: <video> }
 
 export const canShareTab = () => Boolean(navigator.mediaDevices?.getDisplayMedia);
+let failed = false; // the extension did not answer: this visit shares the tab
+/** The extension takes the pictures: no question, and no bar from Chrome. */
+export const byExtension = () => !failed && document.documentElement.dataset.owntubePictures === 'on';
+/** A picture can be taken now, without a question. */
+export const isReady = () => byExtension() || isSharing();
+
+let asked = 0;
+/** This tab as it is on the screen, from the extension. */
+function askExtension() {
+  asked += 1;
+  const id = `${Date.now()}.${asked}`;
+  return new Promise((resolve, reject) => {
+    const done = (fn, value) => {
+      clearTimeout(timer);
+      window.removeEventListener('message', onAnswer);
+      fn(value);
+    };
+    const onAnswer = (e) => {
+      if (e.source !== window || e.data?.owntube !== 'picture' || e.data.id !== id) return;
+      if (!e.data.url) return done(reject, new Error(e.data.error));
+      const img = new Image();
+      img.onload = () => done(resolve, img);
+      img.onerror = () => done(reject, new Error('No picture.'));
+      img.src = e.data.url;
+    };
+    const timer = setTimeout(() => done(reject, new Error('No answer.')), 5000);
+    window.addEventListener('message', onAnswer);
+    window.postMessage({ owntube: 'take-picture', id }, location.origin);
+  });
+}
+
 export const isSharing = () => Boolean(shared?.stream.getVideoTracks().some((t) => t.readyState === 'live'));
 
-/** Asks for this tab, unless it is shared already. Call it from a click or a key. */
+/** Asks for this tab, unless it is shared already or the extension takes the pictures. Call it from a click or a key. */
 export async function shareTab() {
-  if (isSharing()) return;
+  if (isReady()) return;
   if (!canShareTab()) throw new Error('Pictures of this video need Chrome or Edge on a computer. Uploaded videos work everywhere.');
   let stream;
   try {
@@ -47,11 +79,19 @@ export function ownPicture(el) {
   return canvasOf(el, 0, 0, el.videoWidth, el.videoHeight);
 }
 
-/** What the shared tab shows of `box` (an element) now. */
-export function tabPicture(box) {
-  const { screen } = shared;
-  const sx = screen.videoWidth / window.innerWidth;
-  const sy = screen.videoHeight / window.innerHeight;
+/** What this tab shows of `box` (an element) now. An error with `again` set: try again, the tab is shared then. */
+export async function tabPicture(box) {
+  let screen = shared?.screen;
+  if (byExtension()) {
+    try {
+      screen = await askExtension();
+    } catch (err) {
+      failed = true;
+      throw Object.assign(new Error(`The Owntube extension took no picture (${err.message}) Reload this page to try it again.`), { again: true });
+    }
+  }
+  const sx = (screen.naturalWidth || screen.videoWidth) / window.innerWidth;
+  const sy = (screen.naturalHeight || screen.videoHeight) / window.innerHeight;
   if (!(sx > 0) || Math.abs(sx - sy) / sx > 0.03) {
     stopSharing();
     throw new Error('That was not this tab. Press the button again and share “This tab”.');

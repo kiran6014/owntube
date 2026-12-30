@@ -974,7 +974,7 @@ function extensionPanel() {
     'section',
     { class: 'panel' },
     h('h3', {}, 'Chrome extension'),
-    h('p', {}, 'For a child’s Chrome: time per website, closing practice sites, and “Still there?” checks. For your own Chrome: it can save Google’s explanations (', h('a', { href: '#/explanations' }, '💡 Explanations'), '). Version ', version, '.'),
+    h('p', {}, 'For a child’s Chrome: time per website, closing practice sites, and “Still there?” checks. For your own Chrome: it can save Google’s explanations (', h('a', { href: '#/explanations' }, '💡 Explanations'), ') and take the pictures of video notes without a sharing bar. Version ', version, '.'),
     h('div', { class: 'controls' }, h('a', { class: 'btn primary', href: '/api/admin/extension/download', download: '' }, '⬇ Download extension')),
     h(
       'ol',

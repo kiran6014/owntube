@@ -1,5 +1,6 @@
 import { DISCLOSURE, getConfig, cleanServer } from './shared.js';
 import { GOOGLE } from './explain.js';
+import { PICTURES, picturesFor } from './pictures.js';
 
 const box = document.getElementById('disclosure');
 for (const line of DISCLOSURE) {
@@ -98,4 +99,37 @@ chrome.storage.local.get(['explainServer', 'explainToken', 'explainError']).then
   eToken.value ||= s.explainToken || '';
   eOff.hidden = !s.explainToken;
   if (s.explainToken) say(s.explainError ? 'err' : 'ok', s.explainError ? `Connected, but the last try failed: ${s.explainError}` : 'Connected.');
+});
+
+// ---------- the parent's own computer: pictures for video notes ----------
+const pServer = document.getElementById('pictures-server');
+const pResult = document.getElementById('pictures-result');
+const pOff = document.getElementById('pictures-off');
+const sayP = (kind, text) => {
+  pResult.className = kind;
+  pResult.textContent = text;
+};
+document.getElementById('pictures-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  // Asked first, while Chrome still counts this as your click.
+  const allowed = await chrome.permissions.request(PICTURES).catch(() => false);
+  if (!allowed) return sayP('err', 'Not switched on: Chrome was not allowed to take pictures. Owntube asks to share the tab instead.');
+  await chrome.storage.local.set({ picturesServer: cleanServer(pServer.value) });
+  const r = await chrome.runtime.sendMessage({ type: 'pictures-on' });
+  if (!r?.ok) return sayP('err', `Not switched on: ${r?.error || 'check the address.'}`);
+  pOff.hidden = false;
+  sayP('ok', 'Switched on. Note and Snapshot in Owntube now take their picture here.');
+});
+pOff.addEventListener('click', async () => {
+  await chrome.storage.local.remove('picturesServer');
+  await chrome.permissions.remove(PICTURES).catch(() => {});
+  pOff.hidden = true;
+  sayP('muted', 'Switched off. Owntube asks to share the tab again.');
+});
+Promise.all([chrome.storage.local.get(['picturesServer', 'explainServer']), getConfig(), picturesFor()]).then(([s, c, on]) => {
+  // A child's Chrome is never asked for this.
+  document.getElementById('pictures').hidden = Boolean(c.managed || (c.token && !isExplain(c.token)));
+  pServer.value ||= s.picturesServer || s.explainServer || '';
+  pOff.hidden = !s.picturesServer;
+  if (s.picturesServer) sayP(on ? 'ok' : 'err', on ? 'Switched on.' : 'Chrome no longer allows it. Press Allow and switch on.');
 });
