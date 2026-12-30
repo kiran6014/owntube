@@ -57,11 +57,13 @@ export function renderLists(view, header) {
 
   const last = prefs.get('phoneLast', null);
   const again = last && videoById(last.id);
+  const noted = videos.reduce((n, v) => n + (v.notes?.length || 0), 0);
   view.replaceChildren(
     header,
     playable(again)
       ? h('a', { class: 'card go-on', href: link(again, playlistById(last.list) ? last.list : null) }, thumbnail({ ...again, loops: [] }, { badge: false }), h('span', { class: 'row-text' }, h('span', { class: 'cap' }, 'Go on with'), h('b', {}, again.title)), h('span', { class: 'round accent' }, icon('start')))
       : '',
+    noted ? h('a', { class: 'card row notes-link', href: '#/notes' }, h('span', { class: 'tile-ico' }, icon('note', 22)), h('span', { class: 'row-text' }, h('b', {}, 'Notes'), h('span', { class: 'muted' }, count(noted, 'note'))), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : '',
     seg,
     search,
     body,

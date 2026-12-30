@@ -119,6 +119,7 @@ data/
 ├── explain-run.json    ← the run over whole videos (what is asked, saved, failed) and the hash of the extension's explanations token
 ├── tef.json            ← TEF mode: tasks of each day (planned, done, minutes, your texts), loops learnt, lessons done, hidden instructions (parent only)
 ├── tef-tests.json      ← answers of the timed TEF tests (parent only)
+├── onedrive.json       ← the connection to your OneDrive for the pictures of notes (parent only; keep it private)
 ├── vocab.json          ← your vocabulary: words, categories, when each comes back (parent only)
 ├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions, time per website (extension)
@@ -445,8 +446,10 @@ TELEGRAM_PLAYLIST=Tinbox
 | `I` | Picture-in-picture (uploads) or mini player (YouTube, Drive, Facebook) |
 | `S` | Subtitles on or off |
 | `U` | Sound on or off (YouTube, on Owntube's own control bar) |
-| `M` | Pause and write a note at this moment |
-| `N` / `P` | Next / previous video |
+| `N` | Note: pause, choose a part of the picture, write |
+| `C` | Snapshot: save the whole picture without pausing |
+| `M` | Pause and write a note at this moment, without a picture |
+| `>` / `P` | Next / previous video |
 | `G` | Mark sentences: start or finish (see *Mark sentences* below) |
 | `T` | Mark sentences: tap at the start of a sentence |
 | `Backspace` | Mark sentences: undo the last tap |
@@ -680,6 +683,32 @@ Your own word list, asked again at growing intervals.
 - **Practise** asks up to 20 words of the list you see, without changing when they come back.
 - **TEF mode** has 10 minutes of vocabulary each day, taken from the review (on Sunday and the mock exam day from the light review). Days already planned keep their tasks.
 - The words are in `data/vocab.json` and in the JSON export.
+
+## Video notes and OneDrive (📝 Notes)
+
+While a video plays:
+
+- **📝 Note** (`N`) pauses it and shows its picture. Drag over the part you want (a click takes the whole picture again), write something if you like, and press **Save picture** or **⏱ Time only**. The video then goes on.
+- **📸 Snapshot** (`C`) saves the whole picture and the video never pauses.
+- **⏱ Time**, in the Notes tab, keeps only the moment.
+
+Every note keeps its time and the subtitle said there (from the loop at that moment). **Notes** is a tab beside **Loops**, luminous green when the video has notes. **📝 Notes** in the menu lists the notes of all videos, newest first, and searches the text, the subtitles and the titles. 🔤 adds a word to your vocabulary: select it in the note first, or type it.
+
+**Pictures are in your OneDrive**, compressed (WebP), at 360p, 480p (the start), 720p, 1080p or the original size. Owntube stores only where each picture is, and shows it on every device you log in on. Deleting a note puts its picture in OneDrive's recycle bin; deleting a whole video leaves its pictures there. Pictures are the parent's only. Children write notes with text and time.
+
+**The small cloud** at the top right shows the connection: a green dot when OneDrive works, a red **!** when not, with one message saying what to do. Owntube looks every few minutes. A snapshot that can't be sent waits in the Notes tab with **Try again** until you close the page.
+
+**Set up once**, in Settings › **Video notes and OneDrive**:
+
+1. Microsoft lets apps in only through a free Azure account. If you have none, make one at <https://azure.microsoft.com/free> with the Microsoft account of your OneDrive. It asks for a phone number and a card to check who you are; what Owntube uses costs nothing.
+2. Open [App registrations](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade), press **New registration**, name it `Owntube`, choose **Personal Microsoft accounts only**, leave the redirect URI empty, and press **Register**.
+3. In the app's menu open **Authentication** and switch **Allow public client flows** on. Save.
+4. Copy the **Application (client) ID** from **Overview**, paste it in Owntube and press **Connect**. Owntube shows a code: enter it on Microsoft's page and allow the access.
+5. Pictures go to `Owntube notes`. **Choose a folder** picks or makes another one.
+
+Owntube asks for the right to read and write your files (`Files.ReadWrite`), because you may choose any folder. It uses only the folder you chose. The key it gets is in `data/onedrive.json`, not in the export. **Disconnect** removes it; you can also take the right away at <https://account.live.com/consent/Manage>.
+
+**How the picture is taken**: a page can't read the picture of YouTube, Facebook or Google Drive, so your browser asks once per visit to share **this tab**. Uploaded videos need no question. Pictures are as sharp as the video is on your screen: for a sharper one, watch it larger or full screen. Safari on iPhone and iPad can't share a tab: there you keep text and time.
 
 ## TEF mode: a guided day (📅 TEF mode, parent)
 
@@ -927,6 +956,8 @@ lib/transcript.js    Subtitles / pasted transcripts → one A-B loop per sentenc
 lib/backup.js        Export file checks and merging for import
 lib/tef.js           TEF mode: the record of each day, loops learnt, lessons done
 lib/tef-tests.js     Timed TEF tests: the saved answers
+lib/onedrive.js      OneDrive: sign-in with a code, folder, saving and reading pictures, connection check
+lib/notes.js         What a note may keep: its subtitle line and the place of its picture
 lib/vocab.js         Vocabulary: words, categories and the schedule of each word
 lib/presence.js      "Still there?" checks: settings per child
 lib/zip.js           A folder as a .zip (extension download)
@@ -955,6 +986,8 @@ public/js/tef.js     TEF mode (Admin): today's page, task bar, instructions
 public/js/tef-plan.js, tef-course.js The plan's weeks, tasks and steps; the course's lessons
 public/js/tef-tests.js, tef-test-core.js Timed TEF tests (Admin): the page; times, scores, mistakes
 public/js/tef-bank/  The questions of the TEF tests; recordings in public/audio/tef/
+public/js/notes.js, note-dialog.js, capture.js Video notes: rows and the page; the window to choose a part; taking the picture
+public/js/drive-status.js, drive-settings.js OneDrive: the cloud at the top; its panel in Settings
 public/js/vocab.js, vocab-form.js, vocab-core.js Vocabulary (Admin): page and test; the form and picking words; schedule and checking answers
 public/js/tracking.js Sends what was watched to the server
 tools/tef-audio.py   Makes the recordings of the listening tests with Piper voices
@@ -972,6 +1005,16 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-30: video notes with pictures in OneDrive
+
+- 📝 **Note** (`N`) pauses the video and lets you keep a part of the picture; 📸 **Snapshot** (`C`) saves the whole picture without pausing; ⏱ **Time** keeps the moment. Each note keeps its subtitle line. See "Video notes and OneDrive".
+- **Notes** is a tab beside Loops, luminous green when the video has notes. New page 📝 **Notes** with search over all videos.
+- Pictures go to your OneDrive in the folder and size chosen in Settings; Owntube keeps only their place. A small cloud at the top shows whether the connection works.
+- **Changed shortcut**: Next video is now `>`, because `N` is Note. A key you chose yourself stays.
+- Owntube Phone: a Notes button in the player (green when there are notes) and a page with all notes and their pictures.
+- Notes can be changed (✎), and a note may have only a time.
+- Checks: `node --test test/notes.test.js`, `node test/browser/notes.cjs`, `node phone/test/phone.browser.cjs`.
 
 ### 2026-12-30: vocabulary with spaced tests
 

@@ -29,8 +29,10 @@ export const ACTIONS = [
   { id: 'pip', group: 'Playback', label: 'Picture-in-picture or mini player', keys: ['i'] },
   { id: 'mute', group: 'Playback', label: 'Sound on or off (YouTube)', keys: ['u'] },
   { id: 'subtitles', group: 'Playback', label: 'Subtitles on or off', keys: ['s'] },
+  { id: 'snip', group: 'Videos and screen', label: 'Pause and take a note with a picture', keys: ['n'] },
+  { id: 'snap', group: 'Videos and screen', label: 'Save a picture without pausing', keys: ['c'] },
   { id: 'note', group: 'Videos and screen', label: 'Pause and write a note at this moment', keys: ['m'] },
-  { id: 'next', group: 'Videos and screen', label: 'Next video', keys: ['n'] },
+  { id: 'next', group: 'Videos and screen', label: 'Next video', keys: ['>'] },
   { id: 'prev', group: 'Videos and screen', label: 'Previous video', keys: ['p'] },
   { id: 'focus', group: 'Videos and screen', label: 'Focus mode: hide or show both side panes', keys: ['f'] },
   { id: 'leftPane', group: 'Videos and screen', label: 'Hide or show the left menu', keys: ['{'] },
@@ -41,7 +43,7 @@ export const ACTIONS = [
 // Keys that can't be a shortcut: they move focus, close dialogs or are modifiers.
 export const RESERVED_KEYS = new Set(['Tab', 'Escape', 'Enter', 'Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'ContextMenu', 'OS', 'Dead', 'Unidentified', 'Process']);
 
-const DEFAULTS = { shortcuts: {}, tapOffset: 0.3, focus: { left: 'pinned', right: 'pinned' }, textLevel: 100 };
+const DEFAULTS = { shortcuts: {}, tapOffset: 0.3, focus: { left: 'pinned', right: 'pinned' }, textLevel: 100, noteSize: '480' };
 
 /** The settings in use: from the server once loaded, else this browser's copy. */
 export function settings() {

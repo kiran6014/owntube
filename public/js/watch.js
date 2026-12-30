@@ -5,7 +5,7 @@ import { canTest, hasTest } from './test.js';
 import { answerOf, splitText } from './test-core.js';
 import { captionOf, guessOf, halfFrom, spanOf } from './loop-half.js';
 import { explainPanel } from './explain-panel.js';
-import { state, videoById, playlistById, refresh, isAdmin } from './state.js';
+import { state, videoById, playlistById, refresh, isAdmin, viewingChild } from './state.js';
 import { h, formatTime, parseTime, typeBadges, isPage, toast, openModal, prefs, confirmDialog, formDialog, OPEN_LABEL } from './ui.js';
 import { createPlayer } from './player.js';
 import { trackWatching } from './tracking.js';
@@ -16,6 +16,10 @@ import { ACTIONS, settings, keyMap, shortcutKeys, keyLabel, toggleFocus, setPane
 import { revealSettings } from './settings-page.js';
 import { queuePanels } from './play-queue.js';
 import { editFileDialog } from './files.js';
+import { noteRow, sortNotes } from './notes.js';
+import { noteDialog } from './note-dialog.js';
+import { isSharing, ownPicture, shareTab, tabPicture, toFile } from './capture.js';
+import { driveReady, lookAtDrive } from './drive-status.js';
 
 const SPEED = { min: 0.5, max: 2, step: 0.1 };
 const REPEATS = [
@@ -145,6 +149,9 @@ function formatPrecise(t) {
   if (!Number.isFinite(t)) return '–';
   return `${formatTime(t)}.${Math.floor((t % 1) * 10)}`;
 }
+
+/** Snapshots that did not reach OneDrive, by video: they survive a look at another page. */
+const unsavedShots = new Map();
 
 /**
  * Renders the watch page into `view` and returns a controller:
@@ -611,7 +618,30 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   const selected = new Set();
   let anchorId = null;
   const selectionBar = h('div', { class: 'loop-selection', hidden: true, role: 'group', 'aria-label': 'Selected loops' });
-  const loopCount = h('span', { class: 'muted' });
+  const loopCount = h('span', { class: 'tab-count' });
+  const noteCount = h('span', { class: 'tab-count' });
+  // Loops and Notes share the place under the study tools. Notes glows green when this video has some.
+  const notesBox = h('div', { class: 'notes-box', id: 'side-notes', role: 'tabpanel', 'aria-label': 'Notes' });
+  const loopsBox = h('div', { class: 'loops-box', id: 'side-loops', role: 'tabpanel', 'aria-label': 'Saved loops' });
+  const sideTab = (key, name, count, title) => h('button', { class: 'side-tab', type: 'button', role: 'tab', title, 'aria-controls': `side-${key}`, onclick: () => showSide(key), onkeydown: (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const other = key === 'loops' ? 'notes' : 'loops';
+    showSide(other);
+    (other === 'loops' ? loopsTab : notesTab).focus();
+  } }, name, count);
+  const loopsTab = sideTab('loops', 'Loops', loopCount, 'Saved loops are remembered with this video');
+  const notesTab = sideTab('notes', 'Notes', noteCount, 'Your notes on this video');
+  function showSide(key, save = true) {
+    if (save) prefs.set('sideTab', key);
+    for (const [k, tab, box] of [['loops', loopsTab, loopsBox], ['notes', notesTab, notesBox]]) {
+      tab.setAttribute('aria-selected', String(k === key));
+      tab.tabIndex = k === key ? 0 : -1;
+      box.hidden = k !== key;
+    }
+  }
+  showSide(prefs.get('sideTab', 'loops') === 'notes' ? 'notes' : 'loops', false);
   // ✓ = "I checked these loops by hand". Shows in the library and can be filtered there.
   const verifyBtn = h('button', { class: 'btn small icon', type: 'button', onclick: async () => {
     try {
@@ -676,8 +706,14 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     { class: 'saved-loops' },
     h(
       'div',
-      { class: 'saved-loops-head' },
-      h('h3', { title: 'Saved loops are remembered with this video' }, 'Saved loops', loopCount),
+      { class: 'side-tabs', role: 'tablist', 'aria-label': 'Loops and notes of this video' },
+      loopsTab,
+      notesTab,
+    ),
+    notesBox,
+    loopsBox,
+  );
+  loopsBox.append(
       h(
         'div',
         { class: 'study-controls saved-loops-actions' },
@@ -689,7 +725,6 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         verifyBtn, canTest() && !video.kind ? eligibleBtn : null, textMark,
         h('button', { class: 'btn small icon', type: 'button', title: 'Shift loops: move every loop boundary a little earlier or later', 'aria-label': 'Shift loops', onclick: () => shiftLoopsDialog() }, '⇆'),
       ),
-    ),
     selectionBar,
     loopsList,
   );
@@ -1291,7 +1326,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     updateHalfUi();
     renderSelection();
     renderLoopBar();
-    loopCount.textContent = video.loops.length ? ` · ${video.loops.length}` : '';
+    loopCount.textContent = video.loops.length ? ` ${video.loops.length}` : '';
     loopsList.replaceChildren(
       ...displayOrder().map(([l, i]) =>
         h(
@@ -1758,7 +1793,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   function keepLoopPlaying() {
     const check = setTimeout(() => {
       loopWatchdogs.delete(check);
-      if (loop.on && !loop.waiting && !destroyed && player?.isPaused() && !userPausedLoop) player.play();
+      if (loop.on && !loop.waiting && !posing && !destroyed && player?.isPaused() && !userPausedLoop) player.play();
     }, 800);
     loopWatchdogs.add(check);
   }
@@ -1767,6 +1802,7 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   cleanups.push(() => loopWatchdogs.forEach(clearTimeout));
 
   const loopTimer = setInterval(() => {
+    if (posing) return; // the video plays a few seconds for a clean picture
     if (guessing && !loop.on && !loop.waiting && !player.isPaused()) {
       // The repeats are over and you let the video play on: no more guessing.
       if (Math.abs(player.getTime() - span().b) > 1) {
@@ -1906,10 +1942,212 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
   if (video.source !== 'drive' && !video.kind) api.heatmap(video.id).then(showHeat).catch(() => {});
 
   // ---------- notes ----------
+  // Three ways: 📝 pauses, takes the picture and lets you drag over a part (note-dialog.js);
+  // 📸 saves the whole picture while the video plays on; ⏱ keeps only the time. Each note
+  // also keeps the subtitle line of that moment. Pictures are the parent's: they go to
+  // the parent's OneDrive, and only their place is kept here.
+  const hasPicture = isAdmin() && !viewingChild() && video.kind !== 'audio';
   const timeInput = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'm:ss', 'aria-label': 'Note time', maxlength: 9 });
   const noteText = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'A word, phrase or question…', 'aria-label': 'Note' });
   const notesList = h('ul', { class: 'notes' });
+  const unsavedList = h('ul', { class: 'notes-unsaved', role: 'alert' });
   const nowBtn = h('button', { class: 'btn', type: 'button', title: 'Use the current time', disabled: video.source === 'drive', onclick: () => (timeInput.value = formatTime(player.getTime())) }, '⏱ Now');
+  const momentNow = () => (player?.controllable ? Math.max(0, Number(player.getTime()) || 0) : null);
+  /** The subtitle at a second: of the loop that plays, else of the loop there. */
+  function lineAt(t) {
+    if (t === null) return null;
+    const inside = (l) => l && t >= l.a - 0.3 && t <= l.b + 0.3;
+    const active = video.loops.find((x) => x.id === activeLoopId);
+    const l = inside(active) ? active : video.loops.find((x) => t >= x.a && t < x.b);
+    const { fr, en } = l ? captionOf(l) : {};
+    return fr || en ? { fr, en, loopId: l.id } : null;
+  }
+  function keepNote(note) {
+    // The page may hold an older copy than the library list (it is replaced on refresh): set both.
+    for (const v of new Set([video, videoById(video.id)])) {
+      if (!v || v.notes?.some((n) => n.id === note.id)) continue;
+      v.notes = sortNotes([...(v.notes || []), note]);
+    }
+    renderNotes();
+  }
+  const saveNote = async (fields) => keepNote((await api.addNote(video.id, fields)).note);
+  async function savePicture({ canvas, part, size, text = '', time, line }) {
+    const form = new FormData();
+    form.append('text', text);
+    if (time !== null) form.append('time', String(time));
+    if (line) form.append('line', JSON.stringify(line));
+    form.append('picture', await toFile(canvas, size, part), 'picture');
+    try {
+      keepNote((await uploadForm(`/api/admin/videos/${encodeURIComponent(video.id)}/picture-notes`, form)).note);
+    } finally {
+      lookAtDrive(false, true); // the cloud at the top shows at once when something is wrong
+    }
+  }
+
+  let posing = false; // a picture is being taken
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  /** Puts the whole video on the screen with nothing over it. Returns a function that puts things back. */
+  async function clearView() {
+    const root = document.documentElement;
+    let moved = !halfCover.hidden || Boolean(document.querySelector('#toasts > *'));
+    root.classList.add('taking-picture');
+    for (const side of ['left', 'right']) if (drawerOpen(side)) { setDrawer(side, false); moved = true; }
+    if (!document.fullscreenElement) {
+      if (pinned) { pinned = false; updateDock(); moved = true; }
+      const r = slot.getBoundingClientRect();
+      const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0;
+      if (frame.classList.contains('docked') || r.top < bar - 1 || r.bottom > window.innerHeight + 1) {
+        window.scrollTo({ top: window.scrollY + r.top - bar - 8, behavior: 'instant' });
+        moved = true;
+        await wait(250);
+      }
+    }
+    if (moved) await wait(250); // the shared picture is a moment behind
+    return () => root.classList.remove('taking-picture');
+  }
+  /** The picture of now. Asks to share the tab the first time (not for uploaded videos). */
+  async function picture() {
+    if (player?.element) return ownPicture(player.element);
+    await shareTab();
+    const back = await clearView();
+    try {
+      return tabPicture(frame);
+    } finally {
+      back();
+    }
+  }
+  /**
+   * The picture after the question to share the tab: the video is paused by then and
+   * YouTube has drawn its title over it. A few seconds played without sound clear that away.
+   */
+  async function replayedPicture(t) {
+    await shareTab();
+    if (video.source !== 'youtube' || !player?.controllable) return picture();
+    const back = await clearView();
+    const muted = player.isMuted();
+    posing = true;
+    try {
+      player.setMuted(true);
+      player.seek(Math.max(0, t - 3.5));
+      player.play();
+      const began = Date.now();
+      await wait(300);
+      while (!destroyed && player.getTime() < t - 0.05 && Date.now() - began < 12_000 / Math.min(1, rate)) await wait(40);
+      if (t < 3.5) await wait(250);
+      return tabPicture(frame);
+    } finally {
+      if (!destroyed) {
+        player.pause();
+        player.setMuted(muted);
+      }
+      posing = false;
+      back();
+    }
+  }
+  const NO_DRIVE = () => h('span', {}, 'Pictures go to your OneDrive, which is not connected yet. ', h('a', { href: '#/settings', onclick: () => { document.querySelector('dialog.snip')?.close(); revealSettings('onedrive'); } }, 'Set it up in Settings'), '. You can save the time and your text now.');
+
+  let taking = false; // one at a time
+  /** 📝: pause, picture, choose a part, text. */
+  async function takeNote() {
+    if (!hasPicture) return writeNote();
+    if (taking || errorShown || video.locked) return;
+    taking = true;
+    const time = momentNow();
+    const line = lineAt(time);
+    const played = Boolean(player?.controllable) && (!player.isPaused() || Boolean(loop.waiting));
+    let canvas = null;
+    let why = null;
+    try {
+      if (!driveReady()) {
+        if (player?.controllable) pauseToRead();
+        why = NO_DRIVE();
+      } else if (player?.element || isSharing()) {
+        // Before the pause: a paused YouTube video has its title over the picture.
+        const shot = picture();
+        if (player?.element && player.controllable) pauseToRead();
+        canvas = await shot;
+        if (player?.controllable) pauseToRead();
+      } else {
+        if (player?.controllable) pauseToRead();
+        canvas = await replayedPicture(time);
+      }
+    } catch (err) {
+      if (player?.controllable) pauseToRead();
+      why = err.message;
+    }
+    if (!destroyed) await noteDialog({ canvas, why, time, line, size: settings().noteSize || '480', save: ({ picture: withPicture, ...rest }) => (withPicture ? savePicture({ ...rest, canvas, time, line }) : saveNote({ text: rest.text, time, line })) });
+    taking = false;
+    if (played && !destroyed && player?.controllable && player.isPaused()) togglePlay();
+  }
+
+  /** 📸: the whole picture, saved while the video plays on. */
+  async function takeSnapshot() {
+    if (!hasPicture || taking || errorShown || video.locked) return;
+    if (!driveReady()) return toast('Pictures go to your OneDrive, which is not connected yet. Set it up in Settings › Video notes and OneDrive.', 'warn', 6000);
+    taking = true;
+    let shot;
+    try {
+      const canvas = await picture();
+      const time = momentNow();
+      shot = { canvas, time, line: lineAt(time), size: settings().noteSize || '480' };
+    } catch (err) {
+      return toast(err.message, 'warn', 6000);
+    } finally {
+      taking = false;
+    }
+    frame.classList.remove('snapped');
+    void frame.offsetWidth; // starts the flash again
+    frame.classList.add('snapped');
+    sendSnapshot(shot);
+  }
+  // Pictures that did not reach OneDrive stay here, to try again.
+  if (!unsavedShots.has(video.id)) unsavedShots.set(video.id, new Set());
+  const unsaved = unsavedShots.get(video.id);
+  async function sendSnapshot(shot) {
+    try {
+      await savePicture(shot);
+      unsaved.delete(shot);
+      toast(`📸 Saved${shot.time === null ? '' : ` at ${formatTime(shot.time)}`}.`, 'info', 1500);
+    } catch (err) {
+      shot.error = err.message;
+      unsaved.add(shot);
+      toast(`The picture was not saved. ${err.message} Try again under Notes${destroyed ? ` of “${video.title}”` : ''}.`, 'error');
+    }
+    drawUnsaved();
+  }
+  function drawUnsaved() {
+    unsavedList.replaceChildren(...[...unsaved].map((shot) => h('li', { class: 'notice warn' },
+      h('p', {}, `Picture${shot.time === null ? '' : ` at ${formatTime(shot.time)}`} not saved. ${shot.error}`),
+      h('div', { class: 'study-controls' },
+        h('button', { class: 'btn small', type: 'button', onclick: (e) => { e.target.disabled = true; sendSnapshot(shot); } }, 'Try again'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { unsaved.delete(shot); drawUnsaved(); } }, 'Discard')))));
+  }
+  const leaving = (e) => { if ([...unsavedShots.values()].some((x) => x.size)) e.preventDefault(); };
+  window.addEventListener('beforeunload', leaving);
+  cleanups.push(() => window.removeEventListener('beforeunload', leaving));
+
+  /** ⏱: only the moment, with its subtitle line; the video plays on. */
+  async function markTime() {
+    const time = momentNow();
+    if (time === null) return toast('Google Drive’s player doesn’t tell the time.', 'info');
+    try {
+      await saveNote({ time, line: lineAt(time), text: '' });
+      toast(`⏱ ${formatTime(time)} noted.`, 'info', 1500);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+  /** Pause and write at this moment, without a picture. */
+  function writeNote() {
+    if (player?.controllable) {
+      pauseToRead();
+      timeInput.value = formatTime(player.getTime());
+    }
+    showSide('notes');
+    if (settings().focus?.right === 'hidden') setDrawer('right', true);
+    noteText.focus();
+  }
+
   const noteForm = h(
     'form',
     {
@@ -1922,12 +2160,9 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
         const time = timeText ? parseTime(timeText) : null;
         if (timeText && time === null) return toast('Write the time like 1:23 or leave it empty.', 'warn');
         try {
-          const { note } = await api.addNote(video.id, { text, time });
-          video.notes.push(note);
-          video.notes.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+          await saveNote({ text, time, line: lineAt(time) });
           noteText.value = '';
           timeInput.value = '';
-          renderNotes();
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -1945,39 +2180,31 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
     }
   });
   function renderNotes() {
-    notesList.replaceChildren(
-      ...video.notes.map((n) =>
-        h(
-          'li',
-          { class: 'note' },
-          h('button', { class: 'time-link time', type: 'button', disabled: n.time === null || !player?.controllable, title: 'Jump here', onclick: () => { player.seek(n.time); player.play(); } }, n.time === null ? '—' : formatTime(n.time)),
-          h('span', { class: 'text' }, n.text),
-          h(
-            'button',
-            {
-              class: 'icon-btn',
-              type: 'button',
-              'aria-label': 'Delete note',
-              title: 'Delete note',
-              onclick: async () => {
-                try {
-                  await api.deleteNote(video.id, n.id);
-                  video.notes = video.notes.filter((x) => x.id !== n.id);
-                  renderNotes();
-                } catch (err) {
-                  toast(err.message, 'error');
-                }
-              },
-            },
-            '✕',
-          ),
-        ),
-      ),
-    );
-    if (!video.notes.length) notesList.append(h('li', { class: 'muted' }, 'No notes yet.'));
+    const n = video.notes.length;
+    noteCount.textContent = n ? ` ${n}` : '';
+    notesTab.classList.toggle('has', n > 0);
+    notesTab.setAttribute('aria-label', n ? `Notes: ${n}` : 'Notes');
+    notesList.replaceChildren(...video.notes.map((note) => noteRow(video, note, {
+      jump: player?.controllable ? (t) => { if (loop.on) setLoop(false); player.seek(t); player.play(); } : null,
+      onChange: (changed) => {
+        if (!changed) for (const v of new Set([video, videoById(video.id)])) if (v) v.notes = v.notes.filter((x) => x.id !== note.id);
+        renderNotes();
+      },
+    })));
+    if (!n) notesList.append(h('li', { class: 'muted' }, 'No notes yet.'));
   }
+  const keyHint = (id) => (keysOf(id) ? ` (${keysOf(id)})` : '');
+  const noteBtns = () => [
+    h('button', { class: 'btn', type: 'button', title: `Pause and take a note${hasPicture ? ' with a picture of the video' : ''}${keyHint(hasPicture ? 'snip' : 'note')}`, onclick: () => takeNote() }, '📝 Note'),
+    hasPicture ? h('button', { class: 'btn', type: 'button', title: `Save the whole picture without pausing${keyHint('snap')}`, onclick: () => takeSnapshot() }, '📸 Snapshot') : null,
+  ];
+  notesBox.append(h('div', { class: 'study-controls note-tools' }, ...noteBtns().filter(Boolean), video.source === 'drive' ? '' : h('button', { class: 'btn', type: 'button', title: 'Keep this moment and its subtitle, without pausing', onclick: () => markTime() }, '⏱ Time')), unsavedList, notesList, noteForm);
+  drawUnsaved();
   renderNotes();
-  const notesPanel = h('section', { class: 'panel', 'aria-label': 'Notes' }, h('h2', {}, 'Notes ', h('span', { class: 'muted' }, video.kind ? '· saved with this audio' : '· saved with this video')), noteForm, notesList);
+  // Drive has no study tools to sit under.
+  if (!study) showSide('notes', false);
+  const notesPanel = study ? null : h('section', { class: 'panel', 'aria-label': 'Notes' }, h('h2', {}, 'Notes'), notesBox);
+  controls.querySelector('.spacer').before(...noteBtns().filter(Boolean));
 
   // ---------- subtitles manager (uploads) ----------
   let subsPanel = null;
@@ -2235,14 +2462,9 @@ export function renderWatch(view, { videoId, listId, background = false, onAdvan
       mute: () => toggleMute(),
       next: () => go(next),
       prev: () => go(prev),
-      note: () => {
-        if (player.controllable) {
-          player.pause();
-          timeInput.value = formatTime(player.getTime());
-        }
-        if (settings().focus?.right === 'hidden') setDrawer('right', true);
-        noteText.focus();
-      },
+      note: () => writeNote(),
+      snip: () => takeNote(),
+      snap: () => takeSnapshot(),
       focus: () => toggleFocus().catch((err) => toast(err.message, 'error')),
       leftPane: () => setPane('left', settings().focus?.left === 'hidden' ? 'pinned' : 'hidden').catch((err) => toast(err.message, 'error')),
       rightPane: () => setPane('right', settings().focus?.right === 'hidden' ? 'pinned' : 'hidden').catch((err) => toast(err.message, 'error')),

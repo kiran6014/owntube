@@ -43,7 +43,7 @@ after(async () => {
 });
 
 test('settings are cleaned when read and checked when changed', () => {
-  assert.deepEqual(readSettings(undefined), { shortcuts: {}, tapOffset: 0.3, focus: { left: 'pinned', right: 'pinned' }, textLevel: 100 });
+  assert.deepEqual(readSettings(undefined), { shortcuts: {}, tapOffset: 0.3, focus: { left: 'pinned', right: 'pinned' }, textLevel: 100, noteSize: '480' });
   const odd = readSettings({ shortcuts: { setA: ['Q', 'ArrowUp', 'x'], 'bad id': ['a'], loop: 'r', note: [] }, tapOffset: 9, textLevel: 10, focus: { left: 'gone' } });
   assert.deepEqual(odd.shortcuts, { setA: ['q', 'ArrowUp'], note: [] });
   assert.equal(odd.tapOffset, 1.5);
@@ -51,9 +51,11 @@ test('settings are cleaned when read and checked when changed', () => {
   assert.equal(odd.focus.left, 'pinned');
 
   const s = mergeSettings({}, { tapOffset: 0.45, textLevel: 70, focus: { right: 'hidden' }, shortcuts: { markTap: [' '] } });
-  assert.deepEqual(s, { shortcuts: { markTap: [' '] }, tapOffset: 0.45, focus: { left: 'pinned', right: 'hidden' }, textLevel: 70 });
+  assert.deepEqual(s, { shortcuts: { markTap: [' '] }, tapOffset: 0.45, focus: { left: 'pinned', right: 'hidden' }, textLevel: 70, noteSize: '480' });
   assert.throws(() => mergeSettings({}, { tapOffset: -1 }), /tap offset/);
   assert.throws(() => mergeSettings({}, { textLevel: 20 }), /brightness/);
+  assert.equal(mergeSettings({}, { noteSize: 'original' }).noteSize, 'original');
+  assert.throws(() => mergeSettings({}, { noteSize: '4k' }), /picture size/i);
   assert.throws(() => mergeSettings({}, { focus: { left: 'away' } }), /pinned/);
   assert.throws(() => mergeSettings({}, { shortcuts: ['a'] }), /Shortcuts/);
 });

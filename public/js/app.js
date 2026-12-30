@@ -19,10 +19,13 @@ import { renderTelegram } from './telegram-page.js';
 import { renderPractice, resumePractice } from './practice.js';
 import { renderAway } from './presence.js';
 import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, drawerOpen, onLook, saveSettings } from './settings.js';
-import { focusPanel, studyPanels, settingsGroup } from './settings-page.js';
+import { focusPanel, revealSettings, studyPanels, settingsGroup } from './settings-page.js';
 import { renderTef, initTef, guideFor, tefOn } from './tef.js';
 import { renderTefTests, leaveTefTests } from './tef-tests.js';
 import { renderVocab } from './vocab.js';
+import { renderNotes } from './notes.js';
+import { drivePanel } from './drive-settings.js';
+import { driveIcon, watchDrive } from './drive-status.js';
 import { captionLoopsPanel } from './auto-loops-panel.js';
 
 const main = document.getElementById('view');
@@ -69,6 +72,7 @@ function parseRoute() {
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'subtitles') return { name: 'subtitles' };
   if (parts[0] === 'vocabulary') return { name: 'vocabulary' };
+  if (parts[0] === 'notes') return { name: 'notes' };
   if (parts[0] === 'tef') return { name: 'tef' };
   if (parts[0] === 'tef-tests') return { name: 'tef-tests' };
   if (parts[0] === 'explanations') return { name: 'explanations', id: params.get('video') };
@@ -180,13 +184,14 @@ function render({ keepScroll = false } = {}) {
     return;
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
-  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'vocabulary', 'tef', 'tef-tests'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
+  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'vocabulary', 'notes', 'tef', 'tef-tests'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
   else if (route.name === 'vocabulary') state.loaded && renderVocab(view);
+  else if (route.name === 'notes') renderNotes(view);
   else if (route.name === 'tef') renderTef(view);
   else if (route.name === 'tef-tests') {
     if (state.loaded) {
@@ -234,6 +239,9 @@ window.addEventListener('hashchange', () => {
 });
 onChange(() => useSettings(state.settings)); // before the page draws
 onChange(() => render({ keepScroll: true }));
+onChange(watchDrive);
+// A tiny cloud at the top: does the OneDrive with the pictures of your notes work?
+document.getElementById('add-video-btn').before(driveIcon({ href: '#/settings', onclick: () => { revealSettings('onedrive'); if (location.hash === '#/settings') render(); } }));
 
 // ---------- left menu: pinned or hidden on the Watch page ----------
 // Hidden: ☰ opens it over the page for a moment (it closes when you pick
@@ -314,6 +322,9 @@ function renderSidebar(route) {
   const vocabLink = document.querySelector('[data-nav="vocabulary"]');
   vocabLink.hidden = !isAdmin() || viewingChild();
   vocabLink.classList.toggle('active', route.name === 'vocabulary');
+  const notesLink = document.querySelector('[data-nav="notes"]');
+  notesLink.hidden = !isAdmin();
+  notesLink.classList.toggle('active', route.name === 'notes');
   const tefLink = document.querySelector('[data-nav="tef"]');
   tefLink.hidden = !isAdmin() || viewingChild();
   tefLink.classList.toggle('active', route.name === 'tef');
@@ -948,7 +959,7 @@ function renderSettings() {
       'div',
       { class: 'settings' },
       screenGroup,
-      settingsGroup('Loops and keys', ...studyPanels(), captionLoopsPanel()),
+      settingsGroup('Loops and keys', ...studyPanels(), drivePanel(), captionLoopsPanel()),
       settingsGroup('Phone and devices', ...devicePanels),
       settingsGroup('Account and backup', passwordPanel(), ...backupPanels),
     ),

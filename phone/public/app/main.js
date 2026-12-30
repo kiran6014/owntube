@@ -5,6 +5,8 @@ import { h, toast, openModal, prefs, isPage } from '/js/ui.js';
 import { renderTest, leaveTest, canTest } from '/js/test.js';
 import { loopsFor } from '/js/test-core.js';
 import { renderVocab } from '/js/vocab.js';
+import { renderNotes } from '/js/notes.js';
+import { watchDrive } from '/js/drive-status.js';
 import { icon } from './icons.js';
 import { renderLists, renderPlaylist } from './lists.js';
 import { renderPlayer } from './player-screen.js';
@@ -90,6 +92,7 @@ async function start() {
   if (!listening) {
     listening = true;
     watchForChanges(60_000);
+    watchDrive();
     onChange(() => document.body.dataset.screen === 'lists' && show());
     window.addEventListener('hashchange', show);
   }
@@ -124,16 +127,20 @@ function show() {
     location.replace('#/test');
     return;
   }
-  if ((name === 'test' && !canTest()) || (['dash', 'words'].includes(name) && !isAdmin()) || !['play', 'v', 'test', 'words', 'dash'].includes(name)) name = 'play';
-  drawTabs(name === 'v' ? 'play' : name);
+  if ((name === 'test' && !canTest()) || (['dash', 'words'].includes(name) && !isAdmin()) || !['play', 'v', 'test', 'words', 'dash', 'notes'].includes(name)) name = 'play';
+  drawTabs(['v', 'notes'].includes(name) ? 'play' : name);
   const header = (title) => h('header', { class: 'top' }, h('h1', {}, title), h('button', { class: 'round', type: 'button', 'aria-label': 'Your account', onclick: account }, icon('more')));
   document.body.dataset.screen = name === 'v' ? 'player' : name === 'play' ? 'lists' : name;
   if (name === 'v') {
-    // From a word: its loop.
+    // From a word or a note: its loop, else its time.
     const loop = new URLSearchParams(query).get('loop');
+    const at = Number(new URLSearchParams(query).get('at'));
     if (loop && videoById(id)?.loops?.some((l) => l.id === loop)) {
       prefs.set(`phoneLoop:${id}`, loop);
       prefs.set(`phoneMode:${id}`, 'loops');
+    } else if (at > 0) {
+      prefs.set(`pos:${id}`, at);
+      prefs.set(`phoneMode:${id}`, 'whole');
     }
     leave = (isPage(videoById(id)) ? renderFile : renderPlayer)(view, id, new URLSearchParams(query).get('list'));
   } else if (name === 'test') {
@@ -144,6 +151,10 @@ function show() {
     const body = h('div', { class: 'test' });
     view.replaceChildren(body);
     renderVocab(body, { route: 'v', header: header('Words') });
+  } else if (name === 'notes') {
+    const body = h('div');
+    view.replaceChildren(h('header', { class: 'top sub' }, h('a', { class: 'round', href: '#/play', 'aria-label': 'Back' }, icon('back')), h('h1', {}, 'Notes')), body);
+    renderNotes(body, { route: 'v', header: '' });
   } else if (name === 'dash') leave = renderDashboard(view, header('Dashboard'));
   else if (id) renderPlaylist(view, id);
   else renderLists(view, header('Play'));
