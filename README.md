@@ -119,6 +119,7 @@ data/
 ├── explain-run.json    ← the run over whole videos (what is asked, saved, failed) and the hash of the extension's explanations token
 ├── tef.json            ← TEF mode: tasks of each day (planned, done, minutes, your texts), loops learnt, lessons done, hidden instructions (parent only)
 ├── tef-tests.json      ← answers of the timed TEF tests (parent only)
+├── vocab.json          ← your vocabulary: words, categories, when each comes back (parent only)
 ├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions, time per website (extension)
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
@@ -665,6 +666,21 @@ The dictation uses your browser's built-in French voice, so nothing needs instal
 
 A better voice engine (for example Piper or Kokoro running on your computer) can be added later without changing the pages: `public/js/speech.js` has a `registerProvider()` hook and describes what a voice provider needs.
 
+## Vocabulary (🔤 Vocabulary, parent)
+
+Your own word list, asked again at growing intervals.
+
+- **Add from an explanation**: select a word in the 💡 explanation (under the video, in its own window, or in the phone app) and press **＋ Add**. The French with its article, the English and the pronunciation are filled in from the explanation; check them before you save. The subtitle line is saved with the word, with a link to that moment of the video. This does not work in the separate Google window, only once its answer is saved in Owntube.
+- **Add by hand**: **＋ Word** under an explanation (keeps the subtitle line), or **＋ Add a word** on the page.
+- **Nouns have their article.** For a single word you choose it, or say it is not a noun. Before a vowel use *un* or *une*, because *l’* hides the gender. Two right answers: `beau / belle`.
+- **Categories**: tap existing ones or type a new one in the form. A word can be in several. Rename or delete a category on the page; its words stay.
+- **The test** asks both directions (or the one you choose), typed. A word comes back **1, 3, 7, 14, 30 and 60 days** after each right answer in a row, then it is learnt. A miss starts again the next day. Each direction has its own schedule. At most **20 new words a day**.
+- **Checking**: a wrong or missing accent still counts as right, and the letters are marked. A missing or wrong article is a miss; *la* and *une*, or *le* and *un*, are both accepted. **I was right** and **Count it as missed** overrule Owntube. A missed word is asked once more at the end; that does not change when it comes back.
+- **Pronunciation** is never asked. **👁** shows it, and it shows by itself after you answer. **🔊** reads the word with the browser's French voice.
+- **Practise** asks up to 20 words of the list you see, without changing when they come back.
+- **TEF mode** has 10 minutes of vocabulary each day, taken from the review (on Sunday and the mock exam day from the light review). Days already planned keep their tasks.
+- The words are in `data/vocab.json` and in the JSON export.
+
 ## TEF mode: a guided day (📅 TEF mode, parent)
 
 TEF mode turns the four-month TEF Canada plan into a list of tasks for each day and leads you through them. It is off until you press **▶ Start TEF mode** on the **📅 TEF mode** page. Everything else in Owntube stays as it is, with or without it.
@@ -911,6 +927,7 @@ lib/transcript.js    Subtitles / pasted transcripts → one A-B loop per sentenc
 lib/backup.js        Export file checks and merging for import
 lib/tef.js           TEF mode: the record of each day, loops learnt, lessons done
 lib/tef-tests.js     Timed TEF tests: the saved answers
+lib/vocab.js         Vocabulary: words, categories and the schedule of each word
 lib/presence.js      "Still there?" checks: settings per child
 lib/zip.js           A folder as a .zip (extension download)
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
@@ -938,6 +955,7 @@ public/js/tef.js     TEF mode (Admin): today's page, task bar, instructions
 public/js/tef-plan.js, tef-course.js The plan's weeks, tasks and steps; the course's lessons
 public/js/tef-tests.js, tef-test-core.js Timed TEF tests (Admin): the page; times, scores, mistakes
 public/js/tef-bank/  The questions of the TEF tests; recordings in public/audio/tef/
+public/js/vocab.js, vocab-form.js, vocab-core.js Vocabulary (Admin): page and test; the form and picking words; schedule and checking answers
 public/js/tracking.js Sends what was watched to the server
 tools/tef-audio.py   Makes the recordings of the listening tests with Piper voices
 tools/extension-package.mjs Packaging helper for force-installing the Chrome extension (docs/extension-windows-forceinstall.md)
@@ -954,6 +972,13 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-30: vocabulary with spaced tests
+
+- New page **🔤 Vocabulary** and the **Words** tab in the phone app: your words with categories, the pronunciation behind 👁, the subtitle they came from, and a test in both directions that comes back after 1, 3, 7, 14, 30 and 60 days.
+- **Select a word in an explanation** to add it, filled in with its article, meaning and pronunciation.
+- TEF mode has a daily vocabulary task. A link can open a video at a loop (`#/watch/<id>?loop=<loop>&at=<seconds>`).
+- Checks: `node --test test/vocab.test.js`, `node test/browser/vocab.cjs`.
 
 ### 2026-12-28: TEF review only asks videos marked 🎓
 

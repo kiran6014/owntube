@@ -22,6 +22,7 @@ import { useSettings, applyLook, settings as mySettings, setPane, setDrawer, dra
 import { focusPanel, studyPanels, settingsGroup } from './settings-page.js';
 import { renderTef, initTef, guideFor, tefOn } from './tef.js';
 import { renderTefTests, leaveTefTests } from './tef-tests.js';
+import { renderVocab } from './vocab.js';
 import { captionLoopsPanel } from './auto-loops-panel.js';
 
 const main = document.getElementById('view');
@@ -57,7 +58,7 @@ function parseRoute() {
   const params = new URLSearchParams(query);
   const parts = path.split('/').filter(Boolean);
   if (parts[0] === 'playlist' && parts[1]) return { name: 'playlist', id: parts[1] };
-  if (parts[0] === 'watch' && parts[1]) return { name: 'watch', id: parts[1], list: params.get('list') };
+  if (parts[0] === 'watch' && parts[1]) return { name: 'watch', id: parts[1], list: params.get('list'), moment: params.has('at') ? { loop: params.get('loop') || '', at: Math.max(0, Number(params.get('at')) || 0) } : null };
   if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'admin') return { name: 'admin' };
   if (parts[0] === 'home') return { name: 'home' };
@@ -67,6 +68,7 @@ function parseRoute() {
   if (parts[0] === 'away') return { name: 'away' };
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'subtitles') return { name: 'subtitles' };
+  if (parts[0] === 'vocabulary') return { name: 'vocabulary' };
   if (parts[0] === 'tef') return { name: 'tef' };
   if (parts[0] === 'tef-tests') return { name: 'tef-tests' };
   if (parts[0] === 'explanations') return { name: 'explanations', id: params.get('video') };
@@ -81,7 +83,7 @@ function closeWatch() {
 }
 
 /** Opens a video on the watch page. In the background it plays in the mini player. */
-function openWatch(videoId, listId, { background = false } = {}) {
+function openWatch(videoId, listId, { background = false, moment = null } = {}) {
   closeWatch();
   const ctl = renderWatch(watchHost, {
     videoId,
@@ -91,6 +93,7 @@ function openWatch(videoId, listId, { background = false } = {}) {
     onAdvance: (v) => openWatch(v.id, listId, { background: true }),
     onClose: () => closeWatch(),
     guide: () => guideFor(videoId),
+    moment,
   });
   watching = Object.assign(ctl, { key: `${videoId}|${listId}`, videoId });
 }
@@ -153,10 +156,11 @@ function render({ keepScroll = false } = {}) {
     if (watching?.key === key && !state.forceRender) {
       // Same video still open (or coming back from the mini player): keep it playing.
       if (watching.isBackground()) watching.foreground();
+      if (route.moment && !keepScroll) watching.playMoment?.(route.moment); // a link to a moment, not a reload of the library
       return;
     }
     state.forceRender = false;
-    openWatch(route.id, route.list);
+    openWatch(route.id, route.list, { moment: route.moment });
     return;
   }
 
@@ -176,12 +180,13 @@ function render({ keepScroll = false } = {}) {
     return;
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
-  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'tef', 'tef-tests'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
+  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'vocabulary', 'tef', 'tef-tests'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
+  else if (route.name === 'vocabulary') state.loaded && renderVocab(view);
   else if (route.name === 'tef') renderTef(view);
   else if (route.name === 'tef-tests') {
     if (state.loaded) {
@@ -306,6 +311,9 @@ function renderSidebar(route) {
   const explainLink = document.querySelector('[data-nav="explanations"]');
   explainLink.hidden = !isAdmin();
   explainLink.classList.toggle('active', route.name === 'explanations');
+  const vocabLink = document.querySelector('[data-nav="vocabulary"]');
+  vocabLink.hidden = !isAdmin() || viewingChild();
+  vocabLink.classList.toggle('active', route.name === 'vocabulary');
   const tefLink = document.querySelector('[data-nav="tef"]');
   tefLink.hidden = !isAdmin() || viewingChild();
   tefLink.classList.toggle('active', route.name === 'tef');

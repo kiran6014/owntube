@@ -66,15 +66,16 @@ const phaseOf = (n) => (n <= 5 ? 1 : n <= 11 ? 2 : 3);
 // course playlist has lessons left: the course then teaches the grammar. The
 // second is for after the course, or without one.
 const BLOCKS = {
-  1: [{ review: 30, course: 90, loops: 45, reading: 20, listening: 15, speaking: 20, writing: 20 }, { review: 40, loops: 75, grammar: 50, reading: 30, listening: 15, speaking: 20, writing: 10 }],
-  2: [{ review: 30, course: 75, loops: 40, reading: 35, listening: 25, speaking: 20, writing: 15 }, { review: 30, loops: 45, grammar: 50, reading: 45, listening: 30, speaking: 25, writing: 15 }],
-  3: [{ review: 30, course: 60, loops: 30, reading: 45, listening: 35, speaking: 25, writing: 15 }, { review: 30, loops: 30, grammar: 35, reading: 50, listening: 45, speaking: 30, writing: 20 }],
-  sat: [{ weektest: 60, course: 90, grammarfix: 45, longread: 60, conversation: 60, corrected: 45 }, { weektest: 90, grammarfix: 60, longread: 90, conversation: 60, corrected: 60 }],
-  sun: [{ exam: 75, corrections: 30, course: 90, podcast: 60, prepare: 60, light: 45 }, { exam: 120, corrections: 60, podcast: 60, prepare: 60, light: 60 }],
-  mock: [{ mock: 180, light: 30 }, { mock: 180, light: 30 }],
+  1: [{ review: 20, vocab: 10, course: 90, loops: 45, reading: 20, listening: 15, speaking: 20, writing: 20 }, { review: 30, vocab: 10, loops: 75, grammar: 50, reading: 30, listening: 15, speaking: 20, writing: 10 }],
+  2: [{ review: 20, vocab: 10, course: 75, loops: 40, reading: 35, listening: 25, speaking: 20, writing: 15 }, { review: 20, vocab: 10, loops: 45, grammar: 50, reading: 45, listening: 30, speaking: 25, writing: 15 }],
+  3: [{ review: 20, vocab: 10, course: 60, loops: 30, reading: 45, listening: 35, speaking: 25, writing: 15 }, { review: 20, vocab: 10, loops: 30, grammar: 35, reading: 50, listening: 45, speaking: 30, writing: 20 }],
+  sat: [{ weektest: 50, vocab: 10, course: 90, grammarfix: 45, longread: 60, conversation: 60, corrected: 45 }, { weektest: 80, vocab: 10, grammarfix: 60, longread: 90, conversation: 60, corrected: 60 }],
+  sun: [{ exam: 75, corrections: 30, course: 90, podcast: 60, prepare: 60, vocab: 10, light: 35 }, { exam: 120, corrections: 60, podcast: 60, prepare: 60, vocab: 10, light: 50 }],
+  mock: [{ mock: 180, vocab: 10, light: 20 }, { mock: 180, vocab: 10, light: 20 }],
 };
 export const TASKS = {
   review: ['🧪', 'Review'],
+  vocab: ['🔤', 'Vocabulary'],
   course: ['🎓', 'Course lesson'],
   loops: ['🔁', 'New loops'],
   grammar: ['✏️', 'Grammar'],
@@ -120,6 +121,7 @@ export function tasksFor(n, day, { course = '', grammar = GRAMMAR[0] } = {}) {
   if (n === 0) {
     // The first day: nothing to review yet, the loops have to be made ready.
     delete blocks.review;
+    delete blocks.vocab;
     blocks = { prepare: 240 - Object.values(blocks).reduce((a, b) => a + b, 0), ...blocks };
   }
   if (blocks.loops && !p.loops) {
@@ -149,6 +151,7 @@ export function aboutOf(type, n, wd, course = false) {
   const exam = p.kind === type && d % 2 === 0;
   switch (type) {
     case 'review': return 'Missed loops first, then the loops of the last days';
+    case 'vocab': return 'The words that are due, and up to 20 new ones';
     case 'loops': return 'Five short steps for each group of loops';
     case 'reading': return exam ? p.output : ['A Vikidia article, and its quiz', 'A Wikipédia article, and its quiz', 'A news article, and its quiz'][f - 1];
     case 'listening': return exam ? p.output : f === 1 ? 'Loops you know, French only, no text' : 'Slow news, then the text';
@@ -180,6 +183,7 @@ export const HOW = {
   'review.gap': { title: 'Fill the gap, one week later', how: ['Loops you learnt a week ago. Write only the missing words.', '80% is a pass. What you miss comes back by itself.'] },
   'review.old': { title: 'Ten loops from two weeks ago', how: ['Random loops you learnt two weeks ago or earlier. Write the French.', 'This shows what stays in your memory.'] },
   'review.free': { title: 'A test of your choice', how: ['Nothing of the plan is due now.', 'Choose a video you studied before, and “New and missed first”. Stop when the time is up.'], page: '#/test' },
+  'vocab.words': { title: 'Your words', how: ['Press “Start the test”: the words that are due today, then new ones, in both directions.', 'Write the article with each noun. Accents are forgiven, but look at the marked ones.', 'Few words yet? Open a 💡 explanation, select a word and press “Add”.'], page: '#/vocabulary' },
   'loops.none': { title: 'No new loops are ready', how: ['A new loop needs its French text. Open 💬 Subtitles and read the text of one or two videos.', 'Then stop this task and start it again: it picks the new loops by itself.'], page: '#/subtitles' },
   'loops.first': { title: 'First listen', how: ['You hear the French of each loop once. Picture and text are hidden, like in the exam.', 'Do not stop, even if you understand little.', 'At the end, say in one sentence what it was about.'] },
   'loops.learn': { title: 'Learn', how: ['Each loop plays twice in full, French and English, with the text.', 'Press 💡 Explain only for lines you cannot work out yourself. The loop waits while you read.'] },

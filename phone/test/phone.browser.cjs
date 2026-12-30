@@ -70,6 +70,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await api('POST', `/api/videos/${bare.id}/loops`, { a: 5, b: 8, label: 'Sentence 1' });
   const french = await video('hijklmnopqr', 'French only');
   await api('POST', `/api/videos/${french.id}/loops`, { a: 5, b: 8, fr: 'Je reste.' });
+  await api('PUT', '/api/admin/explain/engine', { engine: 'google' }); // Explain opens Google's page here
   const list = (await api('POST', '/api/playlists', { name: 'Commute' })).playlist;
   await api('POST', `/api/playlists/${list.id}/videos`, { videoIds: [v1.id, v2.id] });
   const child = async (name) => (await api('POST', '/api/admin/users', { name, email: `${name.toLowerCase()}@example.com`, password: 'child-pass-1' })).user;
@@ -118,7 +119,7 @@ const LINES = [['Je suis là. Il fait beau.', 'I am here. The weather is nice.']
   await page.waitForSelector('text=That PIN is not right.');
   await shot('sign-in');
   await signIn(page, 'p@example.com', 'parent-pass-1');
-  assert.deepEqual(await page.locator('.tabs a').allTextContents(), ['Play', 'Test', 'Dashboard']);
+  assert.deepEqual(await page.locator('.tabs a').allTextContents(), ['Play', 'Test', 'Words', 'Dashboard']);
   assert.deepEqual(await page.locator('.seg button').allTextContents(), ['With subtitles', 'With loops', 'Playlists']);
   assert.deepEqual(await page.locator('.rows .row b').allTextContents(), ['Un matin à la gare : dialogue lent avec sous-titres'], 'videos with subtitles first');
   await shot('home-subtitles');

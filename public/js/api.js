@@ -171,6 +171,14 @@ export const api = {
   tefTests: () => request('GET', '/api/admin/tef-tests', null, { self: true }),
   tefTestSave: (attempt, { keepalive = false } = {}) => request('POST', '/api/admin/tef-tests/attempts', attempt, { self: true, keepalive }),
   tefTestDelete: (id) => request('DELETE', `/api/admin/tef-tests/attempts/${id}`, null, { self: true }),
+  // vocabulary (parent): every answer is all words and categories
+  vocab: () => request('GET', '/api/admin/vocab', null, { self: true }),
+  vocabAdd: (body) => request('POST', '/api/admin/vocab/words', body, { self: true }),
+  vocabChange: (id, body) => request('PATCH', `/api/admin/vocab/words/${id}`, body, { self: true }),
+  vocabDelete: (id) => request('DELETE', `/api/admin/vocab/words/${id}`, null, { self: true }),
+  vocabAnswer: (id, day, body) => request('POST', `/api/admin/vocab/words/${id}/answers?day=${day}`, body, { self: true, keepalive: true }),
+  vocabRename: (id, name) => request('PATCH', `/api/admin/vocab/categories/${id}`, { name }, { self: true }),
+  vocabDrop: (id) => request('DELETE', `/api/admin/vocab/categories/${id}`, null, { self: true }),
   // Chrome extension (parent)
   extAdmin: () => request('GET', '/api/admin/extension', null, { self: true }),
   extVersion: () => request('GET', '/api/admin/extension/version', null, { self: true }),

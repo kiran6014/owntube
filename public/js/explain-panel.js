@@ -11,6 +11,7 @@ import { api } from './api.js';
 import { h, toast } from './ui.js';
 import { askExtension, explainLine, explanationView } from './explain.js';
 import { DEFAULT_ENGINE, ENGINES, byName } from './explain-prompt.js';
+import { wordPicker } from './vocab-form.js';
 import { closeExplainWindow, dropExplainPanel, openExplainWindow, showExplainPanel, wantsExplainWindow } from './explain-window.js';
 
 const LOOK_EVERY_MS = 2000;
@@ -82,6 +83,7 @@ export function explainPanel(video, { onChange = () => {}, test = false } = {}) 
         move,
         !inWindow && h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the explanation', title: 'Close', onclick: () => show('closed') }, '✕')));
     let body;
+    const reads = mode === 'view' && saved && !hidden; // the line is part of what you can select
     if (mode === 'edit') body = editor(pasteBy ? '' : saved?.text || '');
     else if (mode === 'remove') body = [h('p', {}, 'Delete this explanation?'), h('span', { class: 'controls' }, btn('Delete', remove, 'btn small danger'), btn('Cancel', () => show('view')))];
     else if (hidden && saved) body = [h('p', { class: 'muted' }, wasSecret ? 'Hidden while you guess.' : 'Test mode: the explanation is hidden.'), btn('👁 Show explanation', () => hide(false), 'btn small primary')];
@@ -91,11 +93,20 @@ export function explainPanel(video, { onChange = () => {}, test = false } = {}) 
       h('span', { class: 'controls' }, btn('Ask in a Google window instead', askWindow))];
     else if (mode === 'failed') body = [h('p', { class: 'notice warn', role: 'status' }, problem), h('span', { class: 'controls' }, btn('Try again', () => (answering === 'google' ? askWindow() : askServer(answering)), 'btn small primary'), answering === 'google' ? btn('Paste one', () => paste('google')) : btn('Ask in a Google window', askWindow), chooser())];
     else if (mode === 'wait') body = [h('p', { role: 'status' }, '⏳ Asked in the Google window. If your line is waiting in its box, press Enter there. The answer is saved here by itself.'), btn('Paste it myself', () => paste('google'))];
-    else if (saved) body = [versions(saved), saved.changed ? h('p', { class: 'notice warn' }, 'The French of this loop was changed after this was saved. Press “Ask again” for a new explanation.') : null, explanationView(saved.text)];
+    else if (saved) body = [versions(saved), saved.changed ? h('p', { class: 'notice warn' }, 'The French of this loop was changed after this was saved. Press “Ask again” for a new explanation.') : null, readable(saved)];
     else body = [h('p', { class: 'muted' }, 'No explanation is saved for this line yet. Press Explain to ask.'), h('span', { class: 'controls' }, chooser(), btn('Paste one', () => paste('google')), all())];
     // On another screen you don't see the line under the video.
-    const line = inWindow && mode !== 'edit' && !hidden ? h('div', { class: 'line-text explain-line' }, h('p', { class: 'line-fr', lang: 'fr' }, loop.text.fr), loop.text.en ? h('p', { class: 'line-en' }, loop.text.en) : null) : null;
+    const line = inWindow && mode !== 'edit' && !hidden && !reads ? lineOf(loop.text) : null;
     el.replaceChildren(...[head, line, body].flat().filter(Boolean));
+  }
+
+  const lineOf = ({ fr, en }) => h('div', { class: 'line-text explain-line' }, h('p', { class: 'line-fr', lang: 'fr' }, fr), en ? h('p', { class: 'line-en' }, en) : null);
+  /** The explanation, and the button that puts what you select into the vocabulary. */
+  function readable(saved) {
+    const { id, text } = loop;
+    const box = h('div', {}, inWindow ? lineOf(text) : null, explanationView(saved.text));
+    const bar = wordPicker(box, () => ({ text: saved.text, line: text, videoId: video.id, loopId: id, at: video.loops.find((l) => l.id === id)?.a || 0 }));
+    return h('div', { class: 'explain-read' }, box, bar);
   }
 
   function hide(on) {
@@ -297,6 +308,7 @@ export function explainPanel(video, { onChange = () => {}, test = false } = {}) 
       wasSecret = secret;
       const same = id === loop?.id;
       if (mode === 'closed' || mode === 'wait' || mode === 'remove' || (same && (mode === 'asking' || (!guessAgain && !(hidden && !secret && !test))))) return;
+      if (el.querySelector('.vocab-pick:not([hidden])')) return; // you are selecting a word: it goes along after that
       // An empty box goes away; what you typed or pasted stays.
       if (mode === 'edit') return typed() ? undefined : show('closed');
       loop = { id, text };

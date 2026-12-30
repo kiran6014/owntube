@@ -1288,3 +1288,44 @@ label.tt-option:has(:checked) { border-color: var(--accent-2); background: color
 .tt-doc > .tt-review { padding-top: 0; border-top: 0; }
 /* On phones and iPads the menu row scrolls away here, so that the clock stays in sight. */
 html[data-route='tef-tests'][data-layout='tablet'] .sidebar, html[data-route='tef-tests'][data-layout='mobile'] .sidebar { position: static; }
+
+/* ---------- vocabulary (js/vocab.js, js/vocab-form.js) ---------- */
+.vocab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 900px; }
+.vocab > .page-header, .vocab .panel { margin: 0; }
+.vocab .panel .controls { margin: 10px 0 0; }
+.vocab-today p { margin: 0 0 6px; }
+.vocab-count { font-size: 1.1rem; }
+.vocab select, .vocab input { min-height: 36px; padding: 6px 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.vocab-find { display: flex; gap: 8px; margin-top: 10px; }
+.vocab-find input { flex: 1; min-width: 0; }
+.vocab-list { list-style: none; margin: 10px 0; padding: 0; }
+.vocab-word { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }
+.vocab-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vocab-main p { margin: 0 0 2px; }
+.vocab-actions { display: flex; }
+.vocab-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 1.1rem; }
+.vocab .icon-btn { font-size: 0.95rem; }
+.vocab-saying, .vocab-hint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.vocab-say { color: var(--accent-2); font-style: italic; }
+.vocab-eye[aria-pressed='true'] { background: var(--surface-2); }
+.vocab-use { font-size: 0.95rem; }
+.vocab-use a { white-space: nowrap; }
+.vocab-card { padding-top: 14px; }
+.vocab-ask { font-size: 1.8rem; font-weight: 700; line-height: 1.25; margin: 4px 0 8px; overflow-wrap: anywhere; }
+.vocab-run .test-form { margin-top: 12px; }
+.vocab-run .test-form > input { width: 100%; font-size: 1.2rem; padding: 10px 12px; }
+.vocab-run .accent-bar { position: static; background: none; }
+.vocab-run h3 { margin: 0 0 6px; }
+.vocab-ok { color: var(--ok); }
+.vocab-no { color: var(--error); }
+.vocab-answer { font-size: 1.5rem; font-weight: 700; margin: 0 0 4px; overflow-wrap: anywhere; }
+.vocab-accent { padding: 0 2px; border-radius: 4px; background: var(--accent-2); color: #111; }
+.vocab-dialog .chips[hidden] { display: none; }
+.vocab-fr { display: flex; align-items: flex-end; gap: 6px; }
+.vocab-new { display: flex; gap: 6px; margin-top: 4px; }
+.vocab-new input { flex: 1; min-width: 0; }
+.vocab-usage summary { cursor: pointer; font-weight: 600; font-size: 0.88rem; }
+.vocab-usage .field { margin-top: 8px; }
+.vocab-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 0; background: var(--surface); }
+.explain-window .vocab-bar { background: var(--bg); }
+html[data-tef-bar] .vocab-bar { bottom: 64px; }

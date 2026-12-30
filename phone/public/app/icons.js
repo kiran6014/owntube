@@ -2,6 +2,7 @@
 const PATHS = {
   play: '<rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10.5 9.3v5.4l4.4-2.7z" fill="currentColor"/>',
   test: '<path d="M9 4h6M10 4v5.5L5 18a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-8.5V4"/><path d="M8 15h8"/>',
+  words: '<path d="M4 18l4.5-12L13 18M5.6 14h5.8"/><circle cx="17.5" cy="15" r="3"/><path d="M20.5 11.5V18"/>',
   dash: '<path d="M5 20v-6M12 20V5M19 20v-9"/>',
   home: '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5M10 20v-5.5h4V20"/>',
   sliders: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>',
