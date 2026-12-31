@@ -34,6 +34,7 @@ import { ExplainRunner } from './lib/explain-runner.js';
 import { Tef, TefError } from './lib/tef.js';
 import { TefTests } from './lib/tef-tests.js';
 import { Vocab, VocabError } from './lib/vocab.js';
+import { Grammar, GrammarError } from './lib/grammar.js';
 import { OneDrive, OneDriveError, ITEM_ID, fileName } from './lib/onedrive.js';
 import { cleanLine } from './lib/notes.js';
 import { ENGINES } from './public/js/explain-prompt.js';
@@ -122,6 +123,7 @@ export async function createApp(options = {}) {
   const tef = await new Tef(dataDir).load();
   const tefTests = await new TefTests(dataDir).load();
   const vocab = await new Vocab(dataDir).load();
+  const grammar = await new Grammar(dataDir).load();
   // Pictures of the parent's video notes go to their OneDrive (lib/onedrive.js).
   const onedrive = await new OneDrive(dataDir, { log: options.log || console, ...options.onedrive }).load();
   const explanations = await new Explanations(dataDir, { times: options.explainTimes }).load();
@@ -397,7 +399,7 @@ export async function createApp(options = {}) {
 
   // The import route takes bigger bodies than the rest of the API.
   const jsonSmall = express.json({ limit: '1mb' });
-  app.use((req, res, next) => (req.path === '/api/import' ? next() : jsonSmall(req, res, next)));
+  app.use((req, res, next) => (req.path === '/api/import' || req.path === '/api/admin/grammar/content' ? next() : jsonSmall(req, res, next)));
 
   // ---------- static files ----------
   app.use(express.static(path.join(ROOT, 'public')));
@@ -1538,6 +1540,32 @@ export async function createApp(options = {}) {
   app.patch('/api/admin/vocab/categories/:id', vocabRoute((req) => vocab.renameCategory(req.params.id, req.body?.name)));
   app.delete('/api/admin/vocab/categories/:id', vocabRoute((req) => vocab.removeCategory(req.params.id)));
 
+  // ---------- grammar lessons (Admin only; lib/grammar.js) ----------
+  // The lessons are sent once; an answer gets back all answers.
+  const grammarRoute = (fn) =>
+    wrap(async (req, res) => {
+      try {
+        res.set('Cache-Control', 'no-store').json(await fn(req));
+      } catch (err) {
+        if (err instanceof GrammarError) throw new HttpError(err.status, err.message);
+        throw err;
+      }
+    });
+  app.get('/api/admin/grammar', grammarRoute(async () => grammar.view));
+  app.put('/api/admin/grammar/content', express.json({ limit: '10mb' }), grammarRoute(async (req) => {
+    const skipped = await grammar.setContent(req.body);
+    return { ...grammar.view, skipped };
+  }));
+  app.post('/api/admin/grammar/items/:id/answers', grammarRoute(async (req) => {
+    await grammar.answer(req.params.id, cleanDay(req.query.day), req.body || {});
+    return { answers: grammar.answers };
+  }));
+  app.get('/api/admin/grammar/time', grammarRoute(async () => ({ seconds: grammar.seconds })));
+  app.post('/api/admin/grammar/time', grammarRoute(async (req) => {
+    await grammar.addTime(cleanDay(req.query.day), req.body?.seconds);
+    return { seconds: grammar.seconds };
+  }));
+
   // ---------- OneDrive for the pictures of notes (Admin only; lib/onedrive.js) ----------
   const driveRoute = (fn) => wrap(async (req, res) => {
     const extra = await fn(req);
@@ -1592,6 +1620,7 @@ export async function createApp(options = {}) {
           tef: tef.data,
           tefTests: tefTests.data,
           vocab: vocab.data,
+          grammar: grammar.data,
           family: children,
           // Practice web pages, with the children who see them (by email).
           practiceSites: family.store.data.practice.map(({ name, url, childIds: ids, idleMinutes, maxMinutes, sessionsPerDay, after, atEnd }) => ({
@@ -1663,6 +1692,7 @@ export async function createApp(options = {}) {
         await tef.import(req.body.tef, mode === 'replace');
         await tefTests.import(req.body.tefTests, mode === 'replace');
         await vocab.import(req.body.vocab, mode === 'replace');
+        if (req.body.grammar) await grammar.import(req.body.grammar, mode === 'replace');
       }
       // Children in the file go to the account with the same email. Missing
       // accounts are created turned off: set a password in Admin to use them.

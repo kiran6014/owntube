@@ -29,6 +29,8 @@ let page = null; // the element the page is drawn in, while it is open
 const drafts = new Map(); // "date/task" -> text typed, not saved yet
 
 export const tefOn = () => Boolean(state.tefOn);
+/** Is the clock of a task running? Its time is counted there already. */
+export const tefRunning = () => Boolean(run && !run.paused);
 
 // ---------- talking to the server, one call after another ----------
 let queue = Promise.resolve();
@@ -586,7 +588,8 @@ function progressPanel() {
       stat(String(Object.keys(data.learnt).length), 'loops learnt'),
       lessons.length ? stat(`${done} of ${lessons.length}`, 'course lessons') : null,
       stat(String(all.filter((t) => t.status === 'done').length), 'tasks finished')),
-    h('p', { class: 'muted small' }, `${next.level} takes about ${next.hours} hours in all. With 32 hours a week you get there around ${dateText(next.day, { day: 'numeric', month: 'long', year: 'numeric' })}.`));
+    h('p', { class: 'muted small' }, `${next.level} takes about ${next.hours} hours in all. With 32 hours a week you get there around ${dateText(next.day, { day: 'numeric', month: 'long', year: 'numeric' })}.`),
+    h('div', { class: 'controls' }, h('a', { class: 'btn small', href: '#/hours' }, '🏁 The 400-hour plan')));
 }
 
 function planPanel() {

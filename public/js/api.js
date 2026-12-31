@@ -180,6 +180,12 @@ export const api = {
   vocabAnswer: (id, day, body) => request('POST', `/api/admin/vocab/words/${id}/answers?day=${day}`, body, { self: true, keepalive: true }),
   vocabRename: (id, name) => request('PATCH', `/api/admin/vocab/categories/${id}`, { name }, { self: true }),
   vocabDrop: (id) => request('DELETE', `/api/admin/vocab/categories/${id}`, null, { self: true }),
+  // grammar lessons (parent)
+  grammar: () => request('GET', '/api/admin/grammar', null, { self: true }),
+  grammarContent: (file) => request('PUT', '/api/admin/grammar/content', file, { self: true }),
+  grammarAnswer: (id, day, body) => request('POST', `/api/admin/grammar/items/${id}/answers?day=${day}`, body, { self: true, keepalive: true }),
+  grammarTime: () => request('GET', '/api/admin/grammar/time', null, { self: true }),
+  grammarTimeAdd: (day, seconds) => request('POST', `/api/admin/grammar/time?day=${day}`, { seconds }, { self: true, keepalive: true }),
   // OneDrive for the pictures of notes (parent): every answer has { onedrive: its status }
   onedrive: (now) => request('GET', `/api/admin/onedrive${now ? '?now=1' : ''}`, null, { self: true }),
   onedriveConnect: (clientId) => request('POST', '/api/admin/onedrive/connect', { clientId }, { self: true }),
