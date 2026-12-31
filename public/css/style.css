@@ -1342,6 +1342,80 @@ html[data-route='tef-tests'][data-layout='tablet'] .sidebar, html[data-route='te
 html[data-tef-bar] .vocab-bar { bottom: var(--tef-h); }
 html[data-tef-bar='small'][data-layout='mobile'] .vocab-bar { bottom: 46px; }
 
+/* ---------- grammar lessons (js/grammar.js) ---------- */
+.grammar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 900px; }
+.grammar > .page-header, .grammar .panel, .grammar > .controls { margin: 0; }
+.grammar .panel .controls { margin: 10px 0 0; }
+.grammar-today .vocab-count { margin: 0; }
+.grammar-today > .meter { display: block; margin: 14px 0 4px; }
+.grammar-today p { margin: 0; }
+.grammar .meter { display: block; }
+.grammar-topics, .grammar-exercises { list-style: none; margin: 0; padding: 0; }
+.grammar-topics a { display: grid; grid-template-columns: 24px minmax(0, 1fr) 110px; align-items: center; gap: 4px 10px; padding: 9px 8px; border-top: 1px solid var(--border); text-decoration: none; }
+.grammar-topics a:hover { background: var(--surface-2); }
+.grammar-topics a.next { background: color-mix(in srgb, var(--accent-2) 12%, transparent); }
+.grammar-mark { color: var(--ok); font-weight: 700; text-align: center; }
+.grammar-name { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.grammar-exercises li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); }
+.grammar-exercises .controls { margin: 0 !important; justify-content: flex-end; }
+.grammar-exercises .meter { max-width: 220px; width: 100%; }
+.grammar-tip p { margin: 0; }
+.grammar-video:not(:empty) { margin-top: 12px; }
+.grammar-video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--radius); background: #000; }
+.grammar-rules, .grammar-look { font-size: 1.05rem; }
+.grammar-rules h2, .grammar-look h2 { font-size: 1.1rem; margin: 20px 0 8px; }
+.grammar-rules p, .grammar-look p { margin: 0 0 8px; }
+.grammar-rules .notice, .grammar-look .notice { font-size: 0.98rem; margin: 12px 0; }
+.grammar-example { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding-left: 12px; border-left: 3px solid var(--accent-2); }
+.grammar-example [lang='fr'] { font-weight: 600; }
+.grammar table { border-collapse: collapse; margin: 4px 0 12px; }
+.grammar th, .grammar td { text-align: left; vertical-align: top; padding: 6px 14px 6px 10px; border: 1px solid var(--border); }
+.grammar th { background: var(--surface-2); }
+.grammar td strong { color: var(--accent-2); }
+.grammar-look { flex-basis: 100%; margin-top: 8px; }
+.grammar-look summary { cursor: pointer; }
+.grammar .vocab-run input { color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.grammar-ask { font-size: 1.5rem; }
+.grammar-gap { display: inline-block; width: 4.2em; border-bottom: 3px solid var(--accent-2); }
+.grammar-whole { font-size: 1.15rem; margin: 0 0 4px; }
+.grammar-en { display: flex; align-items: center; gap: 4px; min-height: 34px; margin: 0; }
+.grammar-choices { display: grid; gap: 6px; justify-items: start; margin-top: 12px; }
+.grammar-choices .btn { white-space: normal; text-align: left; }
+
+/* ---------- the 400-hour plan (js/hours.js) ---------- */
+.hours { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 980px; }
+.hours > .page-header, .hours .panel { margin: 0; }
+.hours .meter { display: block; }
+.hours-top > .meter { height: 12px; margin-bottom: 14px; }
+.hours-total { font-size: 1.2rem; margin: 0 0 6px; }
+.hours-total b { font-size: 2rem; }
+.hours-top p { margin: 0 0 8px; }
+.hours-behind { color: var(--error); }
+.hours input { min-height: 34px; padding: 4px 8px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.hours input[type='number'] { width: 90px; }
+.hours-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.hours-stages li { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.hours-stages li.now { border-color: var(--accent-2); }
+.hours-stages .meter { background: var(--border); }
+.hours table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.hours th, .hours td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--border); }
+.hours thead th { border-top: 0; color: var(--muted); font-weight: 600; }
+.hours thead th.now { color: var(--accent-2); }
+.hours td.full { color: var(--ok); }
+.hours tr.now { background: color-mix(in srgb, var(--accent-2) 14%, transparent); }
+.hours .notice { margin: 12px 0 8px; }
+.hours .hours-weeks { min-width: 460px; }
+.hours-bars { position: relative; width: 45%; }
+.hours-bars > span { position: absolute; left: 8px; top: 9px; height: 14px; max-width: calc(100% - 16px); border-radius: 4px; box-sizing: border-box; }
+.hours-bars .plan { border: 1px solid var(--muted); }
+.hours-bars .done { background: var(--ok); }
+.hours-how ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+
+[data-layout='mobile'] .grammar-topics a { grid-template-columns: 24px minmax(0, 1fr) 60px; }
+[data-layout='mobile'] .grammar-exercises li { grid-template-columns: minmax(0, 1fr); }
+[data-layout='mobile'] .grammar-exercises .controls { justify-content: flex-start; }
+[data-layout='mobile'] .grammar-ask { font-size: 1.25rem; }
+
 /* ---------- video notes (js/notes.js, note-dialog.js, drive-*.js) ---------- */
 .side-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .side-tab { min-height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }

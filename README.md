@@ -121,6 +121,8 @@ data/
 ├── tef-tests.json      ← answers of the timed TEF tests (parent only)
 ├── onedrive.json       ← the connection to your OneDrive for the pictures of notes (parent only; keep it private)
 ├── vocab.json          ← your vocabulary: words, categories, when each comes back (parent only)
+├── grammar-content.json ← the grammar lessons you imported (parent only)
+├── grammar.json        ← your grammar answers, when missed questions come back, and the time on the Grammar page (parent only)
 ├── fun.json            ← fun-time settings per child: earned playlists, minutes per task, minutes saved, history
 ├── activity/<id>.json  ← each person's watch time per day and video, completed videos, heatmaps, practice sessions, time per website (extension)
 ├── telegram.json       ← number of the last Telegram message read (bot from environment variables)
@@ -684,6 +686,29 @@ Your own word list, asked again at growing intervals.
 - **TEF mode** has 10 minutes of vocabulary each day, taken from the review (on Sunday and the mock exam day from the light review). Days already planned keep their tasks.
 - The words are in `data/vocab.json` and in the JSON export.
 
+## Grammar (📘 Grammar, parent)
+
+Topics in order, each with its rules, examples and typed exercises.
+
+- **Import the lessons once.** The rules and exercises are in a file of their own, not in this repository. Import it on the empty 📘 Grammar page or in **⚙ Settings › Account and backup › Grammar lessons**. It is kept in `data/grammar-content.json`. A newer file takes the place of the old one; your answers stay.
+- **A topic** shows the rules, a **recommended video** you can play there (nothing is loaded from YouTube before you press the button), and its exercises. Each exercise says where it comes from.
+- **Answers are typed** (or chosen, where halves of sentences are matched). In a gap, the missing words, the words around them or the whole sentence are all right. Accents are forgiven and marked, except in exercises that say accents count. **I was right** and **Count it as missed** overrule Owntube.
+- **Missed questions come back** after 1, 3, 7, 14, 30 and 60 days; a new miss starts again. **▶ Repeat them** at the top asks those of today. A question that was right the first time does not come back.
+- **The time** on these pages is counted as grammar in the 400-hour plan: while the page is visible and you use it (2 minutes without a touch stop it, 15 while a video is open). While the clock of a TEF task runs, only that one counts.
+- Lessons, answers and time are in the JSON export. That file then holds the lessons too, so keep it to yourself.
+
+**The file with the lessons** is JSON: `{ "format": "owntube-grammar", "version": 1, "title", "topics": [{ "id", "group", "title", "lesson", "video": { "youtubeId", "title" }, "rules", "exercises": [{ "id", "how", "source", "kind": "gap" | "write" | "match", "strict", "options", "items": [{ "id", "q", "a": [answers], "en", "hint" }] }] }] }`. A gap is `____`. How the rules are written is in `public/js/grammar-core.js`; `test/fixtures/grammar-sample.json` is a small example.
+
+## The 400-hour plan (🏁 400 hours, parent)
+
+How far you are on the way to 400 hours of French, and when you get there. You enter nothing: the hours come from the tasks of TEF mode and from the Grammar page.
+
+- **At the top**: hours done and to go, the day you finish if you do every task of the TEF plan, the day at your own pace of the last two weeks, and how far you are ahead of or behind the plan. Set **I want to finish by** to see how many hours a week that takes.
+- **Stages**: four of 100 hours: Foundation 1, 2 and 3, and Exam preparation.
+- **By skill**: done and planned in each stage. In all: grammar 50, listening 50, speaking 150, reading 50, writing 100. **At the finish** is what the TEF plan gives each skill by then; red means clearly less than this split asks for.
+- **Week by week**: planned and done.
+- **How the hours are counted** says which task counts for which skill. Hours before the plan (50 to begin with) can be changed there.
+
 ## Video notes and OneDrive (📝 Notes)
 
 While a video plays:
@@ -964,6 +989,7 @@ lib/tef-tests.js     Timed TEF tests: the saved answers
 lib/onedrive.js      OneDrive: sign-in with a code, folder, saving and reading pictures, connection check
 lib/notes.js         What a note may keep: its subtitle line and the place of its picture
 lib/vocab.js         Vocabulary: words, categories and the schedule of each word
+lib/grammar.js       Grammar lessons: the imported content, answers and time
 lib/presence.js      "Still there?" checks: settings per child
 lib/zip.js           A folder as a .zip (extension download)
 lib/store.js         JSON file storage with safe (atomic) writes and a backup
@@ -994,6 +1020,8 @@ public/js/tef-bank/  The questions of the TEF tests; recordings in public/audio/
 public/js/notes.js, note-dialog.js, capture.js Video notes: rows and the page; the window to choose a part; taking the picture
 public/js/drive-status.js, drive-settings.js OneDrive: the cloud at the top; its panel in Settings
 public/js/vocab.js, vocab-form.js, vocab-core.js Vocabulary (Admin): page and test; the form and picking words; schedule and checking answers
+public/js/grammar.js, grammar-core.js Grammar (Admin): pages and exercises; rules, checking answers, schedule
+public/js/hours.js, hours-core.js The 400-hour plan (Admin): the page; counting and forecasting
 public/js/tracking.js Sends what was watched to the server
 tools/tef-audio.py   Makes the recordings of the listening tests with Piper voices
 tools/extension-package.mjs Packaging helper for force-installing the Chrome extension (docs/extension-windows-forceinstall.md)
@@ -1010,6 +1038,13 @@ test/                Automated tests (node --test)
 - Drag-and-drop by [SortableJS](https://github.com/SortableJS/Sortable) (MIT).
 
 ## Changelog
+
+### 2026-12-31: grammar lessons and the 400-hour plan
+
+- New page 📘 **Grammar**: topics with rules, a recommended video that plays there, and typed exercises. Missed questions come back after 1, 3, 7, 14, 30 and 60 days. The lessons are in a file you import once; they are not in this repository. See "Grammar".
+- New page 🏁 **400 hours**: progress by stage, skill and week, planned and done, and when you finish. See "The 400-hour plan". TEF mode links to it.
+- Settings: a panel to import the lessons. The export and import have the lessons, answers and grammar time.
+- Checks: `node --test test/grammar.test.js test/hours.test.js`, `node test/browser/grammar.cjs`.
 
 ### 2026-12-30: extension 1.7.0: note pictures without the sharing bar
 

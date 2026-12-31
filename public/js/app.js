@@ -23,6 +23,8 @@ import { focusPanel, revealSettings, studyPanels, settingsGroup } from './settin
 import { renderTef, initTef, guideFor, tefOn } from './tef.js';
 import { renderTefTests, leaveTefTests } from './tef-tests.js';
 import { renderVocab } from './vocab.js';
+import { renderGrammar, grammarPanel } from './grammar.js';
+import { renderHours } from './hours.js';
 import { renderNotes } from './notes.js';
 import { drivePanel } from './drive-settings.js';
 import { driveIcon, watchDrive } from './drive-status.js';
@@ -72,6 +74,8 @@ function parseRoute() {
   if (parts[0] === 'test') return { name: 'test', id: parts[1] };
   if (parts[0] === 'subtitles') return { name: 'subtitles' };
   if (parts[0] === 'vocabulary') return { name: 'vocabulary' };
+  if (parts[0] === 'grammar') return { name: 'grammar', id: parts[1] || '' };
+  if (parts[0] === 'hours') return { name: 'hours' };
   if (parts[0] === 'notes') return { name: 'notes' };
   if (parts[0] === 'tef') return { name: 'tef' };
   if (parts[0] === 'tef-tests') return { name: 'tef-tests' };
@@ -184,13 +188,15 @@ function render({ keepScroll = false } = {}) {
     return;
   }
   const page = { library: 'library', playlist: 'playlists', settings: 'settings', reading: 'reading', practice: 'practice' }[route.name];
-  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'vocabulary', 'notes', 'tef', 'tef-tests'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
+  if (['admin', 'dashboard', 'telegram', 'subtitles', 'explanations', 'vocabulary', 'grammar', 'hours', 'notes', 'tef', 'tef-tests'].includes(route.name) && !isAdmin()) renderOff('This page is only for the parent.');
   else if (page && !canSee(page)) renderOff(`The ${state.pageNames?.[page] || page} page is turned off for your account.`);
   else if (route.name === 'admin') renderFamily(view);
   else if (route.name === 'home') renderHome(view);
   else if (route.name === 'dashboard') renderDashboard(view);
   else if (route.name === 'telegram') renderTelegram(view);
   else if (route.name === 'vocabulary') state.loaded && renderVocab(view);
+  else if (route.name === 'grammar') renderGrammar(view, route.id);
+  else if (route.name === 'hours') state.loaded && renderHours(view);
   else if (route.name === 'notes') renderNotes(view);
   else if (route.name === 'tef') renderTef(view);
   else if (route.name === 'tef-tests') {
@@ -322,6 +328,11 @@ function renderSidebar(route) {
   const vocabLink = document.querySelector('[data-nav="vocabulary"]');
   vocabLink.hidden = !isAdmin() || viewingChild();
   vocabLink.classList.toggle('active', route.name === 'vocabulary');
+  for (const name of ['grammar', 'hours']) {
+    const link = document.querySelector(`[data-nav="${name}"]`);
+    link.hidden = !isAdmin() || viewingChild();
+    link.classList.toggle('active', route.name === name);
+  }
   const notesLink = document.querySelector('[data-nav="notes"]');
   notesLink.hidden = !isAdmin();
   notesLink.classList.toggle('active', route.name === 'notes');
@@ -961,7 +972,7 @@ function renderSettings() {
       screenGroup,
       settingsGroup('Loops and keys', ...studyPanels(), drivePanel(), captionLoopsPanel()),
       settingsGroup('Phone and devices', ...devicePanels),
-      settingsGroup('Account and backup', passwordPanel(), ...backupPanels),
+      settingsGroup('Account and backup', passwordPanel(), ...backupPanels, grammarPanel()),
     ),
   );
 }

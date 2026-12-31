@@ -1,0 +1,18 @@
+{
+  "format": "owntube-grammar", "version": 1, "title": "Sample lessons",
+  "topics": [
+    { "id": "colours", "group": "Adjectives", "title": "Colours", "lesson": 1, "video": { "youtubeId": "abcdefghijk", "title": "Colours in French" },
+      "rules": "Most colours agree with the **noun**.\n|| Masculine | Feminine\n| vert | vert**e**\n# Two that never change\n> une robe orange = an orange dress\n! *marron* does not change either.",
+      "exercises": [
+        { "id": "c1", "how": "Write the colour.", "source": "Sample", "kind": "gap", "items": [
+          { "id": "c1-1", "q": "La porte est ____ (vert).", "a": ["verte"], "en": "The door is green." },
+          { "id": "c1-2", "q": "Je ____ (aimer) le bleu.", "a": ["aime", "J’aime"], "en": "I like blue." },
+          { "id": "c1-3", "q": "Il va ____ marché. (à)", "a": ["au"] } ] },
+        { "id": "c2", "how": "Choose the end that fits.", "source": "Sample", "kind": "match", "options": ["est bleu", "sont blancs"], "items": [
+          { "id": "c2-1", "q": "Le ciel", "a": ["est bleu"] }, { "id": "c2-2", "q": "Les nuages", "a": ["sont blancs"] } ] } ] },
+    { "id": "writing", "group": "Verbs", "title": "Mixed sentences", "rules": "Mind the accents.",
+      "exercises": [
+        { "id": "w1", "how": "Translate into French.", "source": "Sample", "kind": "write", "items": [ { "id": "w1-1", "q": "He prefers tea.", "a": ["Il préfère le thé."], "hint": "préférer" } ] },
+        { "id": "w2", "how": "Write the verb. Accents count.", "source": "Sample", "kind": "gap", "strict": true, "items": [ { "id": "w2-1", "q": "Elle ____ (répéter) la phrase.", "a": ["répète"] } ] } ] }
+  ]
+}
